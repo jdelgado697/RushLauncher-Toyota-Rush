@@ -8,11 +8,11 @@ android {
 
     defaultConfig {
         // Edición paralela: nunca reemplaza ni borra Rush Launcher instalado.
-        applicationId 'cl.rush.launcher.diagnostic'
+        applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 67
-        versionName '4.20.15-RushDiagnostic'
+        versionCode 68
+        versionName '4.20.16-RushOTA'
     }
 
     compileOptions {
@@ -20,8 +20,21 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        if (System.getenv('RUSH_OTA_KEYSTORE')) {
+            ota {
+                storeFile file(System.getenv('RUSH_OTA_KEYSTORE'))
+                storePassword System.getenv('RUSH_OTA_PASSWORD')
+                keyAlias 'rushota'
+                keyPassword System.getenv('RUSH_OTA_PASSWORD')
+                storeType 'PKCS12'
+            }
+        }
+    }
     buildTypes {
         debug {
+            if (System.getenv('RUSH_OTA_KEYSTORE')) signingConfig signingConfigs.ota
+            else applicationIdSuffix '.preview'
             debuggable false
         }
         release {
@@ -33,6 +46,7 @@ android {
 // Proveedor TLS actualizado mediante Google Play Services cuando está disponible.
 // No cambia los certificados de confianza ni permite conexiones inseguras.
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.android.gms:play-services-base:18.11.1'
     implementation 'org.maplibre.gl:android-sdk:13.7.1'
 }

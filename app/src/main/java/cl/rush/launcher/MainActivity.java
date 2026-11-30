@@ -69,6 +69,7 @@ public class MainActivity extends Activity implements LocationListener {
     private static final int TOMTOM_IMPORT_REQUEST = 7194;
     private ObdReader obdReader;
     private ExternalNmeaGps externalNmea;
+    private RushUpdater rushUpdater;
     private android.hardware.SensorManager cabinSensors;
     private android.hardware.Sensor cabinSensor;
     private boolean cabinRegistered=false;
@@ -136,6 +137,7 @@ public class MainActivity extends Activity implements LocationListener {
         lastExternalNmeaFixMs=now;
         nmeaFixRecentlyReceived=true;
         externalNmeaFixCounter++;
+        if(rushUpdater!=null)rushUpdater.speed(false,speed);
         // RMC no publica precisión: null, NUNCA ±0 m.
         String s=speed!=null&&Double.isFinite(speed)?String.valueOf(speed):"null";
         String h=heading!=null&&Double.isFinite(heading)?String.valueOf(heading):"null";
@@ -394,6 +396,7 @@ public class MainActivity extends Activity implements LocationListener {
                 javascript("window.rushObdStatus(" + JSONObject.quote(status) + ");");
             }
             @Override public void onData(JSONObject snapshot) {
+                if(rushUpdater!=null)rushUpdater.speed(true,snapshot.isNull("speed")?null:snapshot.optDouble("speed",Double.NaN));
                 javascript("window.rushObdData(" + snapshot.toString() + ");");
             }
             @Override public void onLightCan(JSONObject info) {
@@ -410,6 +413,7 @@ public class MainActivity extends Activity implements LocationListener {
         // Base nacional de calles: se descomprime una sola vez en segundo plano.
         offlineChile=new OfflineChileTiles(this);
         new Thread(offlineChile::warmUp,"rush-offline-chile").start();
+        rushUpdater=new RushUpdater(this, payload -> javascript("if(window.rushUpdateState)window.rushUpdateState("+payload.toString()+");"));
         webView = new WebView(this);
         webView.setBackgroundColor(0xFFE9EDF4);
         WebSettings settings = webView.getSettings();
@@ -442,6 +446,7 @@ public class MainActivity extends Activity implements LocationListener {
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
                 stopCabinSensor();startCabinSensor();
+                if(rushUpdater!=null)rushUpdater.resume();
                 // Inicio activo: GPS y clima se controlan desde dashboard.js.
                 // El ELM327 autorizado se reconecta si está vinculado.
                 obdInForeground = true;
@@ -2101,6 +2106,7 @@ public class MainActivity extends Activity implements LocationListener {
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
         gpsFixCounter++;
         gpsRejectReason="";
+        if(rushUpdater!=null&&satellite)rushUpdater.speed(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null);
         String speed=location.hasSpeed()?
                 String.valueOf(Math.max(0,location.getSpeed()*3.6f)):"null";
         String heading=location.hasBearing()?
@@ -2125,6 +2131,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        if(rushUpdater!=null)rushUpdater.pause();
         stopCabinSensor();
         obdInForeground = false;
         mainHandler.removeCallbacks(obdAutoPoll);
@@ -2141,7 +2148,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
-        if(pageLoaded)startCabinSensor();
+        if(pageLoaded){startCabinSensor();if(rushUpdater!=null)rushUpdater.resume();}
         obdInForeground = true;
         if (pageLoaded) {
             scheduleObdAuto(true);
@@ -2157,6 +2164,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        if(rushUpdater!=null)rushUpdater.close();
         stopCabinSensor();
         obdInForeground = false;
         mainHandler.removeCallbacks(obdAutoPoll);
@@ -2270,6 +2278,10 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private final class RushBridge {
+        @JavascriptInterface public void checkRushUpdate(){runUi(()->{if(rushUpdater!=null)rushUpdater.check(true);});}
+        @JavascriptInterface public void setRushAutoUpdate(boolean enabled){runUi(()->{if(rushUpdater!=null)rushUpdater.auto(enabled);});}
+        @JavascriptInterface public void downloadRushUpdate(){runUi(()->{if(rushUpdater!=null)rushUpdater.download();});}
+        @JavascriptInterface public void installRushUpdate(){runUi(()->{if(rushUpdater!=null)rushUpdater.install();});}
         @JavascriptInterface public void importTomtomConfig(){
             runUi(() -> {
                 try{

@@ -1,0 +1,8 @@
+# Rush OTA 4.20.16
+
+- New stable package `cl.rush.launcher.ota` installs alongside 4.20.15 diagnostic. No destructive migration. Set up GPS Metrics (192.168.0.100:10110), TomTom and OBD again once if necessary. Subsequent updates use the same package/signing certificate.
+- Create repository Actions secret `RUSH_OTA_SIGNING`: line 1 = strong password; line 2 = base64 PKCS12 containing alias rushota with the same password. Keep a private backup. Never commit it or include it in APK.
+- Without this secret CI builds only a preview artifact under `cl.rush.launcher.ota.preview`. Do not distribute it as stable OTA.
+- Run build workflow on branch `rush-launcher-42016-ota`. Stable CI publishes APK plus rush-ota.json on the versioned release.
+- Future releases must use same signing secret and package ID, and increasing versionCode. Keep versioned OTA manifest and release naming.
+- Start-up check and automatic Wi-Fi download via Android DownloadManager; no automatic silent installer. Tap Install when stationary and confirm Android UI. Check SHA-256, package, version and certificate. Offline maps remain bundled in full-size APK; no differential update.

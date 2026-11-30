@@ -4,7 +4,7 @@ name: Compilar APK Toyota Rush
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, rush-launcher-4-paralelo, rush-launcher-obd-41, rush-launcher-obd-42-homelarge, rush-launcher-43-map-carplay, rush-launcher-44-unificado, rush-launcher-45-spotify-nav, rush-launcher-46-clima-home, rush-launcher-47-sin-accesibilidad, rush-launcher-48-autocompletar, rush-launcher-49-chile-local, rush-launcher-410-rutas-respaldo, rush-launcher-411-rutas-tls, rush-launcher-412-proveedor-tls, rush-launcher-413-navigation-follow, rush-launcher-414-smooth-follow, rush-launcher-415-gps-watchdog, rush-launcher-4151-nav-integrado, rush-launcher-4152-conduccion-home, rush-launcher-4153-buscador-resistente, rush-launcher-4154-inicio-vivo, rush-launcher-416-modo-conduccion, rush-launcher-417-rutas-en-inicio, rush-launcher-4171-busqueda-tema-auto, rush-launcher-4172-gps-follow-recovery, rush-launcher-418-gps-iphone-nmea-directo, rush-launcher-419-mapa-conduccion-cercano, rush-launcher-420-tomtom-trafico-cartografia, rush-launcher-4201-mapa-estable-limpio, rush-launcher-4202-mapa-unico-expandible, rush-launcher-4203-perspectiva-edificios, rush-launcher-4204-mapa-unificado-voz, rush-launcher-4205-ui-voz-diagnostico, rush-launcher-4206-pastel-instalacion-paralela, rush-launcher-4207-ruta-alineada-eta, rush-launcher-4208-fluid-offline-chile, rush-launcher-4209-faros-obd-can, rush-launcher-42010-faros-rapidos-direccionales, rush-launcher-42011-navegacion-trafico-alternativas, rush-launcher-42012-diagnostico-integrado, rush-launcher-42013-gps-fluido, rush-launcher-42014-config-personal, rush-launcher-42015-consumo-viaje]
+    branches: [main, master, rush-launcher-4-paralelo, rush-launcher-obd-41, rush-launcher-obd-42-homelarge, rush-launcher-43-map-carplay, rush-launcher-44-unificado, rush-launcher-45-spotify-nav, rush-launcher-46-clima-home, rush-launcher-47-sin-accesibilidad, rush-launcher-48-autocompletar, rush-launcher-49-chile-local, rush-launcher-410-rutas-respaldo, rush-launcher-411-rutas-tls, rush-launcher-412-proveedor-tls, rush-launcher-413-navigation-follow, rush-launcher-414-smooth-follow, rush-launcher-415-gps-watchdog, rush-launcher-4151-nav-integrado, rush-launcher-4152-conduccion-home, rush-launcher-4153-buscador-resistente, rush-launcher-4154-inicio-vivo, rush-launcher-416-modo-conduccion, rush-launcher-417-rutas-en-inicio, rush-launcher-4171-busqueda-tema-auto, rush-launcher-4172-gps-follow-recovery, rush-launcher-418-gps-iphone-nmea-directo, rush-launcher-419-mapa-conduccion-cercano, rush-launcher-420-tomtom-trafico-cartografia, rush-launcher-4201-mapa-estable-limpio, rush-launcher-4202-mapa-unico-expandible, rush-launcher-4203-perspectiva-edificios, rush-launcher-4204-mapa-unificado-voz, rush-launcher-4205-ui-voz-diagnostico, rush-launcher-4206-pastel-instalacion-paralela, rush-launcher-4207-ruta-alineada-eta, rush-launcher-4208-fluid-offline-chile, rush-launcher-4209-faros-obd-can, rush-launcher-42010-faros-rapidos-direccionales, rush-launcher-42011-navegacion-trafico-alternativas, rush-launcher-42012-diagnostico-integrado, rush-launcher-42013-gps-fluido, rush-launcher-42014-config-personal, rush-launcher-42015-consumo-viaje, rush-launcher-42016-ota]
 
 permissions:
   contents: write
@@ -51,6 +51,7 @@ jobs:
           node --check app/src/main/assets/vehicle_lights.js
           node --check app/src/main/assets/rush_diagnostic.js
           node --check app/src/main/assets/trip_metrics.js
+          node --check app/src/main/assets/rush_update.js
           python3 - <<'PY'
           from pathlib import Path
           html=Path("app/src/main/assets/index.html").read_text(encoding="utf-8")
@@ -85,7 +86,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "4.20.15" in html and "id=\"navTestSpeech\"" in html
+          assert "4.20.16" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -135,7 +136,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '4.20.15' in html
+          assert '4.20.16' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -172,11 +173,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '4.20.15' in html and 'home-map-marker::after' in html
+          assert '4.20.16' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
-          assert "applicationId 'cl.rush.launcher.diagnostic'" in Path("app/build.gradle").read_text(encoding="utf-8")
+          assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 4.20.15' in label
+          assert 'Rush Launcher 4.20.16' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -478,7 +479,7 @@ jobs:
           assert '1600L,0f,this,Looper.getMainLooper()' in native
           assert 'public void startMapGps()' in native and 'public void stopMapGps()' in native
           gradle=Path("app/build.gradle").read_text(encoding="utf-8")
-          assert "applicationId 'cl.rush.launcher.diagnostic'" in Path("app/build.gradle").read_text(encoding="utf-8")
+          assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           assert 'RushLauncher/4.20.12' in native
           assert 'cl.rush.launcher.MainActivity' in manifest
           obd=Path("app/src/main/java/cl/rush/launcher/ObdReader.java").read_text(encoding="utf-8")
@@ -504,7 +505,8 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 67" in gradle
+          assert "versionCode 68" in gradle
+          assert 'id="rushUpdateCenter"' in html and 'REQUEST_INSTALL_PACKAGES' in manifest
           assert 'id="tripCabin"' in html and 'id="tripHomeKm"' in html
           assert "TYPE_AMBIENT_TEMPERATURE" in native and 'case "5E"' in obd
           assert "192.168.0.100" in native and "NMEA_PORT,10110" in native
@@ -724,6 +726,25 @@ jobs:
           con.close()
           PY
 
+      - name: Preparar firma OTA permanente si está configurada
+        shell: bash
+        env:
+          RUSH_OTA_SECRET: ${{ secrets.RUSH_OTA_SIGNING }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RUSH_OTA_SECRET" ]; then
+            echo "Sin firma permanente: solo artefacto de prueba, sin publicar OTA."
+            exit 0
+          fi
+          PASS=$(printf '%s\n' "$RUSH_OTA_SECRET" | head -n 1 | tr -d '\r')
+          echo "::add-mask::$PASS"
+          test -n "$PASS"
+          umask 077
+          KEY="$RUNNER_TEMP/rush-ota.p12"
+          printf '%s\n' "$RUSH_OTA_SECRET" | tail -n +2 | tr -d '\r\n' | base64 -d > "$KEY"
+          keytool -list -storetype PKCS12 -keystore "$KEY" -storepass "$PASS" -alias rushota >/dev/null
+          printf 'RUSH_OTA_KEYSTORE=%s\nRUSH_OTA_PASSWORD=%s\n' "$KEY" "$PASS" >> "$GITHUB_ENV"
+
       - name: Compilar APK de prueba
         run: gradle :app:assembleDebug -x :app:lintVitalAnalyzeDebug --no-daemon --stacktrace
 
@@ -785,17 +806,40 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-4.20.15-Diagnostic-Chile-Offline-APK
+          name: RushLauncher-4.20.16-Diagnostic-Chile-Offline-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publicar APK 4.20.15 verificada
-        if: github.ref_name == 'rush-launcher-42015-consumo-viaje'
+      - name: Publicar APK y manifiesto OTA firmados
+        if: github.ref_name == 'rush-launcher-42016-ota' && env.RUSH_OTA_KEYSTORE != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cp app/build/outputs/apk/debug/app-debug.apk RushLauncher-4.20.15-Consumo-Viaje-Chile-Offline.apk
-          gh release create v4.20.15-consumo-viaje RushLauncher-4.20.15-Consumo-Viaje-Chile-Offline.apk --repo "$REPO" --target "$GITHUB_SHA" --title 'Rush Launcher 4.20.15 - Consumo y viaje' --notes 'Consumo ECU o MAF estimado, viaje persistente, rendimiento, odómetro compatible y sensor ambiental Android si existe. GPS Metrics y TomTom conservados. Sin prueba física en TBox.' --latest=false
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          INFO=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 1)
+          export INFO
+          python3 - <<'PY'
+          import re,os,json,hashlib,shutil
+          from pathlib import Path
+          info=os.environ['INFO']
+          pkg=re.search(r"name='([^']+)'",info).group(1)
+          code=int(re.search(r"versionCode='(\d+)'",info).group(1))
+          ver=re.search(r"versionName='(\d+\.\d+\.\d+)",info).group(1)
+          assert pkg=='cl.rush.launcher.ota'
+          name=f'RushLauncher-{ver}-OTA-Chile-Offline.apk'
+          shutil.copyfile('app/build/outputs/apk/debug/app-debug.apk',name)
+          p=Path(name)
+          with p.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          tag=f'v{ver}-ota'
+          Path('rush-ota.json').write_text(json.dumps(dict(packageName=pkg,versionCode=code,versionName=ver,size=p.stat().st_size,sha256=digest,apkUrl=f'https://github.com/{os.environ["REPO"]}/releases/download/{tag}/{name}')),encoding='utf-8')
+          Path('ota-tag.txt').write_text(tag)
+          Path('ota-apk.txt').write_text(name)
+          PY
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes 'Firma permanente. Instalación inicial paralela; próximas versiones OTA conservan ajustes. Verificación SHA-256 y certificado. Sin prueba física en TBox.' --latest=false
+
+      - name: Limpiar material de firma
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rush-ota.p12"
