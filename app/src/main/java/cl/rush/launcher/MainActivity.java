@@ -69,6 +69,32 @@ public class MainActivity extends Activity implements LocationListener {
     private static final int TOMTOM_IMPORT_REQUEST = 7194;
     private ObdReader obdReader;
     private ExternalNmeaGps externalNmea;
+    private android.hardware.SensorManager cabinSensors;
+    private android.hardware.Sensor cabinSensor;
+    private boolean cabinRegistered=false;
+    private final android.hardware.SensorEventListener cabinListener=new android.hardware.SensorEventListener(){
+        @Override public void onAccuracyChanged(android.hardware.Sensor sensor,int accuracy){}
+        @Override public void onSensorChanged(android.hardware.SensorEvent event){
+            if(event.values.length==0)return;
+            float c=event.values[0];
+            if(Float.isFinite(c)&&c>=-50&&c<=90)
+                javascript("if(window.rushCabinTemperature)window.rushCabinTemperature("+c+",true);");
+        }
+    };
+    private void startCabinSensor(){
+        if(cabinRegistered)return;
+        cabinSensors=(android.hardware.SensorManager)getSystemService(SENSOR_SERVICE);
+        cabinSensor=cabinSensors==null?null:cabinSensors.getDefaultSensor(android.hardware.Sensor.TYPE_AMBIENT_TEMPERATURE);
+        javascript("if(window.rushCabinTemperature)window.rushCabinTemperature(null,"+(cabinSensor!=null)+");");
+        if(cabinSensor!=null){
+            cabinRegistered=cabinSensors.registerListener(cabinListener,cabinSensor,android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+            if(!cabinRegistered)javascript("if(window.rushCabinTemperature)window.rushCabinTemperature(null,false);");
+        }
+    }
+    private void stopCabinSensor(){
+        if(cabinSensors!=null&&cabinRegistered)cabinSensors.unregisterListener(cabinListener);
+        cabinRegistered=false;
+    }
     private final BuildingData3D buildingData3D = new BuildingData3D();
     private OfflineChileTiles offlineChile;
     private static final String NMEA_PREFS = "rush_gps_iphone_direct";
@@ -415,6 +441,7 @@ public class MainActivity extends Activity implements LocationListener {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
+                stopCabinSensor();startCabinSensor();
                 // Inicio activo: GPS y clima se controlan desde dashboard.js.
                 // El ELM327 autorizado se reconecta si está vinculado.
                 obdInForeground = true;
@@ -2098,6 +2125,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        stopCabinSensor();
         obdInForeground = false;
         mainHandler.removeCallbacks(obdAutoPoll);
         if (spotifyConnect != null) spotifyConnect.pause();
@@ -2113,6 +2141,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if(pageLoaded)startCabinSensor();
         obdInForeground = true;
         if (pageLoaded) {
             scheduleObdAuto(true);
@@ -2128,6 +2157,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        stopCabinSensor();
         obdInForeground = false;
         mainHandler.removeCallbacks(obdAutoPoll);
         stopGpsWatchdog();

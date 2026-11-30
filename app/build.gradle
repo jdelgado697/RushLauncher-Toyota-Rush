@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.diagnostic'
         minSdk 26
         targetSdk 33
-        versionCode 66
-        versionName '4.20.14-RushDiagnostic'
+        versionCode 67
+        versionName '4.20.15-RushDiagnostic'
     }
 
     compileOptions {

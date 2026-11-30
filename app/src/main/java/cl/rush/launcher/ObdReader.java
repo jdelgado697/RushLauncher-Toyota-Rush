@@ -35,7 +35,7 @@ public final class ObdReader {
     private static final UUID SERIAL_PORT =
             UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
     private static final String[] EXTRA = {"04","0B","0F","11","06","07","3C","RV"};
-    private static final String[] ALL = {"0D","0C","05","04","0B","0F","11","06","07","3C"};
+    private static final String[] ALL = {"0D","0C","05","04","0B","0F","11","06","07","3C","10","5E","A6"};
     private final Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean running;
@@ -269,7 +269,13 @@ public final class ObdReader {
                     boolean next = readSupport(out,in,"20",supported);
                     if (!next) known=false;
                 }
+                // Extender detección únicamente cuando la ECU anuncia el siguiente bloque.
+                if(known)for(String block:new String[]{"40","60","80","A0"}){
+                    if(!supported.contains(block))break;
+                    if(!readSupport(out,in,block,supported)){known=false;break;}
+                }
                 Map<String,Double> values=new HashMap<>();
+                FuelPoll fuelPoll=new FuelPoll();
                 canMonitorUnavailable=false;
                 status(known ? "OBD-II conectado · sensores detectados" :
                         "OBD-II conectado · sondeo de sensores");
@@ -350,6 +356,7 @@ public final class ObdReader {
                                 Double voltage=readVoltage(send(out,in,"ATRV",900));
                                 if(voltage!=null)values.put("RV",voltage);
                             }
+                            fuelPoll.poll(out,in,values,supported,known);
                             data(snapshot(values,supported,known));
                             lastEnginePoll=System.currentTimeMillis();
                         }
@@ -381,7 +388,8 @@ public final class ObdReader {
                             Double v=readPid(out,in,extra,1500);
                             if(v==null)values.remove(extra);else values.put(extra,v);
                         }
-                        data(snapshot(values,supported,known));
+                        fuelPoll.poll(out,in,values,supported,known);
+                            data(snapshot(values,supported,known));
                     }
                     cycle++;
                     Thread.sleep(220);
@@ -416,8 +424,8 @@ public final class ObdReader {
                                        boolean known) {
         JSONObject obj=new JSONObject();
         String[] keys={"speed","rpm","coolant","engineLoad","map","iat",
-                "throttle","stft1","ltft1","catalyst","voltage"};
-        String[] pids={"0D","0C","05","04","0B","0F","11","06","07","3C","RV"};
+                "throttle","stft1","ltft1","catalyst","voltage","fuelRate","maf","odometer","fuelSampleAt"};
+        String[] pids={"0D","0C","05","04","0B","0F","11","06","07","3C","RV","5E","10","A6","fuelAt"};
         try{
             for(int i=0;i<keys.length;i++) {
                 Double value=values.get(pids[i]);
@@ -430,6 +438,35 @@ public final class ObdReader {
             obj.put("updatedAt",System.currentTimeMillis());
         }catch(Exception ignored){ }
         return obj;
+    }
+
+    // Poll fuel on the existing serial worker. Never launch a second ELM session.
+    private static final class FuelPoll {
+        long lastFuel=0,lastOdo=0,failedDirectUntil=0,failedMafUntil=0;
+        void poll(OutputStream out,InputStream in,Map<String,Double> values,
+                  Set<String> supported,boolean known) throws Exception {
+            long now=System.currentTimeMillis();
+            if(now-lastFuel>=1400){
+                lastFuel=now;
+                Double rate=null,maf=null;
+                if((!known||supported.contains("5E"))&&now>=failedDirectUntil){
+                    rate=readPid(out,in,"5E",850);
+                    if(rate==null)failedDirectUntil=now+30000;
+                }
+                if(rate==null&&(!known||supported.contains("10"))&&now>=failedMafUntil){
+                    maf=readPid(out,in,"10",850);
+                    if(maf==null)failedMafUntil=now+30000;
+                }
+                values.remove("5E");values.remove("10");values.remove("fuelAt");
+                if(rate!=null){values.put("5E",rate);values.put("fuelAt",(double)System.currentTimeMillis());}
+                else if(maf!=null){values.put("10",maf);values.put("fuelAt",(double)System.currentTimeMillis());}
+            }
+            if(now-lastOdo>=30000 && (known&&supported.contains("A6"))){
+                lastOdo=now;
+                Double odo=readPid(out,in,"A6",850);
+                if(odo==null)values.remove("A6");else values.put("A6",odo);
+            }
+        }
     }
 
     // Mode 01 support bitmap: first response "41 XX A B C D".
@@ -450,7 +487,7 @@ public final class ObdReader {
     private static Double readPid(OutputStream out,InputStream in,String pid,long timeout)
             throws Exception {
         String response=send(out,in,"01"+pid,timeout);
-        int n=("0C".equals(pid)||"3C".equals(pid))?2:1;
+        int n="A6".equals(pid)?4:("0C".equals(pid)||"3C".equals(pid)||"10".equals(pid)||"5E".equals(pid))?2:1;
         int[] a=responseBytes(response,pid,n);
         if(a==null)return null;
         switch(pid){
@@ -461,6 +498,9 @@ public final class ObdReader {
             case "0B": return (double)a[0];
             case "06": case "07": return (a[0]-128.0)*100.0/128.0;
             case "3C": return (a[0]*256.0+a[1])/10.0-40.0;
+            case "10": return (a[0]*256.0+a[1])/100.0;
+            case "5E": return (a[0]*256.0+a[1])/20.0;
+            case "A6": return (a[0]*16777216.0+a[1]*65536.0+a[2]*256.0+a[3])/10.0;
             default: return null;
         }
     }

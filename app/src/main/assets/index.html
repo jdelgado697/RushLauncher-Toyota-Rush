@@ -23,7 +23,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 4.20.14 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 4.20.15 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1307,7 +1307,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 4.20.14 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 4.20.15 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1374,6 +1374,10 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
  .rush-diag-layout{grid-template-columns:1fr}
  .rush-diag-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+ .rush-trip-mini{display:flex;justify-content:space-around;align-items:center;gap:4px;width:100%;padding:3px 4px;border:1px solid var(--line, #7180a0);border-radius:8px;background:transparent;color:inherit;font-size:10px;line-height:1.15;cursor:pointer}
+ .rush-trip-mini span{display:flex;flex-direction:column;min-width:0;white-space:nowrap}.rush-trip-mini strong{font-size:12px;font-weight:800}
+ .rush-trip-title{font-size:15px;margin:10px 0 5px}
+ #rushTripDashboard{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -1393,7 +1397,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><span class="version-pill">4.20.14</span></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><span class="version-pill">4.20.15</span></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><span class="top-signal">◉</span><span id="headerObd" class="top-obd">OBD sin conectar</span><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1426,6 +1430,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
    <span>Motor <strong id="driveCoolantTemp">— °C</strong></span>
    <span>Batería <strong id="driveBattery">— V</strong></span>
   </div>
+  <button type="button" class="rush-trip-mini" data-action="obdDashboard" aria-label="Ver consumo y recorrido"><span>Viaje <strong id="tripHomeKm">—</strong></span><span>Rend. <strong id="tripHomeEconomy">—</strong></span><span>Cabina <strong id="tripHomeCabin">—</strong></span></button>
   <section class="home-climate glass" aria-label="Clima local" id="homeClimate">
    <div class="home-weather-head"><span class="wicon" id="weatherIcon">⛅</span><div class="home-weather-reading"><strong id="weatherTemp">—°</strong><span id="weatherDescription">Clima no activado</span></div></div>
    <div class="home-weather-bottom"><span id="weatherRange">Autoriza la ubicación para ver el tiempo</span><button type="button" id="weatherConsent" class="weather-activate" title="Activar o desactivar clima">Activar clima</button></div>
@@ -1568,7 +1573,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush Launcher 4.20.14 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush Launcher 4.20.15 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <p class="muted">Toyota Rush 2021 XLI · Carlinkit TBox Lite S · la radio Toyota original no se modifica.</p>
   <div class="set-line"><h3>Personalizar saludo</h3><div style="display:flex;gap:8px"><input id="nameInput" class="nameinput" placeholder="Tu nombre" maxlength="32"/><button type="button" class="actionbtn highlight" id="saveName">Guardar</button></div></div>
   <div class="set-line"><h3>Apariencia</h3><div class="tile-buttons"><button data-theme-choice="auto" class="is-selected">Auto</button><button data-theme-choice="light">Día</button><button data-theme-choice="dark">Noche</button><button type="button" id="modeButton">Alternar <span id="modeSwitch">☀</span></button></div><p class="muted">Modo actual: <span id="modeLabel">Automático</span></p></div>
@@ -1752,6 +1757,18 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
   <small class="dial-source">Sin lectura</small>
  </div>
   </div>
+  <h3 class="rush-trip-title">Consumo y recorrido</h3>
+  <div class="obd-dashboard" id="rushTripDashboard">
+   <div class="obd-metric"><span>Distancia del viaje</span><strong id="tripKm">—</strong><small id="tripKmSource">GPS Metrics / velocidad ECU</small></div>
+   <div class="obd-metric"><span>Consumo instantáneo</span><strong id="tripRate">—</strong><small id="tripFuelSource">Esperando ECU</small></div>
+   <div class="obd-metric"><span>Combustible registrado</span><strong id="tripLiters">—</strong><small>Solo intervalos con lectura</small></div>
+   <div class="obd-metric"><span>Rendimiento instantáneo</span><strong id="tripInstant">—</strong><small>km/L en movimiento</small></div>
+   <div class="obd-metric"><span>Rendimiento medio</span><strong id="tripEconomy">—</strong><small id="tripCoverage">Distancia con datos de consumo</small></div>
+   <div class="obd-metric"><span>Odómetro ECU</span><strong id="tripOdo">—</strong><small>Solo si PID A6 compatible</small></div>
+   <div class="obd-metric"><span>Temperatura interior</span><strong id="tripCabin">—</strong><small id="tripCabinStatus">Comprobando sensor ambiental</small></div>
+  </div>
+  <div class="tile-buttons"><button type="button" class="actionbtn" id="tripReset">Reiniciar viaje</button></div>
+  <p class="muted">Consumo ECU o estimación MAF para gasolina. Los intervalos sin señal no se extrapolan; el viaje se guarda localmente. La temperatura interior requiere un sensor ambiental físico.</p>
   <div class="obd-dashboard" aria-live="polite">
    <div class="obd-metric obd-gauge-fallback" hidden><span>Velocidad ECU</span><strong data-obd-metric="speed">—</strong><small data-obd-state="speed">Desconectado</small></div>
    <div class="obd-metric obd-gauge-fallback" hidden><span>Revoluciones</span><strong data-obd-metric="rpm">—</strong><small data-obd-state="rpm">Desconectado</small></div>
@@ -1951,4 +1968,5 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 <script src="nav_autocomplete.js"></script>
 <script src="navigation_mode.js"></script>
 <script src="home_navigation.js"></script>
+<script src="trip_metrics.js"></script>
 </body></html>
