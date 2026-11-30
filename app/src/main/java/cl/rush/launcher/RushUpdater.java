@@ -74,6 +74,7 @@ final class RushUpdater {
     private boolean stable(){return PACKAGE.equals(activity.getPackageName());}
     void resume(){
         if(closed)return;active=true;ui.removeCallbacks(pulse);ui.postDelayed(pulse,2500);emit();
+        if(auto&&candidate!=null&&job<0&&!checking&&candidate.optLong("versionCode")>installed)download();
     }
     void pause(){active=false;ui.removeCallbacks(pulse);if(dialog!=null){dialog.dismiss();dialog=null;}}
     void close(){pause();closed=true;worker.shutdownNow();}
