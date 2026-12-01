@@ -15,3 +15,5 @@ Corrige comprobación de espacio sobre directorio existente mediante StatFs. Si 
 
 ## 4.20.19
 Rush Voice offline: frases españolas sintetizadas en compilación con eSpeak NG, WAV empaquetados; reproducción por audio multimedia, sin TTS Android ni internet. No lee nombres de calles ni salidas numeradas de rotondas. El test TTS Android permanece separado. Se conservan GPS Metrics y OTA.
+
+Los WAV se empaquetan como assets/rush_voice/ sin compresión para permitir AssetManager.openFd. CI comprueba los 57 archivos, formato WAV y frecuencia de muestreo.

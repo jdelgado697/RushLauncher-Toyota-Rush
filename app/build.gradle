@@ -15,6 +15,10 @@ android {
         versionName '4.20.19-RushOTA'
     }
 
+    androidResources {
+        noCompress += ['wav']
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

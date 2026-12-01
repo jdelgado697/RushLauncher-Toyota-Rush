@@ -49,9 +49,7 @@ final class RushOfflineVoice {
     }
     void play(String key){
         stop();final int token=generation;
-        int id=context.getResources().getIdentifier("rushvoice_"+key,"raw",context.getPackageName());
-        if(id==0){report.send("error","Falta un archivo de voz integrado: "+key);return;}
-        try(AssetFileDescriptor afd=context.getResources().openRawResourceFd(id)){
+        try(AssetFileDescriptor afd=context.getAssets().openFd("rush_voice/rushvoice_"+key+".wav")){
             if(afd==null)throw new IllegalStateException("Audio resource");
             MediaPlayer p=new MediaPlayer();player=p;
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)

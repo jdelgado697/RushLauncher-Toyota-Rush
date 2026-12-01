@@ -3,7 +3,7 @@
 from pathlib import Path
 import subprocess
 import wave
-root = Path("app/src/main/res/raw")
+root = Path("app/src/main/assets/rush_voice")
 root.mkdir(parents=True, exist_ok=True)
 actions = {
     "left": "gira a la izquierda",

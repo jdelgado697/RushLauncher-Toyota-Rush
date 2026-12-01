@@ -788,10 +788,12 @@ jobs:
           import zipfile, wave, io
           from pathlib import Path
           with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as apk:
-              files=list(Path('app/src/main/res/raw').glob('rushvoice_*.wav'))
-              assert len(files)>=35
+              files=list(Path('app/src/main/assets/rush_voice').glob('rushvoice_*.wav'))
+              assert len(files)==57
               for f in files:
-                  data=apk.read('res/raw/'+f.name)
+                  entry=apk.getinfo('assets/rush_voice/'+f.name)
+                  assert entry.compress_type==zipfile.ZIP_STORED, entry.filename
+                  data=apk.read(entry)
                   with wave.open(io.BytesIO(data)) as w:
                       assert w.getnframes()>1000 and w.getframerate()>=16000
               print('Rush Voice offline: clips de voz incluidos',len(files))
