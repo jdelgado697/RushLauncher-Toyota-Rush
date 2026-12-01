@@ -45,7 +45,10 @@ final class RushUpdater {
     interface Listener {void state(JSONObject data);}
     private final Listener listener;
     private final long installed;
-    private boolean active=false,closed=false,checking=false,verifying=false,ready=false,auto;
+    private volatile boolean active=false,closed=false;
+    private boolean checking=false,verifying=false,ready=false,auto,directRunning=false;
+    private static final long DIRECT=-2L;
+    private long directRetryAt=0;
     private long lastCheck=-600000,job=-1,gpsAt,ecuAt;
     private Double gpsSpeed,ecuSpeed;
     private JSONObject candidate;
@@ -54,7 +57,8 @@ final class RushUpdater {
     private AlertDialog dialog;
     private final Runnable pulse=new Runnable(){public void run(){
         if(!active||closed)return;
-        if(job>=0)poll();else if(auto&&!checking&&SystemClock.elapsedRealtime()-lastCheck>=300000)check(false);
+        if(job==DIRECT){if(!directRunning&&!verifying&&!ready&&SystemClock.elapsedRealtime()>=directRetryAt)startDirect();else emit();}
+        else if(job>=0)poll();else if(auto&&!checking&&SystemClock.elapsedRealtime()-lastCheck>=300000)check(false);
         ui.postDelayed(this,3000);
     }};
     RushUpdater(Activity a,Listener l){
@@ -74,7 +78,7 @@ final class RushUpdater {
     private boolean stable(){return PACKAGE.equals(activity.getPackageName());}
     void resume(){
         if(closed)return;active=true;ui.removeCallbacks(pulse);ui.postDelayed(pulse,2500);emit();
-        if(auto&&candidate!=null&&job<0&&!checking&&candidate.optLong("versionCode")>installed)download();
+        if(auto&&candidate!=null&&job==-1&&!checking&&candidate.optLong("versionCode")>installed)download();
     }
     void pause(){active=false;ui.removeCallbacks(pulse);if(dialog!=null){dialog.dismiss();dialog=null;}}
     void close(){pause();closed=true;worker.shutdownNow();}
@@ -94,7 +98,7 @@ final class RushUpdater {
     }
     void auto(boolean on){auto=on;prefs.edit().putBoolean("auto",on).apply();emit();if(on)check(true);}
     void check(boolean manual){
-        if(closed||checking||job>=0)return;
+        if(closed||checking||job!=-1)return;
         if(!stable()){message="Edición de prueba: configura la firma permanente para recibir OTA.";emit();return;}
         checking=true;lastCheck=SystemClock.elapsedRealtime();message="Consultando GitHub…";emit();
         worker.execute(()->{
@@ -153,11 +157,12 @@ final class RushUpdater {
         return new File(base,"rush-updates/rush-"+candidate.optLong("versionCode")+".apk");
     }
     void download(){
-        if(!stable()||closed||candidate==null||job>=0||checking||!valid(candidate))return;
+        if(!stable()||closed||candidate==null||job!=-1||checking||!valid(candidate))return;
         try{
             File f=file();if(f==null)throw new IOException("Storage");
             if(!f.getParentFile().exists()&&!f.getParentFile().mkdirs())throw new IOException("Directory");
-            if(f.getUsableSpace()<candidate.optLong("size")+100L*1024*1024)throw new IOException("Space");
+            // Query an existing directory, NOT the nonexistent APK pathname.
+            if(!spaceAvailable(f,candidate.optLong("size"))){message="Espacio insuficiente: libera almacenamiento (al menos 370 MB).";emit();return;}
             if(f.exists()&&!f.delete())throw new IOException("Old file");
             DownloadManager.Request r=new DownloadManager.Request(Uri.parse(candidate.optString("apkUrl")));
             r.setTitle("Rush Launcher "+candidate.optString("versionName"));
@@ -168,7 +173,96 @@ final class RushUpdater {
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             r.setDestinationInExternalFilesDir(activity,Environment.DIRECTORY_DOWNLOADS,"rush-updates/"+f.getName());
             job=manager.enqueue(r);percent=0;ready=false;message="Descargando por Wi-Fi…";persist();emit();
-        }catch(Exception e){message="No se pudo iniciar la descarga; comprueba espacio y Wi-Fi.";emit();}
+        }catch(Exception e){
+            // Some vehicle Android builds disable or customize DownloadManager.
+            message="Descarga Android no disponible ("+e.getClass().getSimpleName()+"). Usando descarga HTTPS directa.";
+            switchDirect();
+        }
+    }
+    private boolean spaceAvailable(File f,long total){
+        File dir=f.getParentFile();
+        if(dir==null||!dir.isDirectory())return false;
+        long remaining=Math.max(0,total-(f.isFile()?f.length():0));
+        long available=new android.os.StatFs(dir.getAbsolutePath()).getAvailableBytes();
+        return available>=remaining+100L*1024*1024;
+    }
+    private boolean wifi(){
+        try{
+            android.net.ConnectivityManager cm=(android.net.ConnectivityManager)activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.Network n=cm==null?null:cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps=n==null?null:cm.getNetworkCapabilities(n);
+            return caps!=null&&caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+        }catch(Exception e){return false;}
+    }
+    private void switchDirect(){
+        if(job>=0)try{manager.remove(job);}catch(Exception ignored){}
+        job=DIRECT;ready=false;verifying=false;percent=0;directRetryAt=0;persist();emit();
+        if(active)startDirect();
+    }
+    private void startDirect(){
+        if(!active||closed||directRunning||job!=DIRECT||candidate==null||ready||verifying)return;
+        if(!wifi()){message="Esperando red Wi-Fi para descargar actualización.";directRetryAt=SystemClock.elapsedRealtime()+10000;emit();return;}
+        final File f=file();final JSONObject m=candidate;
+        if(f==null){message="Almacenamiento Android no disponible.";directRetryAt=SystemClock.elapsedRealtime()+30000;emit();return;}
+        try{
+            if(!f.getParentFile().exists()&&!f.getParentFile().mkdirs())throw new IOException("Directory");
+            if(!spaceAvailable(f,m.optLong("size"))){message="Espacio insuficiente para continuar la descarga.";directRetryAt=SystemClock.elapsedRealtime()+30000;emit();return;}
+        }catch(Exception e){message="Error de almacenamiento: "+e.getClass().getSimpleName();directRetryAt=SystemClock.elapsedRealtime()+30000;emit();return;}
+        directRunning=true;message="Descarga HTTPS directa por Wi-Fi…";emit();
+        worker.execute(()->{
+            String problem=null;boolean done=false;
+            HttpURLConnection conn=null;
+            try{
+                long total=m.optLong("size");
+                long offset=f.exists()?f.length():0;
+                if(offset>total){if(!f.delete())throw new IOException("Old file");offset=0;}
+                if(offset==total){done=true;}
+                else{
+                    URL url=new URL(m.optString("apkUrl"));
+                    for(int redirects=0;;redirects++){
+                        if(!"https".equalsIgnoreCase(url.getProtocol())||redirects>6)throw new IOException("HTTPS redirect");
+                        conn=(HttpURLConnection)url.openConnection();
+                        conn.setConnectTimeout(12000);conn.setReadTimeout(20000);conn.setInstanceFollowRedirects(false);
+                        conn.setRequestProperty("User-Agent","RushLauncher-OTA");
+                        conn.setRequestProperty("Accept-Encoding","identity");
+                        if(offset>0)conn.setRequestProperty("Range","bytes="+offset+"-");
+                        int status=conn.getResponseCode();
+                        if(status>=300&&status<400){
+                            String next=conn.getHeaderField("Location");
+                            conn.disconnect();conn=null;
+                            if(next==null)throw new IOException("Missing redirect");
+                            url=new URL(url,next);continue;
+                        }
+                        if(status==206){
+                            String range=conn.getHeaderField("Content-Range");
+                            if(offset<=0||range==null||!range.startsWith("bytes "+offset+"-")||!range.endsWith("/"+total))throw new IOException("Invalid range");
+                        }else if(status==200){offset=0;}
+                        else throw new IOException("HTTP "+status);
+                        break;
+                    }
+                    long last=0;
+                    try(InputStream in=new BufferedInputStream(conn.getInputStream());OutputStream out=new BufferedOutputStream(new FileOutputStream(f,offset>0))){
+                        byte[] buf=new byte[65536];int n;long received=offset;
+                        while((n=in.read(buf))!=-1){
+                            if(closed||!active||Thread.currentThread().isInterrupted()||!wifi())throw new InterruptedIOException("Pausa Wi-Fi");
+                            if(received+n>total)throw new IOException("Unexpected length");
+                            out.write(buf,0,n);received+=n;
+                            long now=SystemClock.elapsedRealtime();
+                            if(now-last>=700){last=now;final int p=(int)(100.0*received/total);ui.post(()->{if(job==DIRECT&&!closed){percent=p;message="Descargando por HTTPS "+p+" %";emit();}});}
+                        }
+                    }
+                    done=f.length()==total;
+                    if(!done)throw new IOException("Incomplete transfer");
+                }
+            }catch(Exception e){problem=e instanceof InterruptedIOException?"Descarga pausada; se reanudará con Wi-Fi.":"Descarga interrumpida ("+e.getClass().getSimpleName()+"); reintento automático.";}
+            finally{if(conn!=null)conn.disconnect();}
+            final boolean complete=done;final String error=problem;
+            ui.post(()->{
+                directRunning=false;if(closed||job!=DIRECT)return;
+                if(complete){percent=100;verify();}
+                else{message=error;directRetryAt=SystemClock.elapsedRealtime()+15000;emit();}
+            });
+        });
     }
     private void persist(){
         prefs.edit().putString("candidate",candidate==null?"{}":candidate.toString()).putLong("job",job).apply();
@@ -176,18 +270,19 @@ final class RushUpdater {
     private void poll(){
         if(verifying||ready){emit();return;}
         try(Cursor c=manager.query(new DownloadManager.Query().setFilterById(job))){
-            if(c==null||!c.moveToFirst()){fail("Descarga no disponible. Busca otra vez.");return;}
+            if(c==null||!c.moveToFirst()){switchDirect();return;}
             int status=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
             long done=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
             long total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
             percent=total>0?(int)Math.min(100,Math.max(0,100.0*done/total)):0;
             if(status==DownloadManager.STATUS_SUCCESSFUL){verify();return;}
-            if(status==DownloadManager.STATUS_FAILED){fail("Descarga fallida. Busca la actualización para reintentar.");return;}
+            if(status==DownloadManager.STATUS_FAILED){switchDirect();return;}
             message=status==DownloadManager.STATUS_PAUSED||status==DownloadManager.STATUS_PENDING?"Esperando Wi-Fi / descarga reanudable":"Descargando "+percent+" %";emit();
-        }catch(Exception e){fail("No se pudo consultar la descarga.");}
+        }catch(Exception e){switchDirect();}
     }
     private void fail(String why){
         if(job>=0)try{manager.remove(job);}catch(Exception ignored){}
+        File rejected=file();if(rejected!=null&&rejected.isFile())rejected.delete();
         job=-1;ready=false;verifying=false;candidate=null;percent=0;lastCheck=SystemClock.elapsedRealtime();message=why;persist();emit();
     }
     private void verify(){
@@ -242,7 +337,7 @@ final class RushUpdater {
         if(closed)return;
         try{
             JSONObject o=new JSONObject();o.put("message",message);o.put("auto",auto);o.put("progress",percent);
-            o.put("downloading",job>=0);o.put("canDownload",candidate!=null&&job<0&&!checking);
+            o.put("downloading",job!=-1);o.put("canDownload",candidate!=null&&job==-1&&!checking);
             o.put("canInstall",ready);o.put("version",installed);o.put("stable",stable());listener.state(o);
         }catch(Exception ignored){}
     }

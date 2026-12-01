@@ -9,3 +9,6 @@
 
 ## 4.20.17: compatibilidad de instalación
 APK con firma v2/v3 verificada para Android API 26+, misma clave, paquete OTA y comprobación del certificado de 4.20.16 en CI. No cambiar minSdk ni bajar requisitos de seguridad. Si el instalador no analiza la APK, verificar descarga completa antes de reintentar.
+
+## 4.20.18
+Corrige comprobación de espacio sobre directorio existente mediante StatFs. Si DownloadManager falla, usa HTTPS directo reanudable con Range y control Wi-Fi, manteniendo verificación de tamaño, SHA-256, versión, paquete y firma antes de instalar. Primera instalación de la corrección desde 4.20.16/17 es manual porque el descargador anterior falla.
