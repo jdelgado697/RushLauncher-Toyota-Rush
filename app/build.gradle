@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 68
-        versionName '4.20.16-RushOTA'
+        versionCode 69
+        versionName '4.20.17-RushOTA'
     }
 
     compileOptions {
@@ -28,6 +28,10 @@ android {
                 keyAlias 'rushota'
                 keyPassword System.getenv('RUSH_OTA_PASSWORD')
                 storeType 'PKCS12'
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
             }
         }
     }

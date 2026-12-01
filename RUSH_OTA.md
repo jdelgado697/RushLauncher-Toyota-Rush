@@ -6,3 +6,6 @@
 - Run build workflow on branch `rush-launcher-42016-ota`. Stable CI publishes APK plus rush-ota.json on the versioned release.
 - Future releases must use same signing secret and package ID, and increasing versionCode. Keep versioned OTA manifest and release naming.
 - Start-up check and automatic Wi-Fi download via Android DownloadManager; no automatic silent installer. Tap Install when stationary and confirm Android UI. Check SHA-256, package, version and certificate. Offline maps remain bundled in full-size APK; no differential update.
+
+## 4.20.17: compatibilidad de instalación
+APK con esquemas de firma v1/v2/v3, misma clave, paquete OTA y comprobación del certificado de 4.20.16 en CI. No cambiar minSdk ni bajar requisitos de seguridad. Si el instalador no analiza la APK, verificar descarga completa antes de reintentar.
