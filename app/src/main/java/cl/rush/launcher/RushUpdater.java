@@ -69,8 +69,10 @@ final class RushUpdater {
         installed=code;
         try{candidate=new JSONObject(prefs.getString("candidate","{}"));if(!valid(candidate))candidate=null;}catch(Exception ignored){}
         job=prefs.getLong("job",-1);
+        if(job>=0){try{manager.remove(job);}catch(Exception ignored){}job=DIRECT;}
         if(candidate==null||candidate.optLong("versionCode")<=installed){
             if(job>=0)try{manager.remove(job);}catch(Exception ignored){}
+            File old=file();if(old!=null&&old.isFile())old.delete();
             job=-1;candidate=null;persist();
         }
     }
@@ -152,32 +154,14 @@ final class RushUpdater {
         }finally{c.disconnect();}
     }
     private File file(){
-        File base=activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        File base=activity.getFilesDir();
         if(base==null||candidate==null)return null;
         return new File(base,"rush-updates/rush-"+candidate.optLong("versionCode")+".apk");
     }
     void download(){
         if(!stable()||closed||candidate==null||job!=-1||checking||!valid(candidate))return;
-        try{
-            File f=file();if(f==null)throw new IOException("Storage");
-            if(!f.getParentFile().exists()&&!f.getParentFile().mkdirs())throw new IOException("Directory");
-            // Query an existing directory, NOT the nonexistent APK pathname.
-            if(!spaceAvailable(f,candidate.optLong("size"))){message="Espacio insuficiente: libera almacenamiento (al menos 370 MB).";emit();return;}
-            if(f.exists()&&!f.delete())throw new IOException("Old file");
-            DownloadManager.Request r=new DownloadManager.Request(Uri.parse(candidate.optString("apkUrl")));
-            r.setTitle("Rush Launcher "+candidate.optString("versionName"));
-            r.setDescription("Actualización OTA verificada antes de instalar");
-            r.setMimeType("application/vnd.android.package-archive");
-            r.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI);
-            r.setAllowedOverRoaming(false);
-            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            r.setDestinationInExternalFilesDir(activity,Environment.DIRECTORY_DOWNLOADS,"rush-updates/"+f.getName());
-            job=manager.enqueue(r);percent=0;ready=false;message="Descargando por Wi-Fi…";persist();emit();
-        }catch(Exception e){
-            // Some vehicle Android builds disable or customize DownloadManager.
-            message="Descarga Android no disponible ("+e.getClass().getSimpleName()+"). Usando descarga HTTPS directa.";
-            switchDirect();
-        }
+        // Use private internal storage and HTTPS directly; avoid OEM DownloadManager paths.
+        switchDirect();
     }
     private boolean spaceAvailable(File f,long total){
         File dir=f.getParentFile();
@@ -289,27 +273,42 @@ final class RushUpdater {
         verifying=true;message="Verificando integridad y firma…";emit();
         final File f=file();final JSONObject m=candidate;
         worker.execute(()->{
-            boolean ok=false;
+            boolean ok=false;String issue="desconocido";String stage="archivo";
             try{
-                if(f==null||m==null||f.length()!=m.optLong("size"))throw new IOException("Size");
+                if(f==null||m==null||!f.isFile())throw new IOException("Archivo no encontrado");
+                if(f.length()!=m.optLong("size"))throw new IOException("Tamaño "+f.length()+" / "+m.optLong("size")+" bytes");
+                stage="SHA-256";
                 MessageDigest md=MessageDigest.getInstance("SHA-256");
                 try(InputStream in=new BufferedInputStream(new FileInputStream(f))){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();md.update(b,0,n);}}
                 StringBuilder hex=new StringBuilder();for(byte x:md.digest())hex.append(String.format(java.util.Locale.US,"%02x",x&255));
-                if(!hex.toString().equalsIgnoreCase(m.optString("sha256")))throw new IOException("Hash");
+                if(!hex.toString().equalsIgnoreCase(m.optString("sha256")))throw new IOException("Huella SHA-256 distinta del manifiesto");
+                stage="paquete y versión";
                 PackageManager pm=activity.getPackageManager();
                 int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
                 PackageInfo apk=pm.getPackageArchiveInfo(f.getAbsolutePath(),flags),current=pm.getPackageInfo(activity.getPackageName(),flags);
-                if(apk==null||!activity.getPackageName().equals(apk.packageName)||version(apk)!=m.optLong("versionCode")||version(apk)<=installed)throw new IOException("Package");
+                // A few OEM PackageManagers return null for modern signing metadata.
+                // Retry the legacy API only when modern metadata is unavailable.
+                if(apk==null||signatures(apk)==null||signatures(current)==null){
+                    apk=pm.getPackageArchiveInfo(f.getAbsolutePath(),PackageManager.GET_SIGNATURES);
+                    current=pm.getPackageInfo(activity.getPackageName(),PackageManager.GET_SIGNATURES);
+                }
+                if(apk==null)throw new IOException("Android no pudo analizar APK");
+                if(!activity.getPackageName().equals(apk.packageName))throw new IOException("Paquete distinto: "+apk.packageName);
+                if(version(apk)!=m.optLong("versionCode")||version(apk)<=installed)throw new IOException("Versión APK "+version(apk)+", esperada "+m.optLong("versionCode")+", instalada "+installed);
+                stage="certificado";
                 Signature[] a=signatures(apk),b=signatures(current);
-                ok=a!=null&&b!=null&&a.length>0&&b.length>0&&new HashSet<>(Arrays.asList(a)).equals(new HashSet<>(Arrays.asList(b)));
-            }catch(Exception ignored){}
-            final boolean verified=ok;
-            ui.post(()->{if(closed)return;verifying=false;if(!verified){fail("APK rechazada: tamaño, hash, versión o firma incorrecta.");return;}ready=true;percent=100;message="Actualización verificada. Instala con el vehículo estacionado.";emit();});
+                if(a==null||b==null||a.length==0||b.length==0)throw new IOException("Android no devolvió certificados");
+                if(!new HashSet<>(Arrays.asList(a)).equals(new HashSet<>(Arrays.asList(b))))throw new IOException("Certificado distinto de la aplicación instalada");
+                ok=true;
+            }catch(Exception e){issue=stage+": "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
+            final boolean verified=ok;final String reason=issue;
+            ui.post(()->{if(closed)return;verifying=false;if(!verified){fail("APK rechazada · "+reason);return;}ready=true;percent=100;message="SHA-256, paquete, versión y certificado verificados. Instala estacionado.";emit();});
         });
     }
     @SuppressWarnings("deprecation")
     private static Signature[] signatures(PackageInfo p){
-        if(Build.VERSION.SDK_INT>=28)return p.signingInfo==null?null:p.signingInfo.getApkContentsSigners();
+        if(p==null)return null;
+        if(Build.VERSION.SDK_INT>=28&&p.signingInfo!=null){Signature[] modern=p.signingInfo.getApkContentsSigners();if(modern!=null&&modern.length>0)return modern;}
         return p.signatures;
     }
     void install(){

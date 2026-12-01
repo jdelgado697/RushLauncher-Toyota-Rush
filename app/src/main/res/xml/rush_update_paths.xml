@@ -1,2 +1,1 @@
-<?xml version="1.0" encoding="utf-8"?>
-<paths xmlns:android="http://schemas.android.com/apk/res/android"><external-files-path name="rush_updates" path="Download/rush-updates/" /></paths>
+<paths xmlns:android="http://schemas.android.com/apk/res/android"><files-path name="rush_updates" path="rush-updates/" /></paths>
