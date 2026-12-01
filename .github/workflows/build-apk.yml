@@ -759,7 +759,7 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/rush-signature.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F 'Verified using v1 scheme (JAR signing): true' /tmp/rush-signature.txt
+            # Android API 26+ validates v2/v3; apksigner need not report v1 as used.
             grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/rush-signature.txt
             grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' /tmp/rush-signature.txt
             diff <(grep 'certificate SHA-256 digest:' /tmp/rush-previous-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/rush-signature.txt)
@@ -852,7 +852,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes 'Firma permanente v1/v2/v3 y certificado comparado con 4.20.16. Archivo ZIP y manifiesto comprobados. Instalación física pendiente; si falla, comprobar tamaño de descarga y Android.' --latest=false
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes 'Firma permanente v2/v3 verificada para Android API 26+ y certificado comparado con 4.20.16. Archivo ZIP y manifiesto comprobados. Instalación física pendiente; si falla, comprobar tamaño de descarga y Android.' --latest=false
 
       - name: Limpiar material de firma
         if: always()
