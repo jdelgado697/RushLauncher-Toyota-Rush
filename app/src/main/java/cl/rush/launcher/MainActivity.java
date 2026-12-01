@@ -169,6 +169,7 @@ public class MainActivity extends Activity implements LocationListener {
     private SpotifyConnectClient spotifyConnect;
     private SpotifyArtworkFetcher spotifyArtwork;
     private TextToSpeech navSpeech;
+    private RushOfflineVoice offlineVoice;
     private boolean navSpeechReady = false;
     private final AudioManager.OnAudioFocusChangeListener navAudioFocusListener = change -> { };
     private boolean navFocusHeld = false;
@@ -1832,7 +1833,7 @@ public class MainActivity extends Activity implements LocationListener {
         String msg="Multimedia "+volume+"/"+maximum+
             (volume==0?" (SILENCIO)":"")+
             " · TTS: "+engine+
-            " · Motor listo: "+(navSpeechReady?"sí":"no");
+            " · Motor listo: "+(navSpeechReady?"sí":"no")+" · Voz Rush offline incluida";
         reportAudioDiagnostic(volume==0?"error":"diag",msg);
     }
     private void reportAudioDiagnostic(String state,String message){
@@ -1871,7 +1872,21 @@ public class MainActivity extends Activity implements LocationListener {
             JSONObject.quote(state)+","+JSONObject.quote(message)+");");
     }
 
+    private RushOfflineVoice offlineNavigationVoice(){
+        if(offlineVoice==null)offlineVoice=new RushOfflineVoice(this,
+            ()->acquireNavigationAudioFocus(),()->releaseNavigationAudioFocus(),
+            (state,text)->reportNavigationSpeech(state,text));
+        return offlineVoice;
+    }
     private void speakNavigationInternal(String message) {
+        if(message==null||message.trim().isEmpty())return;
+        offlineNavigationVoice().playLegacy(message);
+    }
+    private void speakNavigationManeuver(String type,String modifier,double meters){
+        offlineNavigationVoice().playManeuver(type,modifier,meters);
+    }
+    // Optional platform TTS test, separate from the default embedded voice.
+    private void speakAndroidSpeechInternal(String message) {
         if(message==null||message.trim().isEmpty())return;
         final String phrase=message.length()>220?message.substring(0,220):message;
         if(navSpeech==null) {
@@ -1957,6 +1972,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     private void stopNavigationSpeechInternal() {
         pendingNavSpeech=null;
+        if(offlineVoice!=null)offlineVoice.stop();
         if(navSpeech!=null)navSpeech.stop();
         releaseNavigationAudioFocus();
     }
@@ -2469,6 +2485,15 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void speakNavigation(String message) {
             runUi(() -> speakNavigationInternal(message));
+        }
+        @JavascriptInterface public void speakRushManeuver(String type,String modifier,double meters){
+            runUi(()->speakNavigationManeuver(type,modifier,meters));
+        }
+        @JavascriptInterface public void testAndroidTts(){
+            runUi(()->{stopNavigationSpeechInternal();
+                if(navSpeech!=null){navSpeech.shutdown();navSpeech=null;navSpeechReady=false;}
+                speakAndroidSpeechInternal("Prueba de voz Android.");
+            });
         }
         @JavascriptInterface public void testAudioBeep(){
             runUi(() -> testNavigationTone());

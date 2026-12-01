@@ -105,10 +105,12 @@
     Math.round(position.accuracy)+' m');
    if(voiceEnabled&&speed>=5&&Date.now()-lastInstructionAt>9000){
     if(turnMeters<500 && stepIndex!==spokenIndex){
-     speak('En '+formatDistance(turnMeters)+', '+msg);
+     if(window.Rush&&typeof window.Rush.speakRushManeuver==='function')window.Rush.speakRushManeuver(String(target.type||''),String(target.modifier||''),turnMeters);
+     else speak('En '+formatDistance(turnMeters)+', '+msg);
      spokenIndex=stepIndex;lastInstructionAt=Date.now();
     }else if(turnMeters<75&&stepIndex!==spokenCloseIndex){
-     speak(msg+' ahora');
+     if(window.Rush&&typeof window.Rush.speakRushManeuver==='function')window.Rush.speakRushManeuver(String(target.type||''),String(target.modifier||''),turnMeters);
+     else speak(msg+' ahora');
      spokenCloseIndex=stepIndex;lastInstructionAt=Date.now();
     }
    }

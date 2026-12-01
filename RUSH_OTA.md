@@ -12,3 +12,6 @@ APK con firma v2/v3 verificada para Android API 26+, misma clave, paquete OTA y 
 
 ## 4.20.18
 Corrige comprobación de espacio sobre directorio existente mediante StatFs. Si DownloadManager falla, usa HTTPS directo reanudable con Range y control Wi-Fi, manteniendo verificación de tamaño, SHA-256, versión, paquete y firma antes de instalar. Primera instalación de la corrección desde 4.20.16/17 es manual porque el descargador anterior falla.
+
+## 4.20.19
+Rush Voice offline: frases españolas sintetizadas en compilación con eSpeak NG, WAV empaquetados; reproducción por audio multimedia, sin TTS Android ni internet. No lee nombres de calles ni salidas numeradas de rotondas. El test TTS Android permanece separado. Se conservan GPS Metrics y OTA.

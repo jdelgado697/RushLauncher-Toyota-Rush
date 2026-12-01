@@ -1,0 +1,73 @@
+package cl.rush.launcher;
+
+import android.content.Context;
+import android.content.res.AssetFileDescriptor;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import java.util.Locale;
+import java.text.Normalizer;
+
+/** Embedded Spanish navigation prompts. All calls occur on the Activity UI thread. */
+final class RushOfflineVoice {
+    interface Report {void send(String state,String text);}
+    private final Context context;
+    private final Runnable acquire, release;
+    private final Report report;
+    private MediaPlayer player;
+    private int generation;
+    RushOfflineVoice(Context context,Runnable acquire,Runnable release,Report report){
+        this.context=context;this.acquire=acquire;this.release=release;this.report=report;
+    }
+    private static String norm(String s){
+        return Normalizer.normalize(s==null?"":s.toLowerCase(Locale.ROOT),Normalizer.Form.NFD)
+            .replaceAll("\\p{M}","");
+    }
+    void playManeuver(String type,String modifier,double distance){
+        String t=norm(type),m=norm(modifier),action;
+        if(t.equals("arrive"))action="approach";
+        else if(t.equals("depart"))action="start";
+        else if(t.equals("roundabout")||t.equals("rotary")||t.equals("roundabout turn"))action="roundabout";
+        else if(t.contains("exit roundabout")||t.contains("exit rotary"))action="follow";
+        else if(t.equals("uturn")||m.contains("uturn")||m.contains("u-turn"))action="uturn";
+        else if(m.contains("left"))action=m.contains("slight")?"keep_left":"left";
+        else if(m.contains("right"))action=m.contains("slight")?"keep_right":"right";
+        else if(m.equals("straight"))action="straight";
+        else action="follow";
+        if(action.equals("start")){play("start");return;}
+        String timing=!Double.isFinite(distance)||distance<0?"soon":
+            distance<=85?"soon":distance<=150?"d100":distance<=250?"d200":distance<=350?"d300":distance<=450?"d400":"d500";
+        play(timing+"_"+action);
+    }
+    void playLegacy(String phrase){
+        String p=norm(phrase);
+        if(p.contains("prueba de voz")){play("test");return;}
+        if(p.contains("ruta calculada")||p.startsWith("inicia el recorrido")){play("start");return;}
+        if(p.contains("llegaste")||p.startsWith("llegada al destino")){play("arrived");return;}
+        // Legacy callers may provide free-form text. Never infer a turn from a street name.
+        play("soon_follow");
+    }
+    void play(String key){
+        stop();final int token=generation;
+        int id=context.getResources().getIdentifier("rushvoice_"+key,"raw",context.getPackageName());
+        if(id==0){report.send("error","Falta un archivo de voz integrado: "+key);return;}
+        try(AssetFileDescriptor afd=context.getResources().openRawResourceFd(id)){
+            if(afd==null)throw new IllegalStateException("Audio resource");
+            MediaPlayer p=new MediaPlayer();player=p;
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            p.setDataSource(afd.getFileDescriptor(),afd.getStartOffset(),afd.getLength());
+            p.setOnPreparedListener(mp->{if(token!=generation||player!=mp)return;try{acquire.run();mp.start();report.send("speaking","Rush Voice offline · audio enviado a multimedia");}catch(Exception e){stop();report.send("error","No se pudo reproducir voz offline.");}});
+            p.setOnCompletionListener(mp->{if(token==generation&&player==mp){stop();report.send("ready","Rush Voice offline lista · sin TTS Android");}});
+            p.setOnErrorListener((mp,what,extra)->{if(token==generation&&player==mp){stop();report.send("error","Error de audio Rush: "+what+"/"+extra);}return true;});
+            report.send("loading","Preparando voz española offline…");
+            p.prepareAsync();
+        }catch(Exception e){stop();report.send("error","No se pudo abrir audio Rush: "+e.getClass().getSimpleName());}
+    }
+    void stop(){
+        generation++;
+        MediaPlayer old=player;player=null;
+        if(old!=null){try{old.release();}catch(Exception ignored){}}
+        release.run();
+    }
+}

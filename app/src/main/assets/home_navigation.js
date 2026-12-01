@@ -466,6 +466,10 @@ window.rushAudioDiagnostics=function(state,message){
  if(diag)diag.textContent=String(message||'').slice(0,280);
  if(state==='error')showStatus(String(message||'').slice(0,130),true);
 };
+var androidVoiceTest=document.getElementById('navAndroidVoiceTest');
+if(androidVoiceTest)androidVoiceTest.addEventListener('click',function(){
+ if(nativeApp&&typeof window.Rush.testAndroidTts==='function')window.Rush.testAndroidTts();
+});
 var openTtsSettings=document.getElementById('navTtsSettings');
 if(openTtsSettings)openTtsSettings.addEventListener('click',function(){
  if(nativeApp&&typeof window.Rush.openTtsSettings==='function')window.Rush.openTtsSettings();
@@ -521,7 +525,9 @@ function updateGuidance(){
    var stage=d<=85?'short':d<=280?'near':'far';
    if(stage!=='far'&&voiceStage!==stage){
     voiceStage=stage;
-    speak((stage==='short'?'En '+distanceLabel(d)+', ':'En aproximadamente '+distanceLabel(d)+', ')
+    if(nativeApp&&typeof window.Rush.speakRushManeuver==='function'&&Date.now()-lastPositionAt<=10000)
+     window.Rush.speakRushManeuver(String(turn.type||''),String(turn.modifier||''),d);
+    else speak((stage==='short'?'En '+distanceLabel(d)+', ':'En aproximadamente '+distanceLabel(d)+', ')
       +message.text);
    }
   }
