@@ -139,16 +139,24 @@ if(saveSignal)saveSignal.addEventListener('click',function(){
  var p=candidates[idx];
  window.Rush.selectObdSignal(target,p.id,Number(p.byte),
     Number(p.mask),Number(p.onBit),p.pulse===true);
- lastMessage='Perfil seleccionado; verifica ON/OFF con el vehículo detenido';
+ lastMessage='Guardando perfil en almacenamiento permanente…';
  render();
 });
 if(clearSignal)clearSignal.addEventListener('click',function(){
  if(native&&typeof window.Rush.clearObdSignal==='function')
   window.Rush.clearObdSignal(target);
- profiles[target]=null;readings[target]=null;lastValidAt[target]=0;
- candidates=[];phase=1;lastMessage='Perfil eliminado para '+titleFor(target);
+ lastMessage='Eliminando perfil guardado…';
  syncCalibration();render();
 });
+window.rushLightSaveResult=function(type,ok,msg){
+ lastMessage=String(msg||'');
+ var output=el('vehicleLightsSaveStatus');
+ if(output)output.textContent=(ok?'✓ ':'Error: ')+lastMessage;
+ if(ok&&type===target&&!profiles[type]){
+  readings[type]=null;lastValidAt[type]=0;candidates=[];phase=1;
+ }
+ syncCalibration();render();
+};
 window.rushLightCanProfiles=function(saved){
  if(!saved||typeof saved!=='object')return;
  SIGNALS.forEach(function(type){

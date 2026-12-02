@@ -409,8 +409,7 @@ public class MainActivity extends Activity implements LocationListener {
                     info.toString()+");");
             }
         });
-        for(String signal:new String[]{"low","high","left","right","hazard"})
-            obdReader.setLightProfile(signal,loadLightCanProfile(signal));
+        restoreLightProfiles();
         // Base nacional de calles: se descomprime una sola vez en segundo plano.
         offlineChile=new OfflineChileTiles(this);
         new Thread(offlineChile::warmUp,"rush-offline-chile").start();
@@ -458,7 +457,7 @@ public class MainActivity extends Activity implements LocationListener {
                 dispatchExternalNavigation();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
                 sendObdAutoState();
-                sendLightCanProfiles();
+                restoreLightProfiles();
                 nmeaInfoToWeb("GPS iPhone listo");
                 connectSavedNmea();
             }
@@ -900,7 +899,50 @@ public class MainActivity extends Activity implements LocationListener {
     private LightCanMonitor.Profile loadLightCanProfile(){
         return loadLightCanProfile("low");
     }
+    private static final String[] LIGHT_TARGETS={"low","high","left","right","hazard"};
+    private android.util.AtomicFile lightProfileFile(){
+        return new android.util.AtomicFile(new java.io.File(getFilesDir(),"rush_can_profiles_v1.json"));
+    }
+    private LightCanMonitor.Profile parseStoredLight(JSONObject p){
+        if(p==null)return null;
+        String id=p.optString("id","");
+        int index=p.optInt("byte",-1),mask=p.optInt("mask",0),on=p.optInt("onBit",-1);
+        if(!id.matches("(?i)(?:[0-9a-f]{3}|[0-9a-f]{8})")||index<0||index>7||
+           Integer.bitCount(mask)!=1||mask>128||on<0||on>1)return null;
+        return new LightCanMonitor.Profile(id,index,mask,on,p.optBoolean("pulse",false));
+    }
+    private JSONObject readLightProfiles(){
+        try{
+            JSONObject root=new JSONObject(new String(lightProfileFile().readFully(),StandardCharsets.UTF_8));
+            if(root.optInt("schema")!=1)return null;
+            JSONObject all=root.optJSONObject("profiles");
+            if(all==null)return null;
+            for(String t:LIGHT_TARGETS)
+                if(!all.has(t)||(!all.isNull(t)&&parseStoredLight(all.optJSONObject(t))==null))return null;
+            return all;
+        }catch(Exception e){return null;}
+    }
+    private boolean writeLightProfiles(JSONObject profiles){
+        android.util.AtomicFile file=lightProfileFile();
+        java.io.FileOutputStream out=null;
+        try{
+            JSONObject root=new JSONObject();root.put("schema",1);root.put("profiles",profiles);
+            out=file.startWrite();out.write(root.toString().getBytes(StandardCharsets.UTF_8));
+            out.flush();out.getFD().sync();file.finishWrite(out);out=null;
+            JSONObject stored=readLightProfiles();
+            if(stored==null)return false;
+            for(String t:LIGHT_TARGETS)
+                if(!stored.get(t).toString().equals(profiles.get(t).toString()))return false;
+            return true;
+        }catch(Exception e){if(out!=null)file.failWrite(out);return false;}
+    }
     private LightCanMonitor.Profile loadLightCanProfile(String target){
+        if(!validLightTarget(target))return null;
+        JSONObject durable=readLightProfiles();
+        if(durable!=null)return parseStoredLight(durable.optJSONObject(target));
+        return loadLegacyLightProfile(target);
+    }
+    private LightCanMonitor.Profile loadLegacyLightProfile(String target){
         if(!validLightTarget(target))return null;
         SharedPreferences pref=obdSettings();
         String suffix="_"+target;
@@ -940,6 +982,20 @@ public class MainActivity extends Activity implements LocationListener {
     private void saveLightCanProfile(String target,LightCanMonitor.Profile profile){
         if(!validLightTarget(target))return;
         String suffix="_"+target;
+        JSONObject all=readLightProfiles();
+        if(all==null){
+            all=new JSONObject();
+            try{for(String t:LIGHT_TARGETS){
+                LightCanMonitor.Profile old=loadLegacyLightProfile(t);
+                all.put(t,old==null?JSONObject.NULL:old.json());
+            }}catch(Exception e){reportLightSave(target,false,"No se pudo leer la calibración previa.");return;}
+        }
+        try{all.put(target,profile==null?JSONObject.NULL:profile.json());}
+        catch(Exception e){reportLightSave(target,false,"Perfil no válido.");return;}
+        if(!writeLightProfiles(all)){
+            reportLightSave(target,false,"No se pudo confirmar el guardado permanente. No apagues el equipo; reintenta.");
+            sendLightCanProfiles();return;
+        }
         SharedPreferences.Editor edit=obdSettings().edit();
         if(profile==null){
             edit.remove(LIGHT_CAN_ID+suffix).remove(LIGHT_CAN_BYTE+suffix)
@@ -955,8 +1011,31 @@ public class MainActivity extends Activity implements LocationListener {
                 .putInt(LIGHT_CAN_ON+suffix,profile.onBit)
                 .putBoolean("rush_light_can_pulse"+suffix,profile.pulse);
         }
-        edit.apply();
+        boolean mirror=edit.commit();
         if(obdReader!=null)obdReader.setLightProfile(target,profile);
+        sendLightCanProfiles();
+        reportLightSave(target,true,profile==null?"Perfil eliminado del almacenamiento permanente":
+            "Perfil guardado y verificado en almacenamiento permanente"+(mirror?"":" · copia secundaria no disponible"));
+    }
+    private void reportLightSave(String target,boolean ok,String msg){
+        javascript("if(window.rushLightSaveResult)window.rushLightSaveResult("+
+            JSONObject.quote(target)+","+ok+","+JSONObject.quote(msg)+");");
+    }
+    private void restoreLightProfiles(){
+        if(obdReader==null)return;
+        JSONObject all=readLightProfiles();
+        if(all==null){
+            all=new JSONObject();
+            try{for(String t:LIGHT_TARGETS){
+                LightCanMonitor.Profile p=loadLegacyLightProfile(t);
+                all.put(t,p==null?JSONObject.NULL:p.json());
+            }
+            // Persist existing valid profiles before first use, never invent missing signals.
+            boolean has=false;for(String t:LIGHT_TARGETS)has|=!all.isNull(t);
+            if(has)writeLightProfiles(all);
+            }catch(Exception ignored){}
+        }
+        for(String t:LIGHT_TARGETS)obdReader.setLightProfile(t,loadLightCanProfile(t));
         sendLightCanProfiles();
     }
 
@@ -2167,6 +2246,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(pageLoaded){startCabinSensor();if(rushUpdater!=null)rushUpdater.resume();}
         obdInForeground = true;
         if (pageLoaded) {
+            restoreLightProfiles();
             scheduleObdAuto(true);
             connectSavedNmea();
         }

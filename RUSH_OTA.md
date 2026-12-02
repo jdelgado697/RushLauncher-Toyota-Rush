@@ -20,3 +20,6 @@ Los WAV se empaquetan como assets/rush_voice/ sin compresión para permitir Asse
 
 ## 4.20.20
 Descarga HTTPS directamente al directorio privado de Rush; evita rutas DownloadManager del fabricante. Diagnóstico separado de tamaño, SHA-256, paquete, versión y certificado; prueba API de certificados alternativa cuando la moderna no entrega datos. Mantiene rechazo estricto si no hay coincidencia. FileProvider limitado al directorio de actualizaciones privado.
+
+## 4.20.22
+Los perfiles CAN se guardan en un archivo privado AtomicFile, con fsync y lectura de confirmación, más copia SharedPreferences commit. Se migran perfiles anteriores válidos y se restauran al inicio. Las eliminaciones explícitas se conservan. No se inventan perfiles perdidos; deben recalibrarse. Prueba de corte de alimentación pendiente.
