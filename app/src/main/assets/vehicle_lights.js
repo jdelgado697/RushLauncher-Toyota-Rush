@@ -31,17 +31,17 @@ function recent(type,ms){
  return typeof readings[type]==='boolean'&&
         Date.now()-(lastValidAt[type]||0)<ms;
 }
-function real(type){return recent(type,2200)?readings[type]:null}
+function real(type){return recent(type,8000)?readings[type]:null}
 function primary(){
  if(mode==='on')return {on:true,source:'Manual ON',note:'Imagen encendida manualmente'};
  if(mode==='off')return {on:false,source:'Manual OFF',note:'Imagen apagada manualmente'};
  if(mode==='night')return {on:night(),source:'Modo noche',
    note:'No es una lectura real de las luces del vehículo'};
- if(real('low')!==null)return {on:real('low'),source:'OBD CAN',
-   note:'Luces bajas obtenidas de señal CAN calibrada'};
- return {on:night(),source:'Noche (respaldo)',
-   note:profiles.low?'Sin lectura CAN reciente: usando tema noche':
-         'Luces bajas CAN sin calibrar: usando tema noche'};
+ if(real('low')!==null)return {on:real('low'),source:recent('low',2200)?'OBD CAN':'CAN · última lectura',
+   note:recent('low',2200)?'Luces bajas obtenidas de señal CAN calibrada':'Esperando nueva trama CAN; último estado conocido'};
+ return {on:false,source:'CAN sin datos',unknown:true,
+   note:profiles.low?'Sin lectura CAN reciente. Comprueba ELM327 y perfil.':
+         'Calibración necesaria: registra las cuatro fases de luces bajas.'};
 }
 function busyPreview(type){return preview===type&&Date.now()<previewUntil}
 function indicatorActive(type){
@@ -49,8 +49,7 @@ function indicatorActive(type){
  if(mode!=='obd')return false;
  // En indicadores intermitentes, mantener el estado visual entre pulsos
  // CAN separados hasta 1.5 s y destellar con CSS. Nunca activar con GPS.
- if(recent(type,2200)&&readings[type]===true)
-  indicatorHighAt[type]=Date.now();
+ // Timestamp comes from a real received pulse, never a render tick.
  return Date.now()-(indicatorHighAt[type]||0)<1550;
 }
 function render(){
@@ -70,7 +69,7 @@ function render(){
  status.textContent='Luces: '+chosen.source+(high?' · ALTAS':'')+
      (h?' · BALIZAS':left?' · IZQUIERDA':right?' · DERECHA':'');
  if(badge)badge.textContent=h?'⚠ BALIZAS':left&&right?'↔ DIRECCIONALES':
-   left?'◀ GIRO':right?'▶ GIRO':high?'✦ ALTAS':low?'✦ BAJAS':'Luces OFF';
+   left?'◀ GIRO':right?'▶ GIRO':high?'✦ ALTAS':low?'✦ BAJAS':chosen.unknown?'Luces ?':'Luces OFF';
  if(detail)detail.textContent=chosen.note+(lastMessage?' · '+lastMessage:'');
  if(latency)latency.textContent=observedDelay===null?
     'CAN rápido: ventana de 260 ms; latencia real depende del ELM327':
@@ -170,7 +169,7 @@ window.rushLightCanEvent=function(event){
   SIGNALS.forEach(function(signal){
    var hasValue=event.valid&&event.valid[signal]===true &&
       event.values&&typeof event.values[signal]==='boolean';
-   if(!hasValue){readings[signal]=null;return;}
+   if(!hasValue)return; // missing frame is not an OFF event
    var next=event.values[signal];
    if(typeof readings[signal]==='boolean'&&readings[signal]!==next&&startedAt){
     observedDelay=Math.max(0,now-startedAt);
@@ -199,14 +198,14 @@ window.rushLightCanEvent=function(event){
    syncCalibration();
   }
  }else if(event.kind==='unavailable'||event.kind==='offline'){
-  SIGNALS.forEach(function(t){readings[t]=null;lastValidAt[t]=0;});
+  SIGNALS.forEach(function(t){readings[t]=null;lastValidAt[t]=0;if(t in indicatorHighAt)indicatorHighAt[t]=0;});
  }
  render();
 };
 window.RushVehicleLights={
  refresh:render,
  onObdDisconnected:function(){
-  SIGNALS.forEach(function(t){readings[t]=null;lastValidAt[t]=0;});
+  SIGNALS.forEach(function(t){readings[t]=null;lastValidAt[t]=0;if(t in indicatorHighAt)indicatorHighAt[t]=0;});
   lastMessage='OBD desconectado; sin lectura de iluminación real';render();
  },
  getMode:function(){return mode}

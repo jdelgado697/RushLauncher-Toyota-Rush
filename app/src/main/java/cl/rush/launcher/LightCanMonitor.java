@@ -48,16 +48,19 @@ final class LightCanMonitor {
 
     static final class Stats {
         int count=0;
-        int[] and=new int[8],or=new int[8],last=new int[8];
+        int[] and=new int[8],or=new int[8],last=new int[8],samples=new int[8];
         Stats(){for(int i=0;i<8;i++)and[i]=255;}
         void add(int[] bytes){
             count++;
             for(int i=0;i<Math.min(8,bytes.length);i++){
-                and[i]&=bytes[i];or[i]|=bytes[i];last[i]=bytes[i];
+                and[i]&=bytes[i];or[i]|=bytes[i];last[i]=bytes[i];samples[i]++;
             }
         }
         boolean stableBit(int index,int bit) {
-            return count>=4 && (and[index]&bit)==(or[index]&bit);
+            return stableBit(index,bit,4);
+        }
+        boolean stableBit(int index,int bit,int minimum){
+            return index>=0&&index<8&&samples[index]>=minimum&&(and[index]&bit)==(or[index]&bit);
         }
         int value(int index,int bit){return (and[index]&bit)!=0?1:0;}
     }
@@ -91,6 +94,7 @@ final class LightCanMonitor {
             exchange(out,in,"ATS1",650);
         }
         StringBuilder raw=new StringBuilder(48000);
+        boolean promptSeen=false;
         try{
             while(in.available()>0)in.read();
             out.write("ATMA\r".getBytes(StandardCharsets.US_ASCII));
@@ -101,18 +105,20 @@ final class LightCanMonitor {
                 if(avail>0){
                     int c=in.read();
                     if(c<0)break;
-                    if(c=='>')break; // monitor sin soporte / buffer lleno
+                    if(c=='>'){promptSeen=true;break;} // monitor sin soporte / buffer lleno
                     raw.append((char)c);
                 }else Thread.sleep(10);
             }
             // ATMA en modo continuo: CR lo interrumpe antes de otra consulta.
-            out.write('\r');
-            out.flush();
-            long stop=System.currentTimeMillis()+260;
-            while(System.currentTimeMillis()<stop){
-                if(in.available()>0){if(in.read()=='>')break;}
-                else Thread.sleep(10);
+            if(!promptSeen){
+                out.write('\r');out.flush();
+                long stop=System.currentTimeMillis()+450;
+                while(System.currentTimeMillis()<stop){
+                    if(in.available()>0){if(in.read()=='>'){promptSeen=true;break;}}
+                    else Thread.sleep(10);
+                }
             }
+            if(!promptSeen)throw new java.io.IOException("ELM327 no confirmó fin de escucha CAN");
         }finally{
             if(restore){
                 try{exchange(out,in,"ATH0",450);}catch(Exception ignored){}
@@ -169,6 +175,7 @@ final class LightCanMonitor {
                         // Intermitentes: OFF fijo, ON debe contener cambios
                         // observables dentro de ambas capturas. No podemos
                         // exigir bit estable mientras realmente parpadea.
+                        if(z[1].samples[i]<4||z[3].samples[i]<4)continue;
                         boolean change1=(z[1].or[i]&mask)!=(z[1].and[i]&mask);
                         boolean change3=(z[3].or[i]&mask)!=(z[3].and[i]&mask);
                         if(!change1||!change3)continue;
@@ -191,14 +198,15 @@ final class LightCanMonitor {
     static Boolean read(Profile profile,Capture capture) {
         if(profile==null||capture==null)return null;
         Stats stats=capture.frames.get(profile.id);
-        if(stats==null||stats.count<1)return null;
+        if(stats==null||profile.index<0||profile.index>=8||stats.samples[profile.index]<1)return null;
         if(profile.pulse){
             // El registro ON se permite inestable: la propia luz parpadea.
             // El último bit de la ventana es la fase vista en el bus.
             return ((stats.last[profile.index]&profile.mask)!=0)==
                    (profile.onBit==1);
         }
-        if(!stats.stableBit(profile.index,profile.mask))return null;
+        // Calibration still requires four samples. A short live window needs two matching samples.
+        if(!stats.stableBit(profile.index,profile.mask,2))return null;
         return stats.value(profile.index,profile.mask)==profile.onBit;
     }
 

@@ -73,6 +73,7 @@ public final class ObdReader {
     private volatile int learnRequest=0;
     private volatile String learnTarget="low",foundTarget="low";
     private volatile boolean canMonitorUnavailable=false;
+    private volatile long canRetryAt=0;
     private final LightCanMonitor.Capture[] learning=new LightCanMonitor.Capture[4];
     private volatile java.util.ArrayList<LightCanMonitor.Profile> foundSignals=
             new java.util.ArrayList<>();
@@ -200,7 +201,7 @@ public final class ObdReader {
             lightMessage(reading);
             return true;
         }catch(Exception ex) {
-            canMonitorUnavailable=true;
+            canMonitorUnavailable=true;canRetryAt=android.os.SystemClock.elapsedRealtime()+10000;
             reportLight("unavailable","all",
                 "Escucha CAN interrumpida: "+shortMessage(ex)+
                 ". Revisa si el ELM327 soporta ATMA.");
@@ -336,6 +337,7 @@ public final class ObdReader {
                         monitorLights(out,in,values,true,true);
                         continue;
                     }
+                    if(canMonitorUnavailable&&android.os.SystemClock.elapsedRealtime()>=canRetryAt){canMonitorUnavailable=false;monitorConfigured=false;}
                     boolean fastLights=hasLightingProfiles()&&!canMonitorUnavailable;
                     if(fastLights){
                         // Priorizar seguimiento de CAN. Una captura dura 260ms;
