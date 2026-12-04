@@ -23,3 +23,6 @@ Descarga HTTPS directamente al directorio privado de Rush; evita rutas DownloadM
 
 ## 4.20.22
 Los perfiles CAN se guardan en un archivo privado AtomicFile, con fsync y lectura de confirmación, más copia SharedPreferences commit. Se migran perfiles anteriores válidos y se restauran al inicio. Las eliminaciones explícitas se conservan. No se inventan perfiles perdidos; deben recalibrarse. Prueba de corte de alimentación pendiente.
+
+## 4.20.23
+Arranque AutoKit y Spotify Top 20 (afinidad de los últimos seis meses, orden aleatorio, evita repetir la primera pista si hay alternativas). Selección explícita de dispositivo Spotify, scope user-top-read, Premium y conexión. Una vez por arranque Android (o por proceso si boot_count no está disponible); no fuerza arranque desde segundo plano. El emparejamiento y la reconexión de proyección los gestiona AutoKit. Si el equipo suspende sin reiniciar, no se garantiza un nuevo arranque. Prueba física pendiente.

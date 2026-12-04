@@ -167,6 +167,36 @@ public class MainActivity extends Activity implements LocationListener {
         }
     };
     private SpotifyConnectClient spotifyConnect;
+    private static boolean startupRanInProcess=false;
+    private boolean startupForeground=false;
+    private boolean startupInterrupted=false;
+    private final Runnable startupProjection=()->{
+        if(!startupForeground||startupInterrupted||isFinishing()||isDestroyed())return;
+        if(startupPrefs().getBoolean("projection",true))launchAutoKit();
+    };
+    private SharedPreferences startupPrefs(){return getSharedPreferences("rush_startup_v1",MODE_PRIVATE);}
+    private void sendStartupSettings(){
+        JSONObject o=new JSONObject();try{
+            o.put("projection",startupPrefs().getBoolean("projection",true));
+            o.put("music",startupPrefs().getBoolean("music",true));
+        }catch(Exception ignored){}
+        javascript("if(window.rushStartupSettings)window.rushStartupSettings("+o.toString()+");");
+        if(spotifyConnect!=null)spotifyConnect.startupUiReady();
+    }
+    private void scheduleVehicleStartup(){
+        if(startupRanInProcess||!startupForeground||!pageLoaded||startupInterrupted)return;
+        Intent incoming=getIntent();
+        if(incoming!=null&&incoming.getData()!=null)return; // OAuth / deep links are not a new trip.
+        int boot=Settings.Global.getInt(getContentResolver(),"boot_count",-1);
+        if(boot>=0&&startupPrefs().getInt("last_boot",-2)==boot){startupRanInProcess=true;return;}
+        startupRanInProcess=true;
+        if(boot>=0)startupPrefs().edit().putInt("last_boot",boot).commit();
+        if(startupPrefs().getBoolean("music",true)&&spotifyConnect!=null)spotifyConnect.playRandomTopAtStart();
+        mainHandler.postDelayed(startupProjection,5500);
+    }
+    @Override public void onUserInteraction(){
+        super.onUserInteraction();startupInterrupted=true;mainHandler.removeCallbacks(startupProjection);
+    }
     private SpotifyArtworkFetcher spotifyArtwork;
     private TextToSpeech navSpeech;
     private RushOfflineVoice offlineVoice;
@@ -456,6 +486,7 @@ public class MainActivity extends Activity implements LocationListener {
                 
                 dispatchExternalNavigation();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
+                sendStartupSettings();scheduleVehicleStartup();
                 sendObdAutoState();
                 restoreLightProfiles();
                 nmeaInfoToWeb("GPS iPhone listo");
@@ -2226,6 +2257,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        startupForeground=false;mainHandler.removeCallbacks(startupProjection);
         if(rushUpdater!=null)rushUpdater.pause();
         stopCabinSensor();
         obdInForeground = false;
@@ -2243,6 +2275,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
+        startupForeground=true;
         if(pageLoaded){startCabinSensor();if(rushUpdater!=null)rushUpdater.resume();}
         obdInForeground = true;
         if (pageLoaded) {
@@ -2255,6 +2288,7 @@ public class MainActivity extends Activity implements LocationListener {
             if (gpsRequested || mapGpsActive || weatherGpsActive) startGps();
             sendSpotifyState(); sendDockIcons(); sendHomeState(); 
             dispatchExternalNavigation();
+            sendStartupSettings();scheduleVehicleStartup();
         }
     }
 
@@ -2374,6 +2408,14 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private final class RushBridge {
+        @JavascriptInterface public void setStartupOption(String name,boolean enabled){
+            runUi(()->{if("projection".equals(name)||"music".equals(name)){
+                startupPrefs().edit().putBoolean(name,enabled).commit();sendStartupSettings();
+            }});
+        }
+        @JavascriptInterface public void listStartupSpotify(){runUi(()->spotifyConnect.listStartupDevices());}
+        @JavascriptInterface public void selectStartupSpotify(String id){runUi(()->spotifyConnect.selectStartupDevice(id));}
+        @JavascriptInterface public void testStartupSpotify(){runUi(()->spotifyConnect.playRandomTopAtStart());}
         @JavascriptInterface public void checkRushUpdate(){runUi(()->{if(rushUpdater!=null)rushUpdater.check(true);});}
         @JavascriptInterface public void setRushAutoUpdate(boolean enabled){runUi(()->{if(rushUpdater!=null)rushUpdater.auto(enabled);});}
         @JavascriptInterface public void downloadRushUpdate(){runUi(()->{if(rushUpdater!=null)rushUpdater.download();});}
