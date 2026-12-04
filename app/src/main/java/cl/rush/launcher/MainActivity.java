@@ -73,6 +73,17 @@ public class MainActivity extends Activity implements LocationListener {
     private RushGuardian guardian;
     private RushTripHistory tripHistory;
     private RushRecovery recovery;
+    private RushOfflineRouter offlineRouter;
+    private int offlineRoutingMode(){return getSharedPreferences("rush_offline_routing_v1",MODE_PRIVATE).getInt("mode",0);}
+    private boolean canRouteOffline(){return offlineRoutingMode()>0&&offlineRouter!=null&&offlineRouter.installed();}
+    private boolean localRouteRequired(){return offlineRoutingMode()==2||!navInternet();}
+    private boolean tryLocalRoute(double aLat,double aLon,double bLat,double bLon,int heading,boolean tolls,boolean motorways,boolean unpaved,boolean forHome,int requestId){
+        if(!canRouteOffline())return false;
+        routeProgressFor(forHome,"BRouter: calculando sobre datos viales descargados…",requestId);
+        try{routeReply(forHome,offlineRouter.route(aLat,aLon,bLat,bLon,heading,tolls,motorways,unpaved),requestId);}
+        catch(Exception e){routeReply(forHome,navError("BRouter no encontró una ruta válida. Revisa el perfil car-vario y los segmentos de todo el trayecto; espera o prueba otro destino."),requestId);}
+        return true;
+    }
     private final RecoveryGate nmeaRecovery=new RecoveryGate(30000L,60000L,3);
     private final RecoveryGate obdRecovery=new RecoveryGate(15000L,60000L,3);
     private static final int RECOVERY_EXPORT=5202;
@@ -521,6 +532,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        offlineRouter=new RushOfflineRouter(this);
         recovery=new RushRecovery(this,payload->javascript("if(window.rushRecoveryState)window.rushRecoveryState("+payload.toString()+");"));
         // Migration for the owner's Android Auto host mode: no extra AutoKit launch.
         if(!startupPrefs().getBoolean("core421_migrated",false))startupPrefs().edit().putBoolean("projection",false).putBoolean("core421_migrated",true).commit();
@@ -1989,6 +2001,9 @@ public class MainActivity extends Activity implements LocationListener {
                                       boolean forHome,int requestId) {fetchNavigationRoute(aLat,aLon,bLat,bLon,forHome,requestId,-1);}
     private void fetchNavigationRoute(double aLat,double aLon,double bLat,double bLon,
                                       boolean forHome,int requestId,int heading) {
+        fetchNavigationRoute(aLat,aLon,bLat,bLon,forHome,requestId,heading,false,false,false);
+    }
+    private void fetchNavigationRoute(double aLat,double aLon,double bLat,double bLon,boolean forHome,int requestId,int heading,boolean tolls,boolean motorways,boolean unpaved){
         if(!validCoord(aLat,aLon)||!validCoord(bLat,bLon)){
             routeReply(forHome,navError("Ubicación o destino no válidos."),requestId);return;
         }
@@ -1998,7 +2013,9 @@ public class MainActivity extends Activity implements LocationListener {
         }
         lastRouteRequest=now;
         navigationExecutor.execute(()->{
-            if(!navInternet()){routeReply(forHome,navError("Sin internet: no se pueden calcular rutas nuevas con el mapa local."),requestId);return;}
+            if(localRouteRequired()){
+                if(!tryLocalRoute(aLat,aLon,bLat,bLon,heading,tolls,motorways,unpaved,forHome,requestId))routeReply(forHome,navError("Sin motor local habilitado. Instala BRouter, descarga segmentos y activa el modo offline."),requestId);return;
+            }
             routeProgressFor(forHome,"Comprobando proveedor de seguridad HTTPS…",requestId);
             ensureModernTlsProvider();
             routeProgressFor(forHome,tlsProviderStatus+" · calculando ruta con FOSSGIS…",requestId);
@@ -2041,7 +2058,7 @@ public class MainActivity extends Activity implements LocationListener {
                         +osrmError+"), Valhalla ("+valhallaError+"). "
                         +tlsProviderStatus+". Comprueba internet, certificados y GPS.";
             }
-            routeReply(forHome,navError(message),requestId);
+            if(!tryLocalRoute(aLat,aLon,bLat,bLon,heading,tolls,motorways,unpaved,forHome,requestId))routeReply(forHome,navError(message),requestId);
         });
     }
 
@@ -2053,7 +2070,7 @@ public class MainActivity extends Activity implements LocationListener {
             routeReply(true,navError("Origen o destino no válidos."),requestId);return;
         }
         if(key==null||!key.matches("[A-Za-z0-9_-]{12,128}")){
-            fetchNavigationRoute(aLat,aLon,bLat,bLon,true,requestId,heading);
+            fetchNavigationRoute(aLat,aLon,bLat,bLon,true,requestId,heading,tolls,motorways,unpaved);
             return;
         }
         long now=System.currentTimeMillis();
@@ -2063,7 +2080,9 @@ public class MainActivity extends Activity implements LocationListener {
         }
         lastRouteRequest=now;
         navigationExecutor.execute(()->{
-            if(!navInternet()){routeReply(true,navError("Sin internet: conserva la ruta previa; no se puede recalcular."),requestId);return;}
+            if(localRouteRequired()){
+                if(!tryLocalRoute(aLat,aLon,bLat,bLon,heading,tolls,motorways,unpaved,true,requestId))routeReply(true,navError("Sin motor local habilitado. Instala BRouter y descarga segmentos."),requestId);return;
+            }
             routeProgressFor(true,"TomTom: buscando rutas alternativas con tráfico…",requestId);
             ensureModernTlsProvider();
             String tomTomError="";
@@ -2096,6 +2115,7 @@ public class MainActivity extends Activity implements LocationListener {
                     ((tolls||motorways||unpaved)?" ni restricciones viales TomTom":""));
                 routeReply(true,selected,requestId);return;
             }catch(Exception ignored){}
+            if(tryLocalRoute(aLat,aLon,bLat,bLon,heading,tolls,motorways,unpaved,true,requestId))return;
             routeReply(true,navError(
                 "No se pudo calcular: TomTom y OSRM sin respuesta. "+
                 "Revisa internet y tu clave TomTom."),requestId);
@@ -2500,6 +2520,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        if(offlineRouter!=null){offlineRouter.close();offlineRouter=null;}
         if(recovery!=null)recovery.flush();
         if(voiceAssistant!=null){voiceAssistant.close();voiceAssistant=null;}
         if(tripHistory!=null){tripHistory.checkpoint();tripHistory=null;}
@@ -2709,6 +2730,16 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ex){recoveryExportPending=null;message("Selector de archivos no disponible.");}
     }
     private final class RushBridge {
+        @JavascriptInterface public int offlineRouteMode(){return offlineRoutingMode();}
+        @JavascriptInterface public boolean offlineRouteAvailable(){return canRouteOffline();}
+        @JavascriptInterface public boolean offlineRouterInstalled(){return offlineRouter!=null&&offlineRouter.installed();}
+        @JavascriptInterface public void offlineRouteModeSet(int mode){runUi(()->{if(mode>=0&&mode<=2&&voiceStopped())getSharedPreferences("rush_offline_routing_v1",MODE_PRIVATE).edit().putInt("mode",mode).commit();});}
+        @JavascriptInterface public void offlineRouterOpen(){runUi(()->{
+            if(!voiceStopped()){message("Estaciona con lectura reciente de velocidad.");return;}
+            Intent i=getPackageManager().getLaunchIntentForPackage(RushOfflineRouter.PACKAGE);
+            if(i==null){message("Instala BRouter desde su fuente oficial.");return;}
+            try{startActivity(i);}catch(Exception e){message("No se pudo abrir BRouter.");}
+        });}
         @JavascriptInterface public void recoveryHeartbeat(int ready,int total){runUi(()->{if(recovery!=null)recovery.beat(ready,total);});}
         @JavascriptInterface public void recoveryEvent(String code,int metric){runUi(()->{if(recovery!=null)recovery.webEvent(code,metric);});}
         @JavascriptInterface public void recoveryRefresh(){runUi(()->{if(recovery!=null)recovery.emit();});}

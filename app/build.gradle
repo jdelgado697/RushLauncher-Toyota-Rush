@@ -11,9 +11,11 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 84
-        versionName '5.2.0-RushOTA'
+        versionCode 85
+        versionName '5.3.0-RushOTA'
     }
+
+    buildFeatures { aidl true }
 
     androidResources {
         noCompress += ['wav']
