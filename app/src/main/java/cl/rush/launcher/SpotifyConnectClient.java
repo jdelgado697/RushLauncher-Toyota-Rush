@@ -390,6 +390,7 @@ final class SpotifyConnectClient {
     private volatile boolean startupBusy=false;
     private volatile JSONArray knownStartupDevices=new JSONArray();
     private void startupState(String msg,JSONArray devices){
+        startupLastStatus=msg;
         JSONObject o=new JSONObject();
         try{
             o.put("message",msg);o.put("selected",prefs.getString("startup_device",""));
@@ -432,20 +433,42 @@ final class SpotifyConnectClient {
         }
         startupState("Actualiza la lista y elige un dispositivo disponible.",null);
     }
-    void playRandomTopAtStart(){
-        if(destroyed||startupBusy)return;
+    private volatile int startupGeneration=0;
+    private volatile String startupLastStatus="";
+    String startupHealth(){return startupBusy?"Consultando Spotify":startupLastStatus.isEmpty()?"Sin prueba de arranque":startupLastStatus;}
+    void cancelStartup(){startupGeneration++;}
+    void playRandomTopAtStart(){cancelStartup();playRandomTopAtStart(startupGeneration,0,false);}
+    void playAutomaticStartup(boolean wake){cancelStartup();playRandomTopAtStart(startupGeneration,0,wake);}
+    private void retryStartup(int generation,int attempt,boolean wake,String reason){
+        if(destroyed||generation!=startupGeneration)return;
+        if(attempt>=4){startupState(reason+" · reintentos agotados",null);return;}
+        long delay=Math.max(10000L*(attempt+1),waitUntil-System.currentTimeMillis());
+        if(delay>90000L){startupState(reason+" · límite temporal, prueba manualmente",null);return;}
+        startupState(reason+" · nuevo intento automático",null);
+        main.postDelayed(()->playRandomTopAtStart(generation,attempt+1,wake),delay);
+    }
+    private void playRandomTopAtStart(int generation,int attempt,boolean wake){
+        if(destroyed||generation!=startupGeneration)return;
+        if(startupBusy){retryStartup(generation,attempt,wake,"Spotify ocupado");return;}
         String target=prefs.getString("startup_device","");
         if(target.isEmpty()||prefs.getString("refresh_encrypted","").isEmpty()){startupState("Vincula Spotify y selecciona un dispositivo del vehículo.",null);return;}
-        if(System.currentTimeMillis()<waitUntil){startupState("Spotify limitó temporalmente las consultas.",null);return;}
+        if(System.currentTimeMillis()<waitUntil){retryStartup(generation,attempt,wake,"Spotify limitó temporalmente las consultas");return;}
         startupBusy=true;
         worker.execute(()->{
+            boolean sentPlay=false;
             try{
+                if(generation!=startupGeneration||destroyed)return;
                 JSONArray devices=availableStartupDevices();boolean present=false;
                 for(int i=0;i<devices.length();i++)if(target.equals(devices.getJSONObject(i).optString("id")))present=true;
-                if(!present){startupState("El dispositivo elegido no está disponible. Abre Spotify en él y pulsa Probar música.",devices);return;}
+                if(!present){retryStartup(generation,attempt,wake,"Dispositivo Spotify todavía no disponible");return;}
+                if(wake){ApiResponse playing=spotifyRequest("GET",PLAYER);
+                    if(playing.code==200){JSONObject state=new JSONObject(playing.body);JSONObject device=state.optJSONObject("device");
+                        if(state.optBoolean("is_playing")&&device!=null&&target.equals(device.optString("id"))){startupState("Spotify ya reproduce en el vehículo; se conserva la canción.",null);return;}}
+                    else if(playing.code!=204){retryStartup(generation,attempt,wake,"No se pudo verificar reproducción actual");return;}
+                }
                 ApiResponse r=spotifyRequest("GET","https://api.spotify.com/v1/me/top/tracks?time_range=medium_term&limit=20");
                 if(r.code==403||r.code==401){startupState("Autoriza nuevamente Spotify para leer tus canciones favoritas (user-top-read).",null);return;}
-                if(r.code!=200){startupState("No se pudieron consultar favoritos (HTTP "+r.code+").",null);return;}
+                if(r.code!=200){if(r.code==429||r.code>=500)retryStartup(generation,attempt,wake,"Favoritos Spotify HTTP "+r.code);else startupState("No se pudieron consultar favoritos (HTTP "+r.code+").",null);return;}
                 JSONArray items=new JSONObject(r.body).optJSONArray("items");
                 java.util.ArrayList<String> tracks=new java.util.ArrayList<>();
                 String previous=prefs.getString("startup_last_track","");
@@ -459,14 +482,15 @@ final class SpotifyConnectClient {
                 java.util.Collections.shuffle(tracks,random);
                 JSONObject body=new JSONObject();body.put("uris",new JSONArray(tracks));body.put("position_ms",0);
                 // Do not transfer to an unspecified active speaker, and do not retry a successful playback.
-                if(destroyed||!target.equals(prefs.getString("startup_device","")))return;
+                if(destroyed||generation!=startupGeneration||!target.equals(prefs.getString("startup_device","")))return;
+                sentPlay=true;
                 ApiResponse play=spotifyRequest("PUT",PLAYER+"/play?device_id="+enc(target),body.toString());
                 if(play.code==204||play.code==202){
                     prefs.edit().putString("startup_last_track",tracks.get(0)).commit();
                     startupState("Spotify inició una selección aleatoria de tus favoritas en "+prefs.getString("startup_device_name","el vehículo")+".",null);
                     main.postDelayed(()->refreshPlayback(true),900);
                 }else startupState("Spotify no inició la música (HTTP "+play.code+"). Comprueba Premium y el dispositivo elegido.",null);
-            }catch(Exception e){startupState("No se pudo iniciar Spotify. Comprueba conexión y sesión.",null);}
+            }catch(Exception e){if(!sentPlay)retryStartup(generation,attempt,wake,"Spotify sin conexión");else startupState("Resultado de reproducción no confirmado; no se repetirá automáticamente.",null);}
             finally{startupBusy=false;}
         });
     }
@@ -609,6 +633,7 @@ final class SpotifyConnectClient {
     }
 
     void disconnect() {
+        cancelStartup();
         accessToken = "";
         tokenExpiry = 0L;
         lastPlaying = false;

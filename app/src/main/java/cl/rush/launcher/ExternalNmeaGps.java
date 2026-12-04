@@ -50,10 +50,11 @@ final class ExternalNmeaGps {
             listener.onStatus("IP o puerto no válidos: usa IPv4 privada del iPhone");
             return;
         }
+        if(active&&worker!=null&&worker.isAlive()&&address.equals(host)&&tcpPort==port)return;
         disconnect();
         host=address;port=tcpPort;
         active=true;
-        worker=new Thread(this::runLoop,"Rush-NMEA-TCP");
+        worker=new Thread(()->runLoop(address,tcpPort),"Rush-NMEA-TCP");
         worker.setDaemon(true);
         worker.start();
     }
@@ -66,16 +67,19 @@ final class ExternalNmeaGps {
         if(t!=null)t.interrupt();
     }
 
-    private void runLoop() {
+    boolean isActive(){Thread t=worker;return active&&t!=null&&t.isAlive();}
+    private boolean current(){return active&&worker==Thread.currentThread()&&!Thread.currentThread().isInterrupted();}
+    private void runLoop(String address,int tcpPort) {
         int failures=0;
-        while(active && !Thread.currentThread().isInterrupted()) {
+        while(current()) {
             Socket client=new Socket();
-            socket=client;
+            synchronized(this){if(!current()){try{client.close();}catch(Exception ignored){}return;}socket=client;}
             try {
-                listener.onStatus("Conectando al GPS del iPhone: "+host+":"+port);
-                client.connect(new InetSocketAddress(host,port),6000);
+                listener.onStatus("Conectando al GPS del iPhone: "+address+":"+tcpPort);
+                client.connect(new InetSocketAddress(address,tcpPort),6000);
                 client.setSoTimeout(12000);
                 client.setTcpNoDelay(true);
+                if(!current())return;
                 failures=0;
                 listener.onStatus("TCP conectado · esperando RMC del iPhone");
                 try(BufferedReader input = new BufferedReader(
@@ -83,7 +87,7 @@ final class ExternalNmeaGps {
                     String line;
                     int invalid=0;
                     long lastFix=0;
-                    while(active && !Thread.currentThread().isInterrupted() && (line=input.readLine())!=null) {
+                    while(current() && (line=input.readLine())!=null && current()) {
                         Fix fix=parseRmc(line);
                         if(fix!=null) {
                             long now=android.os.SystemClock.elapsedRealtime();
@@ -100,19 +104,19 @@ final class ExternalNmeaGps {
                     }
                 }
             } catch(SocketTimeoutException e) {
-                if(active)listener.onStatus("GPS iPhone sin datos nuevos durante 12 segundos");
+                if(current())listener.onStatus("GPS iPhone sin datos nuevos durante 12 segundos");
             } catch(Exception e) {
-                if(active)listener.onStatus("GPS iPhone TCP: "+e.getClass().getSimpleName());
+                if(current())listener.onStatus("GPS iPhone TCP: "+e.getClass().getSimpleName());
             } finally {
                 try{client.close();}catch(Exception ignored){}
                 if(socket==client)socket=null;
             }
-            if(!active)break;
+            if(!current())break;
             failures++;
             long pause=Math.min(12000L,2500L*failures);
             try{Thread.sleep(pause);}catch(InterruptedException e){Thread.currentThread().interrupt();}
         }
-        listener.onStatus("GPS iPhone desconectado");
+        synchronized(this){if(worker==Thread.currentThread()){active=false;worker=null;listener.onStatus("GPS iPhone desconectado");}}
     }
 
     static final class Fix {

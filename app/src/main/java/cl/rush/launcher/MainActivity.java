@@ -170,15 +170,24 @@ public class MainActivity extends Activity implements LocationListener {
     private static boolean startupRanInProcess=false;
     private boolean startupForeground=false;
     private boolean startupInterrupted=false;
+    private long lastScreenOff=0L;
+    private volatile long lastCoreObd=0L,lastCoreCan=0L;
+    private volatile String coreObdStatus="Sin conexión",coreNmeaStatus="Sin conexión";
+    private boolean coreReceiverRegistered=false;
     private final Runnable startupProjection=()->{
         if(!startupForeground||startupInterrupted||isFinishing()||isDestroyed())return;
-        if(startupPrefs().getBoolean("projection",true))launchAutoKit();
+        if(startupPrefs().getBoolean("projection",false))launchAutoKit();
+    };
+    private final Runnable startupMusic=()->{
+        if(!startupForeground||isFinishing()||isDestroyed())return;
+        if(startupPrefs().getBoolean("music",true)&&spotifyConnect!=null)spotifyConnect.playAutomaticStartup(false);
     };
     private SharedPreferences startupPrefs(){return getSharedPreferences("rush_startup_v1",MODE_PRIVATE);}
     private void sendStartupSettings(){
         JSONObject o=new JSONObject();try{
-            o.put("projection",startupPrefs().getBoolean("projection",true));
+            o.put("projection",startupPrefs().getBoolean("projection",false));
             o.put("music",startupPrefs().getBoolean("music",true));
+            o.put("wake",startupPrefs().getBoolean("wake",false));
         }catch(Exception ignored){}
         javascript("if(window.rushStartupSettings)window.rushStartupSettings("+o.toString()+");");
         if(spotifyConnect!=null)spotifyConnect.startupUiReady();
@@ -186,16 +195,62 @@ public class MainActivity extends Activity implements LocationListener {
     private void scheduleVehicleStartup(){
         if(startupRanInProcess||!startupForeground||!pageLoaded||startupInterrupted)return;
         Intent incoming=getIntent();
-        if(incoming!=null&&incoming.getData()!=null)return; // OAuth / deep links are not a new trip.
+        if(incoming!=null&&incoming.getData()!=null)return;
         int boot=Settings.Global.getInt(getContentResolver(),"boot_count",-1);
         if(boot>=0&&startupPrefs().getInt("last_boot",-2)==boot){startupRanInProcess=true;return;}
         startupRanInProcess=true;
         if(boot>=0)startupPrefs().edit().putInt("last_boot",boot).commit();
-        if(startupPrefs().getBoolean("music",true)&&spotifyConnect!=null)spotifyConnect.playRandomTopAtStart();
-        mainHandler.postDelayed(startupProjection,5500);
+        // The host connection is Android Auto managed by the Carlinkit firmware.
+        // Only launch phone projection when explicitly enabled by the owner.
+        mainHandler.postDelayed(startupMusic,8000L);
+        mainHandler.postDelayed(startupProjection,15000L);
     }
     @Override public void onUserInteraction(){
         super.onUserInteraction();startupInterrupted=true;mainHandler.removeCallbacks(startupProjection);
+    }
+    private final BroadcastReceiver coreScreenReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
+                lastScreenOff=now;mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+                if(spotifyConnect!=null)spotifyConnect.cancelStartup();
+            }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
+                long gap=lastScreenOff==0?0:now-lastScreenOff;lastScreenOff=0;
+                if(!startupForeground||!pageLoaded)return;
+                connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();
+                if(gap>=90000L&&startupRanInProcess&&startupPrefs().getBoolean("wake",false)
+                    &&startupPrefs().getBoolean("music",true)&&spotifyConnect!=null)
+                    spotifyConnect.playAutomaticStartup(true);
+            }
+        }
+    };
+    private final Runnable coreTick=new Runnable(){
+        @Override public void run(){
+            if(!startupForeground||isFinishing()||isDestroyed())return;
+            if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
+            sendCoreHealth();
+            mainHandler.postDelayed(this,5000L);
+        }
+    };
+    private void startCoreWatchdog(){mainHandler.removeCallbacks(coreTick);mainHandler.post(coreTick);}
+    private void sendCoreHealth(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        JSONObject o=new JSONObject();
+        try{
+            ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            NetworkCapabilities caps=cm==null||cm.getActiveNetwork()==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
+            o.put("network",caps==null?"Sin red activa":(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":"Red activa")+
+                (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?" · internet validado":" · internet sin validar"));
+            o.put("gps",nmeaSettings().getBoolean(NMEA_ENABLED,false)?
+                (lastExternalNmeaFixMs>0&&now-lastExternalNmeaFixMs<10000L?"NMEA activo · posición reciente":coreNmeaStatus+" · sin posición reciente"):
+                (lastFixReceivedMs>0&&now-lastFixReceivedMs<10000L?"GPS Android · posición reciente":"GPS Android / Connector · sin posición reciente"));
+            o.put("obd",lastCoreObd>0&&now-lastCoreObd<20000L&&obdReader!=null&&obdReader.isActive()?"Datos ECU recientes":coreObdStatus+" · sin datos recientes");
+            int profiles=0;for(String t:LIGHT_TARGETS)if(loadLightCanProfile(t)!=null)profiles++;
+            o.put("can",profiles+"/5 perfiles guardados"+(lastCoreCan>0&&now-lastCoreCan<8000L?" · lectura reciente":" · sin lectura reciente"));
+            o.put("spotify",spotifyConnect==null?"Sin sesión":spotifyConnect.startupHealth());
+            o.put("projection","Android Auto de la radio: gestionado por firmware; Rush no puede verificar el enlace");
+        }catch(Exception ignored){}
+        javascript("if(window.rushCoreHealth)window.rushCoreHealth("+o.toString()+");");
     }
     private SpotifyArtworkFetcher spotifyArtwork;
     private TextToSpeech navSpeech;
@@ -384,6 +439,10 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Migration for the owner's Android Auto host mode: no extra AutoKit launch.
+        if(!startupPrefs().getBoolean("core421_migrated",false))startupPrefs().edit().putBoolean("projection",false).putBoolean("core421_migrated",true).commit();
+        IntentFilter screenFilter=new IntentFilter(Intent.ACTION_SCREEN_OFF);screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+        try{if(Build.VERSION.SDK_INT>=33)registerReceiver(coreScreenReceiver,screenFilter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(coreScreenReceiver,screenFilter);coreReceiverRegistered=true;}catch(Exception ignored){}
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -416,7 +475,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         externalNmea = new ExternalNmeaGps(new ExternalNmeaGps.Listener() {
             @Override public void onStatus(String status) {
-                nmeaInfoToWeb(status);
+                coreNmeaStatus=status;nmeaInfoToWeb(status);
             }
             @Override public void onFix(double lat,double lon,Double kmh,Double bearing) {
                 acceptExternalNmea(lat,lon,kmh,bearing);
@@ -424,13 +483,17 @@ public class MainActivity extends Activity implements LocationListener {
         });
         obdReader = new ObdReader(new ObdReader.Listener() {
             @Override public void onStatus(String status) {
+                coreObdStatus=status;
                 javascript("window.rushObdStatus(" + JSONObject.quote(status) + ");");
             }
             @Override public void onData(JSONObject snapshot) {
+                if(!snapshot.isNull("speed")||!snapshot.isNull("rpm")||!snapshot.isNull("coolant"))lastCoreObd=android.os.SystemClock.elapsedRealtime();else if(snapshot.length()==0)lastCoreObd=0;
                 if(rushUpdater!=null)rushUpdater.speed(true,snapshot.isNull("speed")?null:snapshot.optDouble("speed",Double.NaN));
                 javascript("window.rushObdData(" + snapshot.toString() + ");");
             }
             @Override public void onLightCan(JSONObject info) {
+                if("readings".equals(info.optString("kind"))){JSONObject v=info.optJSONObject("valid");if(v!=null)for(String t:LIGHT_TARGETS)if(v.optBoolean(t))lastCoreCan=android.os.SystemClock.elapsedRealtime();}
+                else if("offline".equals(info.optString("kind")))lastCoreCan=0;
                 javascript("if(window.rushLightCanEvent)window.rushLightCanEvent("+
                     info.toString()+");");
             }
@@ -486,7 +549,7 @@ public class MainActivity extends Activity implements LocationListener {
                 
                 dispatchExternalNavigation();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
-                sendStartupSettings();scheduleVehicleStartup();
+                sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();
                 sendObdAutoState();
                 restoreLightProfiles();
                 nmeaInfoToWeb("GPS iPhone listo");
@@ -1081,7 +1144,7 @@ public class MainActivity extends Activity implements LocationListener {
         mainHandler.removeCallbacks(obdAutoPoll);
         if (!obdInForeground || !obdSettings().getBoolean(OBD_AUTOMATIC, true))
             return;
-        mainHandler.postDelayed(obdAutoPoll, soon ? 900L : 45000L);
+        mainHandler.postDelayed(obdAutoPoll, soon ? 900L : 15000L);
     }
 
     /**
@@ -2257,7 +2320,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
-        startupForeground=false;mainHandler.removeCallbacks(startupProjection);
+        startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
         if(rushUpdater!=null)rushUpdater.pause();
         stopCabinSensor();
         obdInForeground = false;
@@ -2288,12 +2351,14 @@ public class MainActivity extends Activity implements LocationListener {
             if (gpsRequested || mapGpsActive || weatherGpsActive) startGps();
             sendSpotifyState(); sendDockIcons(); sendHomeState(); 
             dispatchExternalNavigation();
-            sendStartupSettings();scheduleVehicleStartup();
+            sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();
         }
     }
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+        if(coreReceiverRegistered){try{unregisterReceiver(coreScreenReceiver);}catch(Exception ignored){}coreReceiverRegistered=false;}
         if(rushUpdater!=null)rushUpdater.close();
         stopCabinSensor();
         obdInForeground = false;
@@ -2349,6 +2414,47 @@ public class MainActivity extends Activity implements LocationListener {
 
     // Archivo de diagnóstico mediante selector de archivos Android: no requiere
     // permiso de almacenamiento ni guarda en servidores. Sólo al tocar Exportar.
+    private static final int CORE_EXPORT=5198,CORE_IMPORT=5199;
+    private String coreBackupPending;
+    private void exportCoreProfiles(){
+        try{
+            JSONObject all=new JSONObject();
+            for(String t:LIGHT_TARGETS){LightCanMonitor.Profile p=loadLightCanProfile(t);all.put(t,p==null?JSONObject.NULL:p.json());}
+            JSONObject root=new JSONObject();root.put("schema",1);root.put("vehicle","Toyota Rush 2021");root.put("profiles",all);
+            coreBackupPending=root.toString(2);
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"Rush-CAN-backup.json");
+            startActivityForResult(i,CORE_EXPORT);
+        }catch(Exception e){coreBackupPending=null;message("No se pudo abrir el selector de archivos.");}
+    }
+    private void importCoreProfiles(){
+        try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");startActivityForResult(i,CORE_IMPORT);}
+        catch(Exception e){message("Selector de archivos no disponible.");}
+    }
+    private void handleCoreBackup(int requestCode,int resultCode,Intent data){
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null){coreBackupPending=null;return;}
+        if(requestCode==CORE_EXPORT){
+            String content=coreBackupPending;coreBackupPending=null;
+            if(content==null)return;
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
+                if(out==null)throw new java.io.IOException();out.write(content.getBytes(StandardCharsets.UTF_8));out.flush();message("Respaldo de perfiles CAN guardado.");
+            }catch(Exception e){message("No se pudo guardar el respaldo CAN.");}
+            return;
+        }
+        try(InputStream in=getContentResolver().openInputStream(data.getData())){
+            if(in==null)throw new java.io.IOException();ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            byte[] buf=new byte[1024];int len;while((len=in.read(buf))!=-1){if(bytes.size()+len>16384)throw new java.io.IOException();bytes.write(buf,0,len);}
+            JSONObject root=new JSONObject(new String(bytes.toByteArray(),StandardCharsets.UTF_8));JSONObject all=root.optJSONObject("profiles");
+            if(root.optInt("schema")!=1||!"Toyota Rush 2021".equals(root.optString("vehicle"))||all==null)throw new IllegalArgumentException();
+            for(String t:LIGHT_TARGETS)if(!all.has(t)||(!all.isNull(t)&&parseStoredLight(all.optJSONObject(t))==null))throw new IllegalArgumentException();
+            new android.app.AlertDialog.Builder(this).setTitle("Restaurar calibración CAN")
+                .setMessage("Solo restaura un respaldo de este mismo vehículo. Reemplaza los cinco perfiles. Confirma estacionado y verifica las luces reales después.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(dialog,which)->{
+                    if(!writeLightProfiles(all)){message("No se pudo confirmar la escritura del respaldo.");return;}
+                    for(String t:LIGHT_TARGETS)saveLightCanProfile(t,parseStoredLight(all.optJSONObject(t)));
+                    restoreLightProfiles();sendCoreHealth();message("Respaldo CAN restaurado. Verifica ON/OFF de cada circuito.");
+                }).show();
+        }catch(Exception e){message("Respaldo CAN inválido o ilegible.");}
+    }
     private static final int DIAGNOSTIC_CSV_REQUEST=5197;
     private String diagnosticCsvPending=null;
     private void startDiagnosticCsvExport(String content){
@@ -2373,6 +2479,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==CORE_EXPORT||requestCode==CORE_IMPORT){handleCoreBackup(requestCode,resultCode,data);return;}
         if(requestCode==TOMTOM_IMPORT_REQUEST){
             if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
             try(InputStream input=getContentResolver().openInputStream(data.getData())){
@@ -2408,9 +2515,12 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private final class RushBridge {
+        @JavascriptInterface public void exportCoreCan(){runUi(()->exportCoreProfiles());}
+        @JavascriptInterface public void importCoreCan(){runUi(()->importCoreProfiles());}
+        @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}
         @JavascriptInterface public void setStartupOption(String name,boolean enabled){
-            runUi(()->{if("projection".equals(name)||"music".equals(name)){
-                startupPrefs().edit().putBoolean(name,enabled).commit();sendStartupSettings();
+            runUi(()->{if("projection".equals(name)||"music".equals(name)||"wake".equals(name)){
+                startupPrefs().edit().putBoolean(name,enabled).commit();if("music".equals(name)&&!enabled&&spotifyConnect!=null){mainHandler.removeCallbacks(startupMusic);spotifyConnect.cancelStartup();}sendStartupSettings();
             }});
         }
         @JavascriptInterface public void listStartupSpotify(){runUi(()->spotifyConnect.listStartupDevices());}
@@ -2490,7 +2600,7 @@ public class MainActivity extends Activity implements LocationListener {
                     return;
                 }
                 nmeaSettings().edit().putString(NMEA_HOST,address)
-                    .putInt(NMEA_PORT,port).putBoolean(NMEA_ENABLED,true).apply();
+                    .putInt(NMEA_PORT,port).putBoolean(NMEA_ENABLED,true).commit();
                 externalNmeaFixCounter=0;
                 nmeaFixRecentlyReceived=false;
                 connectSavedNmea();
@@ -2499,7 +2609,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void disconnectIphoneGps() {
             runUi(() -> {
-                nmeaSettings().edit().putBoolean(NMEA_ENABLED,false).apply();
+                nmeaSettings().edit().putBoolean(NMEA_ENABLED,false).commit();
                 if(externalNmea!=null)externalNmea.disconnect();
                 nmeaFixRecentlyReceived=false;
                 nmeaInfoToWeb("GPS del iPhone desactivado");
@@ -2762,14 +2872,14 @@ public class MainActivity extends Activity implements LocationListener {
             runUi(() -> {
                 if (!bluetoothAvailable() || !BluetoothAdapter.checkBluetoothAddress(mac)) return;
                 obdSettings().edit().putString(OBD_MAC,mac)
-                        .putBoolean(OBD_AUTOMATIC,true).apply();
+                        .putBoolean(OBD_AUTOMATIC,true).commit();
                 obdReader.connect(mac);
                 sendObdAutoState();
             });
         }
         @JavascriptInterface public void disconnectObd() {
             runUi(() -> {
-                obdSettings().edit().putBoolean(OBD_AUTOMATIC,false).apply();
+                obdSettings().edit().putBoolean(OBD_AUTOMATIC,false).commit();
                 mainHandler.removeCallbacks(obdAutoPoll);
                 obdReader.disconnect();
                 sendObdAutoState();
@@ -2777,7 +2887,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void setObdAutoConnect(boolean enabled) {
             runUi(() -> {
-                obdSettings().edit().putBoolean(OBD_AUTOMATIC, enabled).apply();
+                obdSettings().edit().putBoolean(OBD_AUTOMATIC, enabled).commit();
                 sendObdAutoState();
                 if (enabled) scheduleObdAuto(true);
                 else mainHandler.removeCallbacks(obdAutoPoll);

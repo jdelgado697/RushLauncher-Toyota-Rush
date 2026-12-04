@@ -26,3 +26,6 @@ Los perfiles CAN se guardan en un archivo privado AtomicFile, con fsync y lectur
 
 ## 4.20.23
 Arranque AutoKit y Spotify Top 20 (afinidad de los últimos seis meses, orden aleatorio, evita repetir la primera pista si hay alternativas). Selección explícita de dispositivo Spotify, scope user-top-read, Premium y conexión. Una vez por arranque Android (o por proceso si boot_count no está disponible); no fuerza arranque desde segundo plano. El emparejamiento y la reconexión de proyección los gestiona AutoKit. Si el equipo suspende sin reiniciar, no se garantiza un nuevo arranque. Prueba física pendiente.
+
+## 4.21.0 — Rush Core
+Android Auto host es gestionado por firmware; AutoKit adicional desactivado durante migración. Spotify espera 8 segundos y reintenta preflight hasta cuatro veces, sin repetir PUT incierto. Reactivación opcional en pantalla ON tras 90 s, solo si Rush está en primer plano y no cambia una reproducción activa. No detecta contacto real. NMEA un worker por endpoint, OBD reintento cada 15 s, panel de estado real de servicios. Exportación/restauración manual de cinco perfiles CAN JSON vía SAF, sin credenciales. No incluye nuevas rutas offline ni TPMS. Prueba física pendiente.
