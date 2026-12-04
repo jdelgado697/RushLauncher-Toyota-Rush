@@ -23,7 +23,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 4.25.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 5.0.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1307,7 +1307,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 4.25.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 5.0.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1378,6 +1378,40 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
  .rush-trip-mini span{display:flex;flex-direction:column;min-width:0;white-space:nowrap}.rush-trip-mini strong{font-size:12px;font-weight:800}
  .rush-trip-title{font-size:15px;margin:10px 0 5px}
  #rushTripDashboard{margin-bottom:8px}
+
+/* Rush OS 5.0 — one WebView, modular control center and optional low effects. */
+.rush-os-status-button{border:1px solid #467693;border-radius:8px;background:#102a43;color:#9cb6c8;min-width:30px;min-height:30px;padding:0 5px;font-size:16px}
+.rush-os-status-button[data-os-health="ready"]{color:#79e5b3;border-color:#4c9e83}
+.rush-os-status-button[data-os-health="partial"]{color:#ffd080;border-color:#b48a44}
+#headerObd:before{color:#8a9caf}
+#headerObd[data-os-obd="ready"]:before{color:#42d998}
+#headerObd[data-os-obd="partial"]:before{color:#eab66a}
+#settingsPanel>.sheet{width:min(780px,96vw);max-height:95vh;padding:11px 14px;border-radius:15px}
+#settingsPanel .sheet-head{margin-bottom:8px}
+#settingsPanel .sheet-head h2{font-size:19px}
+.rush-os-nav{position:sticky;top:0;z-index:3;display:flex;gap:5px;flex-wrap:wrap;background:var(--top);padding:6px 0 9px;border-bottom:1px solid var(--line)}
+.rush-os-nav button,.rush-os-shortcuts button{flex:1 1 auto;min-height:39px;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:12px;font-weight:750}
+.rush-os-nav button[aria-pressed="true"]{background:#176a99;color:#fff;border-color:#64bce8}
+.rush-os-intro{display:flex;flex-direction:column;gap:3px;margin:9px 0}
+.rush-os-intro strong{font-size:19px}.rush-os-intro small{font-size:11px;color:var(--sub)}
+.rush-os-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:7px 0}
+.rush-os-grid>div{display:flex;flex-direction:column;gap:5px;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:9px;min-height:68px}
+.rush-os-grid span{font-size:10px;font-weight:750;letter-spacing:.4px;color:var(--sub)}
+.rush-os-grid strong{font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+#rushOSPerformance .rush-os-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rush-os-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.rush-os-filtered{display:none!important}
+#rushScreen .glass{border-radius:13px}
+#rushScreen .topbar{border-bottom-color:#357caa}
+#rushScreen .dock{border-radius:12px;box-shadow:none}
+#rushScreen .dockbtn{border-radius:9px}
+#rushScreen .rush-dial .dial-number{font-variant-numeric:tabular-nums}
+html.rush-os-lite .glass,html.rush-os-lite .dock,html.rush-os-lite .scrim{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
+html.rush-os-lite .screen{background:#07162b}
+html.rush-os-lite .cararea:before{background:none}
+html.rush-os-lite #homeMap3d{opacity:.55}
+@media(max-width:620px){.rush-os-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rush-os-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.rush-os-nav button{min-height:34px;padding:5px 7px}}
+@media(max-width:850px){#rushScreen .topright{gap:5px}#rushScreen .car-model{max-width:95px;margin-left:3px;padding-left:6px}#rushScreen .rush-brand{gap:5px}}
 </style>
 </head>
 <body>
@@ -1397,8 +1431,8 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">4.25.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
- <div class="topright"><span class="top-signal">◉</span><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">5.0.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
 <main class="main">
@@ -1573,8 +1607,47 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush Launcher 4.25.0 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
-  <p class="muted">Toyota Rush 2021 XLI · Carlinkit TBox Lite S · la radio Toyota original no se modifica.</p>
+  <div class="sheet-head"><h2>Rush OS 5.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
+    <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
+    <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
+    <button type="button" data-os-section="navigation" aria-pressed="false">Navegación</button>
+    <button type="button" data-os-section="media" aria-pressed="false">Música y voz</button>
+    <button type="button" data-os-section="system" aria-pressed="false">Sistema</button>
+    <button type="button" data-os-section="all" aria-pressed="false">Todos</button>
+  </div>
+  <div id="rushOSOverview" class="rush-os-overview">
+    <div class="rush-os-intro"><strong>Centro de control</strong><small>Toyota Rush 2021 XLI · Carlinkit TBox Lite S</small></div>
+    <div class="rush-os-grid" aria-label="Estado real de servicios">
+      <div><span>CONEXIÓN</span><strong id="osNetwork">Sin lectura</strong></div>
+      <div><span>GPS</span><strong id="osGps">Sin lectura</strong></div>
+      <div><span>OBD2</span><strong id="osObd">Sin lectura</strong></div>
+      <div><span>CAN</span><strong id="osCan">Sin lectura</strong></div>
+      <div><span>GUARDIAN</span><strong id="osGuardian">Sin lectura</strong></div>
+      <div><span>SPOTIFY</span><strong id="osSpotify">Sin lectura</strong></div>
+      <div><span>TRIP · MES</span><strong id="osTrip">Sin historial recibido</strong></div>
+      <div><span>ACTUALIZACIÓN</span><strong id="osUpdate">Sin lectura</strong></div>
+    </div>
+    <div class="rush-os-shortcuts">
+      <button type="button" data-os-section="vehicle">Guardian y CAN</button>
+      <button type="button" data-action="obdDashboard" id="osTripOpen">Trip y tablero OBD</button>
+      <button type="button" data-os-section="navigation">GPS y mapas</button>
+      <button type="button" data-os-section="media">Spotify y voz</button>
+      <button type="button" data-os-section="system">OTA y rendimiento</button>
+      <button type="button" id="osRefresh">Comprobar servicios</button>
+    </div>
+    <p class="muted" id="osFreshness">Esperando diagnóstico de conexiones. Android Auto lo gestiona el firmware; Rush no verifica ese enlace.</p>
+  </div>
+  <div class="set-line" id="rushOSPerformance">
+    <h3>Rendimiento del Carlinkit</h3>
+    <div class="rush-os-grid">
+      <div><span>RAM DISPONIBLE / TOTAL</span><strong id="osRam">Sin lectura</strong></div>
+      <div><span>ALMACENAMIENTO LIBRE / TOTAL</span><strong id="osStorage">Sin lectura</strong></div>
+    </div>
+    <p id="osMemoryStatus" class="muted">Memoria del sistema Android; no solo Rush.</p>
+    <label class="muted"><input id="osLite" type="checkbox"/> Perfil ligero: mapa 2D y menos efectos gráficos</label>
+    <p class="muted">Conserva rutas, GPS, tráfico, Spotify y diagnóstico. Al desactivarlo recupera la opción 3D anterior. No borra datos ni cambia el firmware.</p>
+  </div>
   <div class="set-line"><h3>Personalizar saludo</h3><div style="display:flex;gap:8px"><input id="nameInput" class="nameinput" placeholder="Tu nombre" maxlength="32"/><button type="button" class="actionbtn highlight" id="saveName">Guardar</button></div></div>
   <div class="set-line"><h3>Apariencia</h3><div class="tile-buttons"><button data-theme-choice="auto" class="is-selected">Auto</button><button data-theme-choice="light">Día</button><button data-theme-choice="dark">Noche</button><button type="button" id="modeButton">Alternar <span id="modeSwitch">☀</span></button></div><p class="muted">Modo actual: <span id="modeLabel">Automático</span></p></div>
   <div class="set-line" id="rushStartupCenter">
@@ -2085,4 +2158,5 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 <div id="rushVoiceToast" role="status" hidden style="position:fixed;z-index:10000;bottom:65px;left:8%;right:8%;padding:10px 14px;background:#17263b;color:#fff;border-radius:9px;font-size:14px;pointer-events:none"></div>
 <script src="rush_trip_history.js"></script>
 <script src="rush_voice.js"></script>
+<script src="rush_os.js"></script>
 </body></html>

@@ -41,3 +41,6 @@ Mantiene ruta calculada en memoria sin internet, aviso de salida de ruta sin ins
 
 ## 4.25.0 — Voice Assistant
 Reconocimiento Android bajo demanda (es-CL), sin escucha permanente ni grabaciones propias; puede usar red según proveedor. Comandos cerrados, Spotify en dispositivo elegido, estado Guardian y Trip, temas, casa/trabajo guardados con GPS y confirmación, búsqueda de estaciones y cancelación estacionado con velocidad reciente. TTS opcional si no hay ruta activa. No promete reconocimiento offline ni autonomía sin sensor. Pruebas físicas pendientes.
+
+## 5.0.0 — Rush OS
+Renovación de launcher (no sistema operativo/firmware). Centro de control por módulos, resumen de servicios reales, RAM y almacenamiento Android, perfil ligero opcional 2D y efectos reducidos con restauración de 3D anterior. Mantiene cinco accesos, mismo mapa y almacenamiento de datos, paquete y certificado; versionCode 81. No borra datos ni promete rendimiento medido. Prueba física pendiente.

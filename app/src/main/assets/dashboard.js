@@ -72,7 +72,7 @@ function store(key,value){try{localStorage.setItem(key,value)}catch(e){}}
 function openOverlay(id){
  closeFullMap();
  show($(id),true);
- if(id==='settingsPanel')cartoControlsUpdate();
+ if(id==='settingsPanel'){cartoControlsUpdate();if(window.RushOS)window.RushOS.select('overview');}
  if(id==='appsPanel'&&nativeApp){write('appsCount','Buscando…');$('appsSearch').value='';window.Rush.listApps()}
 }
 function closeOverlay(id){
@@ -537,7 +537,7 @@ $('iphoneGpsDisconnect').addEventListener('click',function(){
  }
 });
 $('homeMapIphoneGps').addEventListener('click',function(){
- openOverlay('settingsPanel');
+ openOverlay('settingsPanel');if(window.RushOS)window.RushOS.select('navigation');
  if(nativeApp&&typeof window.Rush.getIphoneGpsSettings==='function')
    window.Rush.getIphoneGpsSettings();
 });
@@ -640,6 +640,7 @@ window.rushObdData=function(data){
  if(!data||typeof data!=='object'||!Object.keys(data).length){
   state.obd=null;state.obdConnected=false;
   state.obdSpeed=null;state.rpm=null;state.coolant=null;
+  if(window.RushOS)window.RushOS.obd(false);
   renderMetrics();renderObdAdvanced();return;
  }
  state.obdConnected=true;
@@ -647,6 +648,7 @@ window.rushObdData=function(data){
  state.obdSpeed=typeof data.speed==='number'&&isFinite(data.speed)?data.speed:null;
  state.rpm=typeof data.rpm==='number'&&isFinite(data.rpm)?data.rpm:null;
  state.coolant=typeof data.coolant==='number'&&isFinite(data.coolant)?data.coolant:null;
+ if(window.RushOS)window.RushOS.obd([data.speed,data.rpm,data.coolant].some(function(v){return typeof v==='number'&&isFinite(v)}));
  renderMetrics();renderObdAdvanced();
 };
 $('obdAdvancedConnect').addEventListener('click',function(){

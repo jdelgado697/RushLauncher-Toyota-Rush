@@ -272,6 +272,8 @@ public class MainActivity extends Activity implements LocationListener {
         }
     };
     private void startCoreWatchdog(){mainHandler.removeCallbacks(coreTick);mainHandler.post(coreTick);}
+    private long lastOsDeviceAt=0L;
+    private JSONObject osDeviceHealth=new JSONObject();
     private void sendCoreHealth(){
         long now=android.os.SystemClock.elapsedRealtime();
         JSONObject o=new JSONObject();
@@ -288,6 +290,21 @@ public class MainActivity extends Activity implements LocationListener {
             o.put("can",profiles+"/5 perfiles guardados"+(lastCoreCan>0&&now-lastCoreCan<8000L?" · lectura reciente":" · sin lectura reciente"));
             o.put("spotify",spotifyConnect==null?"Sin sesión":spotifyConnect.startupHealth());
             o.put("projection","Android Auto de la radio: gestionado por firmware; Rush no puede verificar el enlace");
+            if(lastOsDeviceAt==0||now-lastOsDeviceAt>=30000L){
+                JSONObject device=new JSONObject();
+                android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+                if(am!=null){
+                    android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
+                    device.put("ramAvailableMiB",mem.availMem/1048576L);
+                    device.put("ramTotalMiB",mem.totalMem/1048576L);
+                    device.put("lowMemory",mem.lowMemory);
+                }
+                android.os.StatFs storage=new android.os.StatFs(getFilesDir().getAbsolutePath());
+                device.put("storageFreeMiB",storage.getAvailableBytes()/1048576L);
+                device.put("storageTotalMiB",storage.getTotalBytes()/1048576L);
+                osDeviceHealth=device;lastOsDeviceAt=now;
+            }
+            o.put("device",osDeviceHealth);
         }catch(Exception ignored){}
         javascript("if(window.rushCoreHealth)window.rushCoreHealth("+o.toString()+");");
     }
