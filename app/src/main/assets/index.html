@@ -23,7 +23,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 4.21.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 4.22.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1307,7 +1307,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 4.21.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 4.22.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1397,13 +1397,13 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">4.21.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">4.22.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><span class="top-signal">◉</span><span id="headerObd" class="top-obd">OBD sin conectar</span><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
 <main class="main">
  <section class="mapcard glass" aria-label="Indicadores OBD y navegación integrada">
-  <div class="maptitle"><span class="maplogo"><svg class="icon"><use href="#i-pin"/></svg></span><div><strong>Tablero en vivo</strong><small id="homeObdStatus">Conecta tu ELM327</small></div></div>
+  <div class="maptitle"><span class="maplogo"><svg class="icon"><use href="#i-pin"/></svg></span><div><strong>Tablero en vivo</strong><small id="homeObdStatus">Conecta tu ELM327</small><small id="guardianHomeStatus" role="status" style="display:block;color:var(--sub)">Guardian · sin datos</small></div></div>
   <div class="home-gauges" aria-label="Velocímetro y tacómetro grandes">
    <div class="rush-dial speed-dial" data-gauge-kind="speed" role="group" aria-label="Velocidad OBD">
   <svg class="dial-svg" viewBox="0 0 160 160" aria-hidden="true">
@@ -1573,7 +1573,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush Launcher 4.21.0 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush Launcher 4.22.0 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <p class="muted">Toyota Rush 2021 XLI · Carlinkit TBox Lite S · la radio Toyota original no se modifica.</p>
   <div class="set-line"><h3>Personalizar saludo</h3><div style="display:flex;gap:8px"><input id="nameInput" class="nameinput" placeholder="Tu nombre" maxlength="32"/><button type="button" class="actionbtn highlight" id="saveName">Guardar</button></div></div>
   <div class="set-line"><h3>Apariencia</h3><div class="tile-buttons"><button data-theme-choice="auto" class="is-selected">Auto</button><button data-theme-choice="light">Día</button><button data-theme-choice="dark">Noche</button><button type="button" id="modeButton">Alternar <span id="modeSwitch">☀</span></button></div><p class="muted">Modo actual: <span id="modeLabel">Automático</span></p></div>
@@ -1605,6 +1605,31 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
      <button type="button" id="coreImportCan" class="actionbtn">Restaurar perfiles CAN</button>
    </div>
    <p class="muted">Respaldo JSON local de calibraciones; no contiene claves TomTom, tokens Spotify ni historial de viajes. Guarda una copia fuera del Carlinkit.</p>
+  </div>
+  <div class="set-line" id="rushGuardian">
+   <h3>Rush Guardian · diagnóstico preventivo</h3>
+   <p id="guardianLive" class="muted" role="status">Esperando datos OBD.</p>
+   <p id="guardianAlerts" class="muted" role="status"></p>
+   <p id="guardianMil" class="muted">MIL: sin lectura</p>
+   <p id="guardianScan" class="muted">Último escaneo: no disponible</p>
+   <button type="button" id="guardianScanOpen" class="actionbtn">Abrir escáner de ECU (estacionado)</button>
+   <p class="muted">Umbrales orientativos configurables, no especificaciones Toyota. El voltaje ATRV es el medido por el adaptador ELM, no un test de salud de batería. Rush no sustituye el tablero original ni las indicaciones del manual.</p>
+   <div class="tile-buttons">
+    <label class="muted">Aviso refrigerante °C <input id="guardianTemp" class="nameinput" type="number" min="95" max="115" step="1" value="105"/></label>
+    <label class="muted">Voltaje bajo en marcha <input id="guardianLow" class="nameinput" type="number" min="11.5" max="13" step="0.1" value="12.2"/></label>
+    <label class="muted">Voltaje alto en marcha <input id="guardianHigh" class="nameinput" type="number" min="14.8" max="16" step="0.1" value="15.2"/></label>
+   </div>
+   <label class="muted"><input type="checkbox" id="guardianBeep"/> Emitir un tono breve al aparecer un aviso</label>
+   <h3>Mantenciones y revisión técnica</h3>
+   <p class="muted">Registra los intervalos de tu manual o taller. No se inventa kilometraje ni fechas; un campo vacío queda sin configurar.</p>
+   <label class="muted">Kilometraje actual del tablero <input id="guardianMileage" class="nameinput" type="number" min="0" max="1500000" step="1" placeholder="km"/></label>
+   <p id="guardianOdo" class="muted">Odómetro ECU no disponible</p>
+   <button type="button" id="guardianUseOdo" class="actionbtn" disabled>Usar lectura ECU</button>
+   <div id="guardianServiceRows"></div>
+   <button type="button" id="guardianSave" class="actionbtn highlight">Guardar Guardian y mantenciones</button>
+   <p id="guardianSaveStatus" class="muted" role="status"></p>
+   <h3>Últimos avisos guardados</h3>
+   <div id="guardianHistory" class="muted">Sin avisos registrados.</div>
   </div>
   <div class="set-line" id="vehicleLightsSettings">
    <h3>Luces en la imagen del Toyota Rush</h3>
@@ -2014,4 +2039,5 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 <script src="trip_metrics.js"></script>
 <script src="rush_update.js"></script>
 <script src="rush_startup.js"></script>
+<script src="rush_guardian.js"></script>
 </body></html>

@@ -70,6 +70,7 @@ public class MainActivity extends Activity implements LocationListener {
     private ObdReader obdReader;
     private ExternalNmeaGps externalNmea;
     private RushUpdater rushUpdater;
+    private RushGuardian guardian;
     private android.hardware.SensorManager cabinSensors;
     private android.hardware.Sensor cabinSensor;
     private boolean cabinRegistered=false;
@@ -228,7 +229,7 @@ public class MainActivity extends Activity implements LocationListener {
         @Override public void run(){
             if(!startupForeground||isFinishing()||isDestroyed())return;
             if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
-            sendCoreHealth();
+            sendCoreHealth();if(guardian!=null)guardian.tick();
             mainHandler.postDelayed(this,5000L);
         }
     };
@@ -481,12 +482,14 @@ public class MainActivity extends Activity implements LocationListener {
                 acceptExternalNmea(lat,lon,kmh,bearing);
             }
         });
+        guardian=new RushGuardian(this,payload->javascript("if(window.rushGuardianState)window.rushGuardianState("+payload.toString()+");"),()->guardianBeep());
         obdReader = new ObdReader(new ObdReader.Listener() {
             @Override public void onStatus(String status) {
                 coreObdStatus=status;
                 javascript("window.rushObdStatus(" + JSONObject.quote(status) + ");");
             }
             @Override public void onData(JSONObject snapshot) {
+                if(guardian!=null)guardian.accept(snapshot);
                 if(!snapshot.isNull("speed")||!snapshot.isNull("rpm")||!snapshot.isNull("coolant"))lastCoreObd=android.os.SystemClock.elapsedRealtime();else if(snapshot.length()==0)lastCoreObd=0;
                 if(rushUpdater!=null)rushUpdater.speed(true,snapshot.isNull("speed")?null:snapshot.optDouble("speed",Double.NaN));
                 javascript("window.rushObdData(" + snapshot.toString() + ");");
@@ -498,6 +501,7 @@ public class MainActivity extends Activity implements LocationListener {
                     info.toString()+");");
             }
             @Override public void onDiagnostic(JSONObject info) {
+                if(guardian!=null)guardian.scan(info);
                 javascript("if(window.rushDiagnosticEvent)window.rushDiagnosticEvent("+
                     info.toString()+");");
             }
@@ -549,7 +553,7 @@ public class MainActivity extends Activity implements LocationListener {
                 
                 dispatchExternalNavigation();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
-                sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();
+                sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();if(guardian!=null)guardian.tick();
                 sendObdAutoState();
                 restoreLightProfiles();
                 nmeaInfoToWeb("GPS iPhone listo");
@@ -2514,7 +2518,18 @@ public class MainActivity extends Activity implements LocationListener {
         }
     }
 
+    private void guardianBeep(){
+        if(!startupForeground||isFinishing()||isDestroyed())return;
+        AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);
+        if(a==null||a.getStreamVolume(AudioManager.STREAM_MUSIC)==0)return;
+        try{ToneGenerator tone=new ToneGenerator(AudioManager.STREAM_MUSIC,55);
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP,220);
+            mainHandler.postDelayed(()->tone.release(),500);
+        }catch(Exception ignored){}
+    }
     private final class RushBridge {
+        @JavascriptInterface public void guardianRefresh(){runUi(()->{if(guardian!=null)guardian.tick();});}
+        @JavascriptInterface public void guardianSave(String config){runUi(()->{if(guardian!=null)guardian.save(config);});}
         @JavascriptInterface public void exportCoreCan(){runUi(()->exportCoreProfiles());}
         @JavascriptInterface public void importCoreCan(){runUi(()->importCoreProfiles());}
         @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}

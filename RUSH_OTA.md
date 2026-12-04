@@ -29,3 +29,6 @@ Arranque AutoKit y Spotify Top 20 (afinidad de los últimos seis meses, orden al
 
 ## 4.21.0 — Rush Core
 Android Auto host es gestionado por firmware; AutoKit adicional desactivado durante migración. Spotify espera 8 segundos y reintenta preflight hasta cuatro veces, sin repetir PUT incierto. Reactivación opcional en pantalla ON tras 90 s, solo si Rush está en primer plano y no cambia una reproducción activa. No detecta contacto real. NMEA un worker por endpoint, OBD reintento cada 15 s, panel de estado real de servicios. Exportación/restauración manual de cinco perfiles CAN JSON vía SAF, sin credenciales. No incluye nuevas rutas offline ni TPMS. Prueba física pendiente.
+
+## 4.22.0 — Rush Guardian
+Integra Rush Core 4.21.0 (corrige assertion CI de versión). Monitoreo preventivo de refrigerante, voltaje ATRV, MIL PID 01 y recordatorios configurables de mantenimiento. Señal sostenida y caducidad; tono opcional. Histórico local de 30 avisos y último escaneo de solo lectura. Kilometraje manual o copia de A6 cuando disponible, sin inventar datos ni intervalos del fabricante. Firma comparada con 4.20.23 por ser última versión publicada. Pruebas físicas pendientes.

@@ -277,6 +277,7 @@ public final class ObdReader {
                 }
                 Map<String,Double> values=new HashMap<>();
                 FuelPoll fuelPoll=new FuelPoll();
+                GuardianPoll guardianPoll=new GuardianPoll();
                 canMonitorUnavailable=false;
                 status(known ? "OBD-II conectado · sensores detectados" :
                         "OBD-II conectado · sondeo de sensores");
@@ -354,12 +355,10 @@ public final class ObdReader {
                                 Double v=readPid(out,in,pid,900);
                                 if(v==null)values.remove(pid);else values.put(pid,v);
                             }
-                            if(cycle%3==0){
-                                Double voltage=readVoltage(send(out,in,"ATRV",900));
-                                if(voltage!=null)values.put("RV",voltage);
-                            }
-                            fuelPoll.poll(out,in,values,supported,known);
-                            data(snapshot(values,supported,known));
+                            guardianPoll.poll(out,in,values,supported,known);
+                            guardianPoll.poll(out,in,values,supported,known);
+                        fuelPoll.poll(out,in,values,supported,known);
+                        data(snapshot(values,supported,known));
                             lastEnginePoll=System.currentTimeMillis();
                         }
                         monitorConfigured=monitorLights(out,in,values,
@@ -383,10 +382,7 @@ public final class ObdReader {
                     }
                     String extra=EXTRA[cycle%EXTRA.length];
                     if(running){
-                        if("RV".equals(extra)){
-                            Double v=readVoltage(send(out,in,"ATRV",1500));
-                            if(v==null)values.remove("RV");else values.put("RV",v);
-                        }else if(!known||supported.contains(extra)){
+                        if(!"RV".equals(extra)&&(!known||supported.contains(extra))){
                             Double v=readPid(out,in,extra,1500);
                             if(v==null)values.remove(extra);else values.put(extra,v);
                         }
@@ -433,6 +429,12 @@ public final class ObdReader {
                 Double value=values.get(pids[i]);
                 obj.put(keys[i],value==null?JSONObject.NULL:value);
             }
+            long now=android.os.SystemClock.elapsedRealtime();
+            obj.put("voltageAgeMs",values.containsKey("rvAt")?now-values.get("rvAt"):JSONObject.NULL);
+            obj.put("milAgeMs",values.containsKey("milAt")?now-values.get("milAt"):JSONObject.NULL);
+            obj.put("milOn",values.containsKey("mil")?values.get("mil")>0:JSONObject.NULL);
+            obj.put("milCount",values.containsKey("milCount")?values.get("milCount").intValue():JSONObject.NULL);
+            obj.put("odometerAgeMs",values.containsKey("odoAt")?now-values.get("odoAt"):JSONObject.NULL);
             JSONArray detected=new JSONArray();
             for(String pid: ALL) if(supported.contains(pid))detected.put(pid);
             obj.put("supported",detected);
@@ -440,6 +442,27 @@ public final class ObdReader {
             obj.put("updatedAt",System.currentTimeMillis());
         }catch(Exception ignored){ }
         return obj;
+    }
+
+    // Guardian shares the existing read-only serial worker. No second ELM session.
+    private static final class GuardianPoll {
+        long lastVoltage=-10000L,lastMil=-30000L;
+        void poll(OutputStream out,InputStream in,Map<String,Double> values,
+                  Set<String> supported,boolean known)throws Exception{
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(now-lastVoltage>=10000L){
+                lastVoltage=now;
+                Double voltage=readVoltage(send(out,in,"ATRV",900));
+                if(voltage==null){values.remove("RV");values.remove("rvAt");}
+                else{values.put("RV",voltage);values.put("rvAt",(double)android.os.SystemClock.elapsedRealtime());}
+            }
+            if(now-lastMil>=30000L&&(!known||supported.contains("01"))){
+                lastMil=now;
+                int[] a=responseBytes(send(out,in,"0101",1100),"01",4);
+                if(a==null){values.remove("mil");values.remove("milCount");values.remove("milAt");}
+                else{values.put("mil",(a[0]&128)!=0?1.0:0.0);values.put("milCount",(double)(a[0]&127));values.put("milAt",(double)android.os.SystemClock.elapsedRealtime());}
+            }
+        }
     }
 
     // Poll fuel on the existing serial worker. Never launch a second ELM session.
@@ -466,7 +489,7 @@ public final class ObdReader {
             if(now-lastOdo>=30000 && (known&&supported.contains("A6"))){
                 lastOdo=now;
                 Double odo=readPid(out,in,"A6",850);
-                if(odo==null)values.remove("A6");else values.put("A6",odo);
+                if(odo==null){values.remove("A6");values.remove("odoAt");}else{values.put("A6",odo);values.put("odoAt",(double)android.os.SystemClock.elapsedRealtime());}
             }
         }
     }
