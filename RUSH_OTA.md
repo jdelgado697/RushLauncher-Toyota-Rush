@@ -38,3 +38,6 @@ Historial independiente del contador manual: inicio por dos muestras de movimien
 
 ## 4.24.0 — Navigation Pro
 Mantiene ruta calculada en memoria sin internet, aviso de salida de ruta sin instrucciones engañosas, respaldo opcional de una ruta OSRM/Valhalla hasta 24 h con recuperación manual junto a la ruta; búsqueda local de poblaciones de BD Chile. Zoom adaptativo antes de giros, maniobras por avance de polilínea y animación interpolada. No calcula rutas nuevas offline: la BD de teselas no posee restricciones de circulación. No incorpora límites de velocidad ni carriles sin fuente verificada. Firma comparada con 4.23.0. Prueba física pendiente.
+
+## 4.25.0 — Voice Assistant
+Reconocimiento Android bajo demanda (es-CL), sin escucha permanente ni grabaciones propias; puede usar red según proveedor. Comandos cerrados, Spotify en dispositivo elegido, estado Guardian y Trip, temas, casa/trabajo guardados con GPS y confirmación, búsqueda de estaciones y cancelación estacionado con velocidad reciente. TTS opcional si no hay ruta activa. No promete reconocimiento offline ni autonomía sin sensor. Pruebas físicas pendientes.

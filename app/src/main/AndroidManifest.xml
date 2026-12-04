@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -22,7 +24,8 @@
         <package android:name="com.waze" />
         <package android:name="com.google.android.youtube" />
         <package android:name="com.netflix.mediaclient" />
-        <!-- Visibility for a TTS engine on Android 11+. No audio recording. -->
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- Visibility for TTS and user-initiated speech recognition on Android 11+. -->
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 

@@ -575,6 +575,30 @@ final class SpotifyConnectClient {
         });
     }
 
+    void voiceCommand(String command){
+        String device=prefs.getString("startup_device","");
+        if(device.isEmpty()||prefs.getString("refresh_encrypted","").isEmpty()){
+            emitVoice("Selecciona el dispositivo Spotify del vehículo en Smart Start.");return;
+        }
+        if(!("play".equals(command)||"pause".equals(command)||"next".equals(command)||"previous".equals(command)))return;
+        if(System.currentTimeMillis()<waitUntil){emitVoice("Spotify limitó temporalmente las solicitudes.");return;}
+        worker.execute(()->{
+            try{
+                if(destroyed||!device.equals(prefs.getString("startup_device","")))return;
+                JSONArray devices=availableStartupDevices();boolean present=false;
+                for(int i=0;i<devices.length();i++)if(device.equals(devices.getJSONObject(i).optString("id")))present=true;
+                if(!present){emitVoice("Dispositivo Spotify del vehículo no disponible.");return;}
+                String verb=("next".equals(command)||"previous".equals(command))?"POST":"PUT";
+                ApiResponse result=spotifyRequest(verb,PLAYER+"/"+command+"?device_id="+enc(device));
+                if(result.code==204||result.code==202){emitVoice("Comando Spotify ejecutado.");main.postDelayed(()->refreshPlayback(true),750);}
+                else emitVoice("Spotify no ejecutó el comando (HTTP "+result.code+").");
+            }catch(Exception ex){emitVoice("No se pudo confirmar el comando Spotify.");}
+        });
+    }
+    private void emitVoice(String message){
+        JSONObject o=new JSONObject();try{o.put("message",message);}catch(Exception ignored){}
+        emit("rushVoiceSpotifyResult",o);
+    }
     void command(String command) {
         if (prefs.getString("refresh_encrypted", "").isEmpty()) {
             status("Primero vincula Spotify para activar los controles");

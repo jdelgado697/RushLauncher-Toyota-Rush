@@ -72,6 +72,41 @@ public class MainActivity extends Activity implements LocationListener {
     private RushUpdater rushUpdater;
     private RushGuardian guardian;
     private RushTripHistory tripHistory;
+    private RushVoiceAssistant voiceAssistant;
+    private static final int VOICE_PERMISSION_REQUEST=1103;
+    private volatile long voiceGpsAt=0,voiceObdAt=0;
+    private volatile double voiceGpsSpeed=Double.NaN,voiceObdSpeed=Double.NaN;
+    private void voiceGps(Double speed){
+        voiceGpsSpeed=speed==null?Double.NaN:speed;voiceGpsAt=android.os.SystemClock.elapsedRealtime();
+    }
+    private boolean voiceStopped(){
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean gps=voiceGpsAt>0&&now-voiceGpsAt<=6000&&Double.isFinite(voiceGpsSpeed);
+        boolean obd=voiceObdAt>0&&now-voiceObdAt<=12000&&Double.isFinite(voiceObdSpeed);
+        return (gps||obd)&&(!gps||voiceGpsSpeed>=0&&voiceGpsSpeed<=1)&&(!obd||voiceObdSpeed>=0&&voiceObdSpeed<=1);
+    }
+    private void voiceState(String message){
+        javascript("if(window.rushVoiceStatus)window.rushVoiceStatus("+JSONObject.quote(message)+");");
+    }
+    private void voiceAction(String action){
+        if(!startupForeground||isFinishing()||isDestroyed())return;
+        if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceState("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
+        switch(action){
+            case "favorite": if(spotifyConnect!=null)spotifyConnect.playRandomTopAtStart();voiceState("Solicitando tus favoritas al dispositivo Spotify configurado.");return;
+            case "next":case "previous":case "pause":case "play":
+                if(spotifyConnect!=null)spotifyConnect.voiceCommand(action);return;
+            default:javascript("if(window.rushVoiceAction)window.rushVoiceAction("+JSONObject.quote(action)+");");
+        }
+    }
+    private void startVoiceAssistant(){
+        if(!startupForeground||isFinishing()||isDestroyed())return;
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},VOICE_PERMISSION_REQUEST);return;
+        }
+        if(voiceAssistant==null)voiceAssistant=new RushVoiceAssistant(this,this::voiceState,this::voiceAction);
+        stopNavigationSpeechInternal();
+        voiceAssistant.start();
+    }
     private android.hardware.SensorManager cabinSensors;
     private android.hardware.Sensor cabinSensor;
     private boolean cabinRegistered=false;
@@ -139,6 +174,7 @@ public class MainActivity extends Activity implements LocationListener {
         lastExternalNmeaFixMs=now;
         nmeaFixRecentlyReceived=true;
         externalNmeaFixCounter++;
+        voiceGps(speed);
         if(tripHistory!=null)mainHandler.post(()->{if(tripHistory!=null)tripHistory.speed(speed,"NMEA",now);});
         if(rushUpdater!=null)rushUpdater.speed(false,speed);
         // RMC no publica precisión: null, NUNCA ±0 m.
@@ -492,6 +528,7 @@ public class MainActivity extends Activity implements LocationListener {
                 javascript("window.rushObdStatus(" + JSONObject.quote(status) + ");");
             }
             @Override public void onData(JSONObject snapshot) {
+                voiceObdSpeed=snapshot.optDouble("speed",Double.NaN);voiceObdAt=android.os.SystemClock.elapsedRealtime();
                 if(guardian!=null)guardian.accept(snapshot);
                 if(tripHistory!=null)tripHistory.obd(snapshot);
                 if(!snapshot.isNull("speed")||!snapshot.isNull("rpm")||!snapshot.isNull("coolant"))lastCoreObd=android.os.SystemClock.elapsedRealtime();else if(snapshot.length()==0)lastCoreObd=0;
@@ -2245,6 +2282,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if(requestCode==VOICE_PERMISSION_REQUEST){if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&startupForeground)startVoiceAssistant();else voiceState("Permiso de micrófono no concedido. Usa los botones normales.");return;}
         if (requestCode == BLUETOOTH_REQUEST_CODE) {
             boolean granted = results.length > 0
                     && results[0] == PackageManager.PERMISSION_GRANTED;
@@ -2319,6 +2357,7 @@ public class MainActivity extends Activity implements LocationListener {
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
         gpsFixCounter++;
         gpsRejectReason="";
+        if(satellite&&nowNs-fixNs<=5000000000L)voiceGps(location.hasSpeed()?(double)location.getSpeed()*3.6:null);
         if(tripHistory!=null&&satellite&&location.hasSpeed()&&nowNs-fixNs<=5000000000L)tripHistory.speed((double)location.getSpeed()*3.6,"GPS",fixNs/1000000L);
         if(rushUpdater!=null&&satellite)rushUpdater.speed(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null);
         String speed=location.hasSpeed()?
@@ -2345,6 +2384,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        if(voiceAssistant!=null)voiceAssistant.cancel();
         if(tripHistory!=null)tripHistory.checkpoint();
         startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
         if(rushUpdater!=null)rushUpdater.pause();
@@ -2383,6 +2423,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        if(voiceAssistant!=null){voiceAssistant.close();voiceAssistant=null;}
         if(tripHistory!=null){tripHistory.checkpoint();tripHistory=null;}
         mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
         if(coreReceiverRegistered){try{unregisterReceiver(coreScreenReceiver);}catch(Exception ignored){}coreReceiverRegistered=false;}
@@ -2574,6 +2615,25 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ignored){}
     }
     private final class RushBridge {
+        @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}
+        @JavascriptInterface public void voiceCancel(){runUi(()->{if(voiceAssistant!=null)voiceAssistant.cancel();});}
+        @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}
+        @JavascriptInterface public void voiceRead(String text){runUi(()->{
+            if(startupForeground&&text!=null&&!text.isEmpty()&&text.length()<=180&&(voiceAssistant==null||!voiceAssistant.isListening()))speakAndroidSpeechInternal(text);
+        });}
+        @JavascriptInterface public void voiceSavePlace(String type,double lat,double lon){
+            runUi(()->{
+                if(!voiceStopped()||!validCoord(lat,lon)||!("home".equals(type)||"work".equals(type))){voiceState("No se pudo guardar: estaciona con GPS reciente.");return;}
+                try{JSONObject place=new JSONObject();place.put("lat",lat);place.put("lon",lon);place.put("name","home".equals(type)?"Casa":"Trabajo");
+                    boolean ok=getSharedPreferences("rush_voice_places",MODE_PRIVATE).edit().putString(type,place.toString()).commit();
+                    voiceState(ok?"Destino guardado.":"No se pudo guardar destino.");
+                }catch(Exception ignored){}
+            });
+        }
+        @JavascriptInterface public String voicePlace(String type){
+            if(!("home".equals(type)||"work".equals(type)))return "";
+            return getSharedPreferences("rush_voice_places",MODE_PRIVATE).getString(type,"");
+        }
         @JavascriptInterface public void tripHistoryRefresh(){runUi(()->{if(tripHistory!=null)tripHistory.tick();});}
         @JavascriptInterface public void tripHistoryPrice(double price){runUi(()->{if(tripHistory!=null)tripHistory.setPrice(price);});}
         @JavascriptInterface public void tripHistoryFinish(){runUi(()->{if(tripHistory!=null)tripHistory.finishManual();});}
