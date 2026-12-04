@@ -430,6 +430,7 @@ public final class ObdReader {
                 obj.put(keys[i],value==null?JSONObject.NULL:value);
             }
             long now=android.os.SystemClock.elapsedRealtime();
+            obj.put("fuelAgeMs",values.containsKey("fuelElapsed")?now-values.get("fuelElapsed"):JSONObject.NULL);
             obj.put("voltageAgeMs",values.containsKey("rvAt")?now-values.get("rvAt"):JSONObject.NULL);
             obj.put("milAgeMs",values.containsKey("milAt")?now-values.get("milAt"):JSONObject.NULL);
             obj.put("milOn",values.containsKey("mil")?values.get("mil")>0:JSONObject.NULL);
@@ -482,9 +483,10 @@ public final class ObdReader {
                     maf=readPid(out,in,"10",850);
                     if(maf==null)failedMafUntil=now+30000;
                 }
-                values.remove("5E");values.remove("10");values.remove("fuelAt");
+                values.remove("5E");values.remove("10");values.remove("fuelAt");values.remove("fuelElapsed");
                 if(rate!=null){values.put("5E",rate);values.put("fuelAt",(double)System.currentTimeMillis());}
                 else if(maf!=null){values.put("10",maf);values.put("fuelAt",(double)System.currentTimeMillis());}
+                if(rate!=null||maf!=null)values.put("fuelElapsed",(double)android.os.SystemClock.elapsedRealtime());
             }
             if(now-lastOdo>=30000 && (known&&supported.contains("A6"))){
                 lastOdo=now;

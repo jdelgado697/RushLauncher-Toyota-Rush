@@ -32,3 +32,6 @@ Android Auto host es gestionado por firmware; AutoKit adicional desactivado dura
 
 ## 4.22.0 — Rush Guardian
 Integra Rush Core 4.21.0 (corrige assertion CI de versión). Monitoreo preventivo de refrigerante, voltaje ATRV, MIL PID 01 y recordatorios configurables de mantenimiento. Señal sostenida y caducidad; tono opcional. Histórico local de 30 avisos y último escaneo de solo lectura. Kilometraje manual o copia de A6 cuando disponible, sin inventar datos ni intervalos del fabricante. Firma comparada con 4.20.23 por ser última versión publicada. Pruebas físicas pendientes.
+
+## 4.23.0 — Rush Trip
+Historial independiente del contador manual: inicio por dos muestras de movimiento >3 km/h, cierre tras 180 s sin movimiento o 90 s sin lecturas; checkpoint nativo cada 15 s, recuperación de sesión interrumpida, hasta 365 viajes. GPS/NMEA priorizado y ECU de respaldo; sin extrapolar intervalos sin señal. Consumo parcial PID 5E o MAF estimado, precio CLP/L fijado al inicio, agregados de 7 días y mes actual, CSV local. No guarda coordenadas. Sin detección directa del contacto ni garantía de seguimiento en segundo plano; prueba física pendiente.

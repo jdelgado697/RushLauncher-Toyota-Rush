@@ -71,6 +71,7 @@ public class MainActivity extends Activity implements LocationListener {
     private ExternalNmeaGps externalNmea;
     private RushUpdater rushUpdater;
     private RushGuardian guardian;
+    private RushTripHistory tripHistory;
     private android.hardware.SensorManager cabinSensors;
     private android.hardware.Sensor cabinSensor;
     private boolean cabinRegistered=false;
@@ -138,6 +139,7 @@ public class MainActivity extends Activity implements LocationListener {
         lastExternalNmeaFixMs=now;
         nmeaFixRecentlyReceived=true;
         externalNmeaFixCounter++;
+        if(tripHistory!=null)mainHandler.post(()->{if(tripHistory!=null)tripHistory.speed(speed,"NMEA",now);});
         if(rushUpdater!=null)rushUpdater.speed(false,speed);
         // RMC no publica precisión: null, NUNCA ±0 m.
         String s=speed!=null&&Double.isFinite(speed)?String.valueOf(speed):"null";
@@ -229,7 +231,7 @@ public class MainActivity extends Activity implements LocationListener {
         @Override public void run(){
             if(!startupForeground||isFinishing()||isDestroyed())return;
             if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
-            sendCoreHealth();if(guardian!=null)guardian.tick();
+            sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
             mainHandler.postDelayed(this,5000L);
         }
     };
@@ -482,6 +484,7 @@ public class MainActivity extends Activity implements LocationListener {
                 acceptExternalNmea(lat,lon,kmh,bearing);
             }
         });
+        tripHistory=new RushTripHistory(this,payload->javascript("if(window.rushTripHistoryState)window.rushTripHistoryState("+payload.toString()+");"));
         guardian=new RushGuardian(this,payload->javascript("if(window.rushGuardianState)window.rushGuardianState("+payload.toString()+");"),()->guardianBeep());
         obdReader = new ObdReader(new ObdReader.Listener() {
             @Override public void onStatus(String status) {
@@ -490,6 +493,7 @@ public class MainActivity extends Activity implements LocationListener {
             }
             @Override public void onData(JSONObject snapshot) {
                 if(guardian!=null)guardian.accept(snapshot);
+                if(tripHistory!=null)tripHistory.obd(snapshot);
                 if(!snapshot.isNull("speed")||!snapshot.isNull("rpm")||!snapshot.isNull("coolant"))lastCoreObd=android.os.SystemClock.elapsedRealtime();else if(snapshot.length()==0)lastCoreObd=0;
                 if(rushUpdater!=null)rushUpdater.speed(true,snapshot.isNull("speed")?null:snapshot.optDouble("speed",Double.NaN));
                 javascript("window.rushObdData(" + snapshot.toString() + ");");
@@ -553,7 +557,7 @@ public class MainActivity extends Activity implements LocationListener {
                 
                 dispatchExternalNavigation();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
-                sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();if(guardian!=null)guardian.tick();
+                sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
                 sendObdAutoState();
                 restoreLightProfiles();
                 nmeaInfoToWeb("GPS iPhone listo");
@@ -2299,6 +2303,7 @@ public class MainActivity extends Activity implements LocationListener {
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
         gpsFixCounter++;
         gpsRejectReason="";
+        if(tripHistory!=null&&satellite&&location.hasSpeed()&&nowNs-fixNs<=5000000000L)tripHistory.speed((double)location.getSpeed()*3.6,"GPS",fixNs/1000000L);
         if(rushUpdater!=null&&satellite)rushUpdater.speed(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null);
         String speed=location.hasSpeed()?
                 String.valueOf(Math.max(0,location.getSpeed()*3.6f)):"null";
@@ -2324,6 +2329,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        if(tripHistory!=null)tripHistory.checkpoint();
         startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
         if(rushUpdater!=null)rushUpdater.pause();
         stopCabinSensor();
@@ -2361,6 +2367,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        if(tripHistory!=null){tripHistory.checkpoint();tripHistory=null;}
         mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
         if(coreReceiverRegistered){try{unregisterReceiver(coreScreenReceiver);}catch(Exception ignored){}coreReceiverRegistered=false;}
         if(rushUpdater!=null)rushUpdater.close();
@@ -2459,6 +2466,19 @@ public class MainActivity extends Activity implements LocationListener {
                 }).show();
         }catch(Exception e){message("Respaldo CAN inválido o ilegible.");}
     }
+    private static final int TRIP_EXPORT=5201;
+    private String tripCsvPending;
+    private void exportTripHistory(){
+        if(tripHistory==null)return;
+        String csv=tripHistory.csv();
+        if(csv==null){message("No hay viajes finalizados para exportar.");return;}
+        tripCsvPending=csv;
+        try{
+            Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("text/csv");
+            intent.putExtra(Intent.EXTRA_TITLE,"Rush-Trip-"+java.time.LocalDate.now()+".csv");
+            startActivityForResult(intent,TRIP_EXPORT);
+        }catch(Exception e){tripCsvPending=null;message("Selector de archivos no disponible.");}
+    }
     private static final int DIAGNOSTIC_CSV_REQUEST=5197;
     private String diagnosticCsvPending=null;
     private void startDiagnosticCsvExport(String content){
@@ -2483,6 +2503,16 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==TRIP_EXPORT){
+            String csv=tripCsvPending;tripCsvPending=null;
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&csv!=null){
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
+                    if(out==null)throw new java.io.IOException();out.write(csv.getBytes(StandardCharsets.UTF_8));out.flush();
+                    message("Historial Rush Trip exportado.");
+                }catch(Exception e){message("No se pudo exportar el historial.");}
+            }
+            return;
+        }
         if(requestCode==CORE_EXPORT||requestCode==CORE_IMPORT){handleCoreBackup(requestCode,resultCode,data);return;}
         if(requestCode==TOMTOM_IMPORT_REQUEST){
             if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
@@ -2528,6 +2558,10 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ignored){}
     }
     private final class RushBridge {
+        @JavascriptInterface public void tripHistoryRefresh(){runUi(()->{if(tripHistory!=null)tripHistory.tick();});}
+        @JavascriptInterface public void tripHistoryPrice(double price){runUi(()->{if(tripHistory!=null)tripHistory.setPrice(price);});}
+        @JavascriptInterface public void tripHistoryFinish(){runUi(()->{if(tripHistory!=null)tripHistory.finishManual();});}
+        @JavascriptInterface public void tripHistoryExport(){runUi(()->exportTripHistory());}
         @JavascriptInterface public void guardianRefresh(){runUi(()->{if(guardian!=null)guardian.tick();});}
         @JavascriptInterface public void guardianSave(String config){runUi(()->{if(guardian!=null)guardian.save(config);});}
         @JavascriptInterface public void exportCoreCan(){runUi(()->exportCoreProfiles());}

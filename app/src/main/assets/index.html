@@ -23,7 +23,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 4.22.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 4.23.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1307,7 +1307,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 4.22.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 4.23.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1397,7 +1397,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">4.22.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>LAUNCHER</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">4.23.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><span class="top-signal">◉</span><span id="headerObd" class="top-obd">OBD sin conectar</span><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1573,7 +1573,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush Launcher 4.22.0 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush Launcher 4.23.0 · Ajustes</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <p class="muted">Toyota Rush 2021 XLI · Carlinkit TBox Lite S · la radio Toyota original no se modifica.</p>
   <div class="set-line"><h3>Personalizar saludo</h3><div style="display:flex;gap:8px"><input id="nameInput" class="nameinput" placeholder="Tu nombre" maxlength="32"/><button type="button" class="actionbtn highlight" id="saveName">Guardar</button></div></div>
   <div class="set-line"><h3>Apariencia</h3><div class="tile-buttons"><button data-theme-choice="auto" class="is-selected">Auto</button><button data-theme-choice="light">Día</button><button data-theme-choice="dark">Noche</button><button type="button" id="modeButton">Alternar <span id="modeSwitch">☀</span></button></div><p class="muted">Modo actual: <span id="modeLabel">Automático</span></p></div>
@@ -1835,7 +1835,25 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
    <div class="obd-metric"><span>Odómetro ECU</span><strong id="tripOdo">—</strong><small>Solo si PID A6 compatible</small></div>
    <div class="obd-metric"><span>Temperatura interior</span><strong id="tripCabin">—</strong><small id="tripCabinStatus">Comprobando sensor ambiental</small></div>
   </div>
-  <div class="tile-buttons"><button type="button" class="actionbtn" id="tripReset">Reiniciar viaje</button></div>
+  <div class="tile-buttons"><button type="button" class="actionbtn" id="tripReset">Reiniciar contador manual</button></div>
+   <div class="set-line" id="rushTripHistory">
+    <h3>Rush Trip · Historial automático</h3>
+    <p class="muted">Inicio al confirmar movimiento, fin tras 3 minutos sin movimiento o 90 segundos sin lecturas. No detecta contacto real. Solo registra intervalos observados; no guarda coordenadas.</p>
+    <p id="tripHistoryActive" class="muted">Sin viaje activo.</p>
+    <p id="tripHistoryCost" class="muted"></p>
+    <label class="muted">Precio próximo viaje (CLP/L; 0 sin precio) <input id="tripHistoryPrice" class="nameinput" type="number" min="0" max="10000" step="1" placeholder="Precio por litro"/></label>
+    <div class="tile-buttons">
+     <button type="button" id="tripHistorySavePrice" class="actionbtn">Guardar precio</button>
+     <button type="button" id="tripHistoryFinish" class="actionbtn">Finalizar estacionado</button>
+     <button type="button" id="tripHistoryExport" class="actionbtn highlight">Exportar CSV para Excel</button>
+    </div>
+    <p id="tripHistoryStatus" class="muted" role="status"></p>
+    <h3>Últimos 7 días</h3><p id="tripHistoryWeek" class="muted">Sin viajes</p>
+    <h3>Mes actual</h3><p id="tripHistoryMonth" class="muted">Sin viajes</p>
+    <h3>Viajes finalizados <span id="tripHistoryCount">0</span></h3>
+    <div id="tripHistoryRows" class="muted">Sin viajes registrados.</div>
+    <p class="muted">Hasta 365 viajes guardados localmente; se muestran los últimos 30. Gasto parcial según litros registrados y precio fijado al iniciar. Rendimiento solo sobre distancia cubierta por lecturas de combustible; MAF es estimado. No confundir con el contador manual de arriba.</p>
+   </div>
   <p class="muted">Consumo ECU o estimación MAF para gasolina. Los intervalos sin señal no se extrapolan; el viaje se guarda localmente. La temperatura interior requiere un sensor ambiental físico.</p>
   <div class="obd-dashboard" aria-live="polite">
    <div class="obd-metric obd-gauge-fallback" hidden><span>Velocidad ECU</span><strong data-obd-metric="speed">—</strong><small data-obd-state="speed">Desconectado</small></div>
@@ -2040,4 +2058,5 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 <script src="rush_update.js"></script>
 <script src="rush_startup.js"></script>
 <script src="rush_guardian.js"></script>
+<script src="rush_trip_history.js"></script>
 </body></html>
