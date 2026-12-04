@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Build deterministic Spanish prompts, using eSpeak NG only at build time."""
+"""Generate offline navigation clips with Piper neural TTS at build time only."""
 from pathlib import Path
-import subprocess
 import wave
+import tempfile
+import urllib.request
+from piper import PiperVoice
 root = Path("app/src/main/assets/rush_voice")
 root.mkdir(parents=True, exist_ok=True)
 actions = {
@@ -27,9 +29,23 @@ phrases = {"test":"Prueba de voz de Rush Launcher. En doscientos metros, gira a 
 for timing, prefix in timings.items():
     for action, words in actions.items():
         phrases[timing+"_"+action] = prefix+", "+words+"."
-for key, text in phrases.items():
-    target=root/("rushvoice_"+key+".wav")
-    subprocess.run(["espeak-ng","-v","es-419","-s","155","-p","47","-a","150","-w",str(target),text],check=True)
-    with wave.open(str(target)) as wav:
-        assert wav.getnframes()>1000
+# Voice model: es_MX-ald-medium; repository MIT, dataset Unlicense.
+# Only synthesized WAV files ship in APK, not Piper or the ONNX model.
+with tempfile.TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    url="https://huggingface.co/rhasspy/piper-voices/resolve/4a409e3cbfd0a189930b38f127a38e107677e8ac/es/es_MX/ald/medium/"
+    name="es_MX-ald-medium.onnx"
+    for file in (name,name+".json","MODEL_CARD"):
+        urllib.request.urlretrieve(url+file,folder/file)
+    card=(folder/"MODEL_CARD").read_text(encoding="utf-8")
+    assert "unlicense.org" in card.lower(), "Unexpected voice dataset license"
+    (root/"VOICE_MODEL_CARD.txt").write_text(card,encoding="utf-8")
+    model=PiperVoice.load(str(folder/name))
+    for key,text in phrases.items():
+        target=root/("rushvoice_"+key+".wav")
+        with wave.open(str(target),"wb") as wav:
+            model.synthesize_wav(text,wav)
+        with wave.open(str(target)) as wav:
+            assert wav.getnframes()>1000 and wav.getnchannels()==1
+
 print("Generated",len(phrases),"Spanish voice prompts")

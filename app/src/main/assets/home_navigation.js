@@ -15,7 +15,7 @@ if(!host||!query||!find||!results||!guide||!finish||!voiceButton)return;
 var nativeApp=!!(window.Rush&&typeof window.Rush.routeHomeNav==='function');
 var destination=null,route=null,routeBusy=false,requestSeq=30,routeRequest=0;
 var searchSeq=100,searchTimer=null,lastSearchAt=0,lastRouteAt=0,lastReroute=0;
-var fix=null,accuracy=999,speed=0,lastBearing=0,lastPositionAt=0;
+var fix=null,accuracy=999,speed=0,lastBearing=0,lastPositionAt=0,lastBearingAt=0,routeOrigin=null;
 var currentStep=0,lastStepDistance=Infinity,offRouteCount=0,voiceStage='';
 var voiceEnabled=true,heldStatusTimer=null;
 var peek=$('homeNavPeek'),guideTimer=null,lastGuideStep=-1,lastGuideStage='';
@@ -139,7 +139,7 @@ function chooseAlternative(index){
   window.RushHomeMap.setRoute(route.geometry);
   if(window.RushHomeMap.setAlternates)
    window.RushHomeMap.setAlternates(routeOptions.filter(function(x,i){return i!==index}));
-  window.RushHomeMap.follow();
+  if(!window.RushHomeMap.isFollowing())window.RushHomeMap.follow();
  }
  renderAltButtons();
  if(altPanel)altPanel.hidden=true;
@@ -420,7 +420,11 @@ function requestRoute(rerouting){
  var token=++routeRequest;
  showStatus(rerouting?'Fuera de ruta: recalculando…':'Calculando ruta hacia '+destination.name+'…',false);
  var key=ttKey(),flags=preferences();
- if(key&&typeof window.Rush.routeHomeNavAdvanced==='function'){
+ var heading=speed>=8&&Date.now()-lastBearingAt<5000?Math.round((lastBearing+360)%360)%360:-1;
+ routeOrigin={lat:fix.lat,lon:fix.lon,heading:heading,rerouting:!!rerouting};
+ if(typeof window.Rush.routeHomeDirected==='function'){
+  window.Rush.routeHomeDirected(fix.lat,fix.lon,destination.lat,destination.lon,key||'',flags.tolls,flags.motorways,flags.unpaved,token,heading);
+ }else if(key&&typeof window.Rush.routeHomeNavAdvanced==='function'){
   window.Rush.routeHomeNavAdvanced(fix.lat,fix.lon,destination.lat,destination.lon,
     key,flags.tolls,flags.motorways,flags.unpaved,token);
  }else {
@@ -442,10 +446,15 @@ window.rushHomeRoute=function(reply){
     '. Comprueba conexión y clave TomTom; reintenta con el vehículo detenido.',false);
   return;
  }
- routeOptions=[reply];
- if(Array.isArray(reply.alternatives))reply.alternatives.forEach(function(alt){
-  if(routeOptions.length<3&&routeResultValid(alt))routeOptions.push(alt);
- });
+ var candidates=[reply];
+ if(Array.isArray(reply.alternatives))reply.alternatives.forEach(function(a){if(routeResultValid(a))candidates.push(a)});
+ if(routeOrigin&&fix&&freshGps()&&speed>8){
+  var heading=Date.now()-lastBearingAt<5000?lastBearing:-1;
+  candidates=candidates.filter(function(candidate){return RushNavGeometry.compatible(fix,candidate.geometry,heading)});
+  if(!candidates.length){showStatus('Respuesta incompatible con la posición o rumbo actual. Conservando ruta anterior; se reintentará si continúa el desvío.',false);return;}
+ }
+ reply=candidates[0];routeOptions=[reply];
+ candidates.slice(1).forEach(function(alt){if(routeOptions.length<3&&routeResultValid(alt))routeOptions.push(alt)});
  chooseAlternative(0);
  host.classList.add('has-active-route');
  showing(status,false);
@@ -600,7 +609,7 @@ function updateGuidance(){
   if(peek)write(peek,peekIcon+' '+remaining+' · '+(online?'ETA ':'aprox. ')+eta.time+(!online?' · OFFLINE':''));
   write(summary,'Restan '+remaining+' · '+eta.minutes+
     ' min · llegada estimada '+eta.time+
-    (route.traffic&&online?' · tráfico TomTom':' · sin tráfico actualizado')+
+    (route.traffic&&online&&Date.now()-lastTrafficRefresh<=240000?' · tráfico TomTom inicial':' · sin tráfico actualizado')+
     (Number(route.trafficDelaySeconds)>30?
      ' · demora inicial +'+minLabel(route.trafficDelaySeconds):''));
  }else{
@@ -629,16 +638,12 @@ function updateFix(lat,lon,acc){
     offRouteCount=0;lastReroute=Date.now();requestRoute(true);
    }
   }else offRouteCount=0;
-  // Actualizar ETA con tráfico cada cuatro minutos y solo con proveedor válido.
-  if(internet()&&route.traffic&&ttKey()&&speed>5&&!routeBusy&&
-      Date.now()-lastTrafficRefresh>240000&&Date.now()-lastRouteAt>235000){
-    lastTrafficRefresh=Date.now();requestRoute(true);
-  }
+  // No reemplazar una ruta correcta solo para refrescar el tráfico. El ETA conserva la estimación inicial.
  }
 }
 function updateSpeed(kmh,bearing){
  speed=Number.isFinite(kmh)?Math.max(0,kmh):0;
- if(Number.isFinite(bearing))lastBearing=bearing;
+ if(Number.isFinite(bearing)&&speed>=8){lastBearing=bearing;lastBearingAt=Date.now();}
  var locked=!stopped();
  if(locked&&altPanel)altPanel.hidden=true;
  query.disabled=locked;find.disabled=locked;

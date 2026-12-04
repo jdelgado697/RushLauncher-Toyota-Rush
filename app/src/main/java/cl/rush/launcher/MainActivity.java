@@ -1630,25 +1630,26 @@ public class MainActivity extends Activity implements LocationListener {
     // Ambas APIs devuelven JSON OSRM, Valhalla con format=osrm.
     // Servidor FOSSGIS público para uso ligero a petición del usuario.
     private static JSONObject retrieveFossgisRoute(double aLat,double aLon,double bLat,
-                                                    double bLon) throws Exception {
+                                                    double bLon,int heading) throws Exception {
         String coords=String.format(Locale.US,"%.6f,%.6f;%.6f,%.6f",
                 aLon,aLat,bLon,bLat);
         String url="https://routing.openstreetmap.de/routed-car/route/v1/driving/"
-                +coords+"?overview=full&geometries=geojson&steps=true";
+                +coords+"?overview=full&geometries=geojson&steps=true"+(heading>=0?"&bearings="+heading+",60;":"");
         return new JSONObject(getNavText(url,900000,4800,7000));
     }
     private static JSONObject retrieveOsrmRoute(double aLat,double aLon,double bLat,
-                                                 double bLon) throws Exception {
+                                                 double bLon,int heading) throws Exception {
         String coords=String.format(Locale.US,"%.6f,%.6f;%.6f,%.6f",
                 aLon,aLat,bLon,bLat);
         String url="https://router.project-osrm.org/route/v1/driving/"
-                +coords+"?overview=full&geometries=geojson&steps=true";
+                +coords+"?overview=full&geometries=geojson&steps=true"+(heading>=0?"&bearings="+heading+",60;":"");
         return new JSONObject(getNavText(url,900000,4500,7000));
     }
     private static JSONObject retrieveValhallaRoute(double aLat,double aLon,double bLat,
-                                                    double bLon) throws Exception {
+                                                    double bLon,int heading) throws Exception {
         JSONArray locations=new JSONArray();
         JSONObject start=new JSONObject();start.put("lat",aLat);start.put("lon",aLon);
+        if(heading>=0){start.put("heading",heading);start.put("heading_tolerance",60);}
         JSONObject dest=new JSONObject();dest.put("lat",bLat);dest.put("lon",bLon);
         locations.put(start);locations.put(dest);
         JSONObject request=new JSONObject();
@@ -1672,7 +1673,7 @@ public class MainActivity extends Activity implements LocationListener {
      */
     private static JSONObject retrieveTomTomTrafficRoute(double aLat,double aLon,
             double bLat,double bLon,String apiKey,boolean avoidTolls,
-            boolean avoidMotorways,boolean avoidUnpaved) throws Exception {
+            boolean avoidMotorways,boolean avoidUnpaved,int heading) throws Exception {
         if(apiKey==null||!apiKey.matches("[A-Za-z0-9_-]{12,128}"))
             throw new IllegalArgumentException("Clave TomTom no configurada");
         String pts=String.format(Locale.US,"%.6f,%.6f:%.6f,%.6f",
@@ -1686,6 +1687,7 @@ public class MainActivity extends Activity implements LocationListener {
             .append("&computeTravelTimeFor=all")
             .append("&instructionsType=text&language=es-ES")
             .append("&sectionType=traffic&sectionType=tollRoad");
+        if(heading>=0&&heading<360)url.append("&vehicleHeading=").append(heading);
         if(avoidTolls)url.append("&avoid=tollRoads");
         if(avoidMotorways)url.append("&avoid=motorways");
         if(avoidUnpaved)url.append("&avoid=unpavedRoads");
@@ -1930,7 +1932,9 @@ public class MainActivity extends Activity implements LocationListener {
         fetchNavigationRoute(aLat,aLon,bLat,bLon,false,0);
     }
     private void fetchNavigationRoute(double aLat,double aLon,double bLat,double bLon,
-                                      boolean forHome,int requestId) {
+                                      boolean forHome,int requestId) {fetchNavigationRoute(aLat,aLon,bLat,bLon,forHome,requestId,-1);}
+    private void fetchNavigationRoute(double aLat,double aLon,double bLat,double bLon,
+                                      boolean forHome,int requestId,int heading) {
         if(!validCoord(aLat,aLon)||!validCoord(bLat,bLon)){
             routeReply(forHome,navError("Ubicación o destino no válidos."),requestId);return;
         }
@@ -1947,21 +1951,21 @@ public class MainActivity extends Activity implements LocationListener {
             String fossgisError="";
             try{
                 JSONObject answer=normalizedRoute(
-                        retrieveFossgisRoute(aLat,aLon,bLat,bLon),"OSRM FOSSGIS");
+                        retrieveFossgisRoute(aLat,aLon,bLat,bLon,heading),"OSRM FOSSGIS");
                 routeReply(forHome,answer,requestId);return;
             }catch(Exception e){fossgisError=navigationFailure(e);}
             routeProgressFor(forHome,"FOSSGIS no respondió ("+fossgisError+"). Probando OSRM…",requestId);
             String osrmError="";
             try{
                 JSONObject answer=normalizedRoute(
-                        retrieveOsrmRoute(aLat,aLon,bLat,bLon),"OSRM alternativo");
+                        retrieveOsrmRoute(aLat,aLon,bLat,bLon,heading),"OSRM alternativo");
                 routeReply(forHome,answer,requestId);return;
             }catch(Exception e){osrmError=navigationFailure(e);}
             routeProgressFor(forHome,"OSRM no respondió ("+osrmError+"). Probando Valhalla…",requestId);
             String valhallaError="";
             try{
                 JSONObject answer=normalizedRoute(
-                        retrieveValhallaRoute(aLat,aLon,bLat,bLon),"Valhalla");
+                        retrieveValhallaRoute(aLat,aLon,bLat,bLon,heading),"Valhalla");
                 routeReply(forHome,answer,requestId);return;
             }catch(Exception e){valhallaError=navigationFailure(e);}
             boolean https=fossgisError.contains("HTTPS")&&
@@ -1989,12 +1993,13 @@ public class MainActivity extends Activity implements LocationListener {
 
     private void fetchAdvancedHomeRoute(double aLat,double aLon,
             double bLat,double bLon,String key,boolean tolls,boolean motorways,
-            boolean unpaved,int requestId){
+            boolean unpaved,int requestId){fetchAdvancedHomeRoute(aLat,aLon,bLat,bLon,key,tolls,motorways,unpaved,requestId,-1);}
+    private void fetchAdvancedHomeRoute(double aLat,double aLon,double bLat,double bLon,String key,boolean tolls,boolean motorways,boolean unpaved,int requestId,int heading){
         if(!validCoord(aLat,aLon)||!validCoord(bLat,bLon)){
             routeReply(true,navError("Origen o destino no válidos."),requestId);return;
         }
         if(key==null||!key.matches("[A-Za-z0-9_-]{12,128}")){
-            fetchNavigationRoute(aLat,aLon,bLat,bLon,true,requestId);
+            fetchNavigationRoute(aLat,aLon,bLat,bLon,true,requestId,heading);
             return;
         }
         long now=System.currentTimeMillis();
@@ -2011,7 +2016,7 @@ public class MainActivity extends Activity implements LocationListener {
             try {
                 JSONObject selected=normalizedTomTomRoutes(
                     retrieveTomTomTrafficRoute(aLat,aLon,bLat,bLon,key,tolls,
-                        motorways,unpaved));
+                        motorways,unpaved,heading));
                 routeReply(true,selected,requestId);
                 return;
             }catch(Exception ex){
@@ -2023,7 +2028,7 @@ public class MainActivity extends Activity implements LocationListener {
                 "). Intentando ruta básica OSRM sin tráfico en ETA…",requestId);
             try{
                 JSONObject selected=normalizedRoute(
-                    retrieveFossgisRoute(aLat,aLon,bLat,bLon),"OSRM FOSSGIS");
+                    retrieveFossgisRoute(aLat,aLon,bLat,bLon,heading),"OSRM FOSSGIS");
                 selected.put("traffic",false);
                 selected.put("warning","Respaldo OSRM: sin tráfico en ETA"+
                     ((tolls||motorways||unpaved)?" ni restricciones viales TomTom":""));
@@ -2031,7 +2036,7 @@ public class MainActivity extends Activity implements LocationListener {
             }catch(Exception ignored){}
             try{
                 JSONObject selected=normalizedRoute(
-                    retrieveOsrmRoute(aLat,aLon,bLat,bLon),"OSRM alternativo");
+                    retrieveOsrmRoute(aLat,aLon,bLat,bLon,heading),"OSRM alternativo");
                 selected.put("traffic",false);
                 selected.put("warning","Respaldo OSRM: sin tráfico en ETA"+
                     ((tolls||motorways||unpaved)?" ni restricciones viales TomTom":""));
@@ -2906,6 +2911,9 @@ public class MainActivity extends Activity implements LocationListener {
                 boolean avoidMotorways,boolean avoidUnpaved,int requestId){
             if(requestId>0)fetchAdvancedHomeRoute(aLat,aLon,bLat,bLon,
                 apiKey,avoidTolls,avoidMotorways,avoidUnpaved,requestId);
+        }
+        @JavascriptInterface public void routeHomeDirected(double aLat,double aLon,double bLat,double bLon,String key,boolean tolls,boolean motorways,boolean unpaved,int requestId,int heading){
+            if(requestId>0&&heading>=-1&&heading<360)fetchAdvancedHomeRoute(aLat,aLon,bLat,bLon,key,tolls,motorways,unpaved,requestId,heading);
         }
         @JavascriptInterface public void openWazeDestination(double lat,double lon) {
             runUi(()->{

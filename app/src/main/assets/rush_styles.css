@@ -68,3 +68,33 @@ html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
  #rushScreen[data-rush-style].drive-ui .cararea{display:none!important}
  #rushScreen[data-rush-style="hybrid"].drive-ui .main{grid-template-columns:minmax(0,40fr) minmax(0,60fr);grid-template-areas:"gauge map" "music map"}
 }
+
+/* 5.1.1 stability: gauges take allocated height, not their intrinsic width. */
+#rushScreen[data-rush-style] .mapcard>.home-gauges{flex:1 1 0;min-height:0!important;max-height:100%;overflow:hidden;align-items:stretch}
+#rushScreen[data-rush-style] .home-gauges .rush-dial{height:100%!important;max-height:100%!important;min-height:0!important;aspect-ratio:auto!important;align-self:stretch!important;overflow:hidden;container-type:size}
+#rushScreen[data-rush-style] .home-gauges .dial-svg{width:100%;height:100%;max-height:100%;overflow:hidden}
+#rushScreen[data-rush-style] .home-gauges .dial-title{top:8%;font-size:9px;font-size:clamp(8px,10cqh,12px);text-shadow:none}
+#rushScreen[data-rush-style] .home-gauges .dial-number{top:34%;font-size:22px;font-size:clamp(14px,32cqh,42px);line-height:1;text-shadow:none}
+#rushScreen[data-rush-style] .home-gauges .dial-unit{top:71%;font-size:9px;font-size:clamp(8px,11cqh,12px);text-shadow:none}
+#rushScreen[data-rush-style] .home-gauges .dial-source{display:none}
+#rushScreen[data-rush-style] .mapcard>.drive-obd-extra,#rushScreen[data-rush-style] .mapcard>.rush-trip-mini,#rushScreen[data-rush-style] .mapcard>.home-climate{flex:0 0 auto;min-width:0;max-width:100%}
+#rushScreen[data-rush-style] .mapcard>.drive-obd-extra{overflow:hidden;gap:4px;padding:2px 5px}
+#rushScreen[data-rush-style] .mapcard>.rush-trip-mini{min-height:25px;max-height:33px;overflow:hidden}
+#rushScreen[data-rush-style] .mapcard>.rush-trip-mini span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#rushScreen[data-rush-style] .widgets,#rushScreen[data-rush-style] .music{overflow:hidden;min-height:0}
+#rushScreen[data-rush-style] .musicbody{min-height:0;min-width:0;overflow:hidden}
+#rushScreen[data-rush-style="sport"].drive-ui .main{grid-template-rows:minmax(0,54fr) minmax(0,20fr) minmax(0,26fr)}
+#rushScreen[data-rush-style="ultra"].drive-ui .main{grid-template-rows:minmax(0,20fr) minmax(0,54fr) minmax(0,26fr)}
+#rushScreen[data-rush-style="sport"].drive-ui .mapcard>.home-climate,#rushScreen[data-rush-style="ultra"].drive-ui .mapcard>.home-climate{max-height:36px;min-height:32px}
+#rushScreen[data-rush-style="sport"].drive-ui .music-seek,#rushScreen[data-rush-style="ultra"].drive-ui .music-seek{display:none!important}
+.home-map.rush-stable-route #rush3dBuildingsLayer{display:none!important}
+.home-map .home-map-tiles>img.rush-base-tile{object-fit:fill}
+.home-map .home-map-tiles{isolation:isolate}
+.home-map .home-route-svg{z-index:5}
+.home-map .home-map-tiles>img.rush-traffic-flow,.home-map .home-map-tiles>img.rush-traffic-incidents{z-index:3}
+@media(max-height:390px),(max-width:650px){
+ #rushScreen[data-rush-style].drive-ui .main{grid-template-columns:minmax(0,60fr) minmax(0,40fr)!important;grid-template-rows:minmax(0,64fr) minmax(0,36fr)!important;grid-template-areas:"map gauge" "map music"!important}
+ #rushScreen[data-rush-style="hybrid"].drive-ui .main{grid-template-columns:minmax(0,40fr) minmax(0,60fr)!important;grid-template-areas:"gauge map" "music map"!important}
+ #rushScreen[data-rush-style].drive-ui .cararea{display:none!important}
+}
+@media(max-height:390px){#rushScreen[data-rush-style].drive-ui .mapcard>.home-climate{display:none}#rushScreen[data-rush-style].drive-ui .mapcard>.home-gauges{min-height:0!important}}

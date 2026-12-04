@@ -20,6 +20,18 @@ function steps(items,coords,cumulative){
  });
  return out;
 }
-var api={project:project,steps:steps};
+function compatible(point,coords,heading){
+ var best=Infinity,aligned=Infinity;
+ for(var i=1;i<coords.length;i++){
+  var a=coords[i-1],b=coords[i],q=project(point,a,b);
+  best=Math.min(best,q.offset);
+  var dx=(b[0]-a[0])*Math.cos(point.lat*Math.PI/180),dy=b[1]-a[1];
+  if(Math.hypot(dx,dy)<1e-8)continue;
+  var bearing=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+  if(heading<0||Math.abs(((bearing-heading+540)%360)-180)<=85)aligned=Math.min(aligned,q.offset);
+ }
+ return best<=65&&aligned<=Math.min(65,best+25);
+}
+var api={project:project,steps:steps,compatible:compatible};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushNavGeometry=api;
 })(typeof window!=='undefined'?window:this);

@@ -47,3 +47,6 @@ Renovación de launcher (no sistema operativo/firmware). Centro de control por m
 
 ## 5.1.0 — MultiStyle
 Siete diseños originales inspirados en estilos automotrices (Premium, Sport, Modern, Digital Cockpit, Ultra, Carbon, Hybrid), distintas distribuciones en modo conducción, panel clásico conservado con nueva paleta. Selector en Ajustes > Diseños; 5 colores y original; tema día/noche/auto, persistencia local, una sola instancia de mapa y widgets. En pantallas reducidas, distribución adaptativa segura con mapa y sin imagen de vehículo. Sin logotipos de terceros ni recursos gráficos externos. Prueba física pendiente. VersionCode 82.
+
+## 5.1.1 — Stability
+Corrección basada en fotos de 5.1: retiene teselas cargadas durante cambios de fuente/zoom, cobertura extra para rotación, 2D durante ruta (preferencia 3D intacta fuera de ruta), recálculo con rumbo reciente TomTom/OSRM/Valhalla y filtro de respuestas alejadas o invertidas, evita sustituir ruta por actualización de tráfico; instrumentos sin relación de aspecto rígida, voz Piper Ald es-MX generada durante CI (modelo no incluido en APK; ficha de licencia en assets). Validación física pendiente.
