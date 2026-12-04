@@ -31,7 +31,7 @@ jobs:
           packages: 'platform-tools'
           
       - name: Instalar SDK 35
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.1.0'
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
 
       - name: Instalar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -766,7 +766,7 @@ jobs:
           gh release download v5.0.0-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
           OLD_APK=$(find /tmp/old-artifact -type f -name '*.apk' -print -quit)
           test -n "$OLD_APK"
-          "$ANDROID_HOME/build-tools/35.1.0/apksigner" verify --print-certs "$OLD_APK" > /tmp/rush-previous-cert.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$OLD_APK" > /tmp/rush-previous-cert.txt
           unzip -p "$OLD_APK" assets/chile_offline.db > app/src/main/assets/chile_offline.db
           python3 - <<'PY'
           import sqlite3
@@ -811,18 +811,18 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
-          if "$ANDROID_HOME/build-tools/35.1.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E 'PlaybackAccessService|NotificationListenerService|BIND_NOTIFICATION_LISTENER_SERVICE|MEDIA_CONTENT_CONTROL|BIND_ACCESSIBILITY_SERVICE|RushNavAccessibilityService|TYPE_ACCESSIBILITY_OVERLAY'; then
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E 'PlaybackAccessService|NotificationListenerService|BIND_NOTIFICATION_LISTENER_SERVICE|MEDIA_CONTENT_CONTROL|BIND_ACCESSIBILITY_SERVICE|RushNavAccessibilityService|TYPE_ACCESSIBILITY_OVERLAY'; then
             echo "La APK incluye capacidades sensibles prohibidas."
             exit 1
           fi
-          "$ANDROID_HOME/build-tools/35.1.0/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/rush-signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/rush-signature.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
             # Android API 26+ validates v2/v3; apksigner need not report v1 as used.
             grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/rush-signature.txt
             grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' /tmp/rush-signature.txt
             diff <(grep 'certificate SHA-256 digest:' /tmp/rush-previous-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/rush-signature.txt)
           fi
-          "$ANDROID_HOME/build-tools/35.1.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
             grep -F "package: name='cl.rush.launcher.ota' versionCode='82'" /tmp/rush-badging.txt
@@ -889,7 +889,7 @@ jobs:
           assert img[:4]==b'RIFF' and img[8:12]==b'WEBP' and len(img)>4000
           print('Imagen gris empaquetada:',len(img),'bytes')
           PY
-          "$ANDROID_HOME/build-tools/35.1.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q HomeAlias
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q HomeAlias
           echo "HomeAlias incluido en APK"
 
       - name: Publicar APK descargable
@@ -908,7 +908,7 @@ jobs:
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
-          INFO=$("$ANDROID_HOME/build-tools/35.1.0/aapt" dump badging "$APK" | sed -n '1p')
+          INFO=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | sed -n '1p')
           export INFO
           python3 - <<'PY'
           import re,os,json,hashlib,shutil
