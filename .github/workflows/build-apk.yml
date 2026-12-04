@@ -198,7 +198,10 @@ jobs:
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert 'function etaForCurrentFix()' in nav
           assert 'routeCumulative=' in nav and 'indexRoute()' in nav
-          assert "ETA '+eta.time" in nav
+          assert "(online?'ETA ':'aprox. ')+eta.time" in nav
+          assert "(!online?' · OFFLINE':'')" in nav
+          assert "route.traffic&&online?' · tráfico TomTom':' · sin tráfico actualizado'" in nav
+          assert 'setManeuverDistance' in hm and 'RushNavGeometry.steps' in nav
           assert 'accuracy<=65||externalGpsFresh()' in nav
           assert 'offRouteCount>=4' in nav
           assert 'NO se salta 1 de' in hm
