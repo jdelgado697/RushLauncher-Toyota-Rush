@@ -72,6 +72,11 @@ public class MainActivity extends Activity implements LocationListener {
     private RushUpdater rushUpdater;
     private RushGuardian guardian;
     private RushTripHistory tripHistory;
+    private RushRecovery recovery;
+    private final RecoveryGate nmeaRecovery=new RecoveryGate(30000L,60000L,3);
+    private final RecoveryGate obdRecovery=new RecoveryGate(15000L,60000L,3);
+    private static final int RECOVERY_EXPORT=5202;
+    private String recoveryExportPending;
     private RushVoiceAssistant voiceAssistant;
     private static final int VOICE_PERMISSION_REQUEST=1103;
     private volatile long voiceGpsAt=0,voiceObdAt=0;
@@ -266,11 +271,32 @@ public class MainActivity extends Activity implements LocationListener {
     private final Runnable coreTick=new Runnable(){
         @Override public void run(){
             if(!startupForeground||isFinishing()||isDestroyed())return;
+            recoveryTick();
             if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
             sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
             mainHandler.postDelayed(this,5000L);
         }
     };
+    private void recoveryTick(){
+        if(recovery==null)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean nmeaOn=nmeaSettings().getBoolean(NMEA_ENABLED,false),obdOn=obdSettings().getBoolean(OBD_AUTOMATIC,true);
+        boolean nmeaRecent=lastExternalNmeaFixMs>0&&now-lastExternalNmeaFixMs<15000L;
+        boolean obdRecent=lastCoreObd>0&&now-lastCoreObd<20000L;
+        if(recovery.enabled()&&nmeaOn&&externalNmea!=null){
+            if(nmeaRecovery.update(now,!nmeaRecent)){
+                recovery.event("nmea_reconnect",nmeaRecovery.attempts());
+                externalNmea.disconnect();connectSavedNmea();
+            }
+        }else nmeaRecovery.reset();
+        // Never interrupt an active ELM session: it may be scanning or calibrating CAN.
+        if(recovery.enabled()&&obdOn&&obdReader!=null){
+            if(obdRecovery.update(now,!obdReader.isActive())){
+                recovery.event("obd_reconnect",obdRecovery.attempts());scheduleObdAuto(true);
+            }
+        }else obdRecovery.reset();
+        recovery.health(navInternet(),nmeaOn,nmeaRecent,obdOn,obdRecent,osDeviceHealth);
+    }
     private void startCoreWatchdog(){mainHandler.removeCallbacks(coreTick);mainHandler.post(coreTick);}
     private long lastOsDeviceAt=0L;
     private JSONObject osDeviceHealth=new JSONObject();
@@ -495,6 +521,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        recovery=new RushRecovery(this,payload->javascript("if(window.rushRecoveryState)window.rushRecoveryState("+payload.toString()+");"));
         // Migration for the owner's Android Auto host mode: no extra AutoKit launch.
         if(!startupPrefs().getBoolean("core421_migrated",false))startupPrefs().edit().putBoolean("projection",false).putBoolean("core421_migrated",true).commit();
         IntentFilter screenFilter=new IntentFilter(Intent.ACTION_SCREEN_OFF);screenFilter.addAction(Intent.ACTION_SCREEN_ON);
@@ -600,6 +627,7 @@ public class MainActivity extends Activity implements LocationListener {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
+                if(recovery!=null)recovery.pageReady();
                 stopCabinSensor();startCabinSensor();
                 if(rushUpdater!=null)rushUpdater.resume();
                 // Inicio activo: GPS y clima se controlan desde dashboard.js.
@@ -616,6 +644,32 @@ public class MainActivity extends Activity implements LocationListener {
                 restoreLightProfiles();
                 nmeaInfoToWeb("GPS iPhone listo");
                 connectSavedNmea();
+            }
+            @Override
+            public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
+                if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
+                pageLoaded=false;mainHandler.removeCallbacks(coreTick);
+                // Renderer is unusable. Do not reload the active route silently.
+                if(view==webView){
+                    android.widget.LinearLayout safe=new android.widget.LinearLayout(MainActivity.this);
+                    safe.setOrientation(android.widget.LinearLayout.VERTICAL);safe.setGravity(android.view.Gravity.CENTER);
+                    safe.setPadding(24,24,24,24);safe.setBackgroundColor(0xff102235);
+                    android.widget.TextView label=new android.widget.TextView(MainActivity.this);
+                    label.setTextColor(0xffffffff);label.setTextSize(18);
+                    label.setText("Rush: proceso gráfico detenido. Usa el tablero original. Reabre Rush cuando estés estacionado; la ruta activa puede perderse.");
+                    safe.addView(label);
+                    android.widget.Button reopen=new android.widget.Button(MainActivity.this);reopen.setText("Reabrir Rush estando estacionado");
+                    safe.addView(reopen);
+                    setContentView(safe);
+                    webView=null;view.destroy();
+                    reopen.setOnClickListener(v->new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setMessage("¿Estás estacionado? Se reiniciará la interfaz y la ruta activa puede perderse.")
+                        .setNegativeButton("Cancelar",null).setPositiveButton("Reabrir",(dialog,which)->{
+                            if(recovery!=null)recovery.event("renderer_manual_reopen",0);
+                            recreate();
+                        }).show());
+                }else{view.destroy();}
+                return true;
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -2406,6 +2460,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        if(recovery!=null)recovery.flush();nmeaRecovery.reset();obdRecovery.reset();
         if(voiceAssistant!=null)voiceAssistant.cancel();
         if(tripHistory!=null)tripHistory.checkpoint();
         startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
@@ -2445,6 +2500,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        if(recovery!=null)recovery.flush();
         if(voiceAssistant!=null){voiceAssistant.close();voiceAssistant=null;}
         if(tripHistory!=null){tripHistory.checkpoint();tripHistory=null;}
         mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
@@ -2582,6 +2638,15 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==RECOVERY_EXPORT){
+            String report=recoveryExportPending;recoveryExportPending=null;
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&report!=null){
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
+                    if(out==null)throw new java.io.IOException();out.write(report.getBytes(StandardCharsets.UTF_8));out.flush();message("Registro Recovery exportado.");
+                }catch(Exception ex){message("No se pudo exportar el registro.");}
+            }
+            return;
+        }
         if(requestCode==TRIP_EXPORT){
             String csv=tripCsvPending;tripCsvPending=null;
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&csv!=null){
@@ -2636,7 +2701,21 @@ public class MainActivity extends Activity implements LocationListener {
             mainHandler.postDelayed(()->tone.release(),500);
         }catch(Exception ignored){}
     }
+    private void exportRecovery(){
+        if(recovery==null)return;
+        recoveryExportPending=recovery.export();
+        try{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE,"Rush-Recovery-"+java.time.LocalDate.now()+".json");startActivityForResult(i,RECOVERY_EXPORT);
+        }catch(Exception ex){recoveryExportPending=null;message("Selector de archivos no disponible.");}
+    }
     private final class RushBridge {
+        @JavascriptInterface public void recoveryHeartbeat(int ready,int total){runUi(()->{if(recovery!=null)recovery.beat(ready,total);});}
+        @JavascriptInterface public void recoveryEvent(String code,int metric){runUi(()->{if(recovery!=null)recovery.webEvent(code,metric);});}
+        @JavascriptInterface public void recoveryRefresh(){runUi(()->{if(recovery!=null)recovery.emit();});}
+        @JavascriptInterface public void recoveryEnable(boolean on){runUi(()->{if(recovery!=null)recovery.setEnabled(on);});}
+        @JavascriptInterface public void recoveryExport(){runUi(()->exportRecovery());}
+        @JavascriptInterface public void recoveryClear(){runUi(()->{if(recovery!=null)recovery.clear();});}
+        @JavascriptInterface public void recoverySpotify(){runUi(()->{if(recovery!=null)recovery.event("spotify_check",0);if(spotifyConnect!=null)spotifyConnect.refreshPlayback(true);});}
         @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}
         @JavascriptInterface public void voiceCancel(){runUi(()->{if(voiceAssistant!=null)voiceAssistant.cancel();});}
         @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}

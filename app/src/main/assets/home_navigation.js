@@ -417,6 +417,7 @@ function requestRoute(rerouting){
  // Límites conservadores de uso para APIs externas; no consultar cada GPS.
  if(now-lastRouteAt<(rerouting?22000:9000))return;
  routeBusy=true;lastRouteAt=now;
+ if(window.RushRecovery)window.RushRecovery.event(rerouting?'route_reroute':'route_request',0);
  var token=++routeRequest;
  showStatus(rerouting?'Fuera de ruta: recalculando…':'Calculando ruta hacia '+destination.name+'…',false);
  var key=ttKey(),flags=preferences();
@@ -442,6 +443,7 @@ window.rushHomeRoute=function(reply){
  routeBusy=false;
  if(!destination)return;
  if(!routeResultValid(reply)){
+  if(window.RushRecovery)window.RushRecovery.event('route_failed',0);
   showStatus((reply.message||'No se pudo calcular ruta')+
     '. Comprueba conexión y clave TomTom; reintenta con el vehículo detenido.',false);
   return;
@@ -451,11 +453,12 @@ window.rushHomeRoute=function(reply){
  if(routeOrigin&&fix&&freshGps()&&speed>8){
   var heading=Date.now()-lastBearingAt<5000?lastBearing:-1;
   candidates=candidates.filter(function(candidate){return RushNavGeometry.compatible(fix,candidate.geometry,heading)});
-  if(!candidates.length){showStatus('Respuesta incompatible con la posición o rumbo actual. Conservando ruta anterior; se reintentará si continúa el desvío.',false);return;}
+  if(!candidates.length){if(window.RushRecovery)window.RushRecovery.event('route_rejected',0);showStatus('Respuesta incompatible con la posición o rumbo actual. Conservando ruta anterior; se reintentará si continúa el desvío.',false);return;}
  }
  reply=candidates[0];routeOptions=[reply];
  candidates.slice(1).forEach(function(alt){if(routeOptions.length<3&&routeResultValid(alt))routeOptions.push(alt)});
  chooseAlternative(0);
+ if(window.RushRecovery)window.RushRecovery.event('route_ready',routeOptions.length);
  host.classList.add('has-active-route');
  showing(status,false);
  if(peek)showing(peek,true);

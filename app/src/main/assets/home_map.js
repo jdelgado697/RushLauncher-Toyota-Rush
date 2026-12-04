@@ -28,7 +28,7 @@ var zoom=mapStyle==='drive'?18:15,following=true,bearing=0,visualBearing=0,
     autoZoom=mapStyle==='drive',lastAutoZoomAt=0,turnNear=false;
 host.classList.toggle('rush-map-drive',mapStyle==='drive');
 var lastDirectionAt=0;
-var lastDraw=0,drawQueued=false,activePointer=null,lastTouch=0;
+var lastDraw=0,drawQueued=false,activePointer=null,lastTouch=0,mapRenderFault=false;
 var maxTiles=25, tile=256, minLat=-85.05112878, maxLat=85.05112878;
 function driveOffset(){return following&&live&&mapStyle==='drive'?
   Math.round(host.clientHeight*0.115):0}
@@ -421,7 +421,7 @@ function render(){
  drawMarker();
  setStatus();
  trafficStatus();
- lastDraw=Date.now();
+ mapRenderFault=false;lastDraw=Date.now();
  lastRenderedCenter={lat:current.lat,lon:current.lon};
 }
 function drawRoute(center,w,h){
@@ -500,7 +500,7 @@ function drawMarker(){
 function queueDraw(){
  if(drawQueued)return;
  drawQueued=true;
- requestAnimationFrame(function(){drawQueued=false;render()});
+ requestAnimationFrame(function(){drawQueued=false;try{render()}catch(e){if(window.RushRecovery)window.RushRecovery.event('map_render_error',0);mapRenderFault=true;}});
 }
 function getBearing(){return bearing}
 function setPosition(lat,lon,acc){
@@ -705,6 +705,12 @@ window.RushHomeMap={
  setDiagnostics:setDiagnostics,setExternalActive:setExternalActive,
  zoomIn:function(){scaleZoom(1)},zoomOut:function(){scaleZoom(-1)},
  refresh:queueDraw,
+ recoveryStats:function(){
+  if(!host.offsetWidth||!host.offsetHeight||document.hidden)return {ready:-1,total:-1,visible:false,fault:false};
+  var keys=Object.keys(tiles),ready=keys.filter(function(k){return tiles[k].dataset.ready==='yes'&&tiles[k].naturalWidth>0}).length;
+  return {ready:ready,total:keys.length,retained:retained.filter(function(img){return img.naturalWidth>0&&img.style.visibility!=='hidden'}).length,visible:true,fault:mapRenderFault};
+ },
+ recoverLayer:function(){resetMapTiles();queueDraw();},
  isFollowing:function(){return following},
  getBearing:getBearing,
  getZoom:function(){return zoom},

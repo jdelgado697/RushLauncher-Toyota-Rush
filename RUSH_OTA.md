@@ -50,3 +50,6 @@ Siete diseños originales inspirados en estilos automotrices (Premium, Sport, Mo
 
 ## 5.1.1 — Stability
 Corrección basada en fotos de 5.1: retiene teselas cargadas durante cambios de fuente/zoom, cobertura extra para rotación, 2D durante ruta (preferencia 3D intacta fuera de ruta), recálculo con rumbo reciente TomTom/OSRM/Valhalla y filtro de respuestas alejadas o invertidas, evita sustituir ruta por actualización de tráfico; instrumentos sin relación de aspecto rígida, voz Piper Ald es-MX generada durante CI (modelo no incluido en APK; ficha de licencia en assets). Validación física pendiente.
+
+## 5.2.0 — Smart Recovery
+Registro local de 200 eventos con códigos y métricas allowlist (sin coordenadas, IP, URL, claves ni tokens), exportación JSON, pulso UI y cobertura de teselas. Hasta tres recuperaciones adicionales por incidente sostenido (mapa 15 s/45 s; NMEA 30 s/60 s); ELM activo nunca se interrumpe, reconexiones normales preexistentes continúan; NMEA sin posición válida durante 45 s reconecta con backoff. Spotify consulta manual sin iniciar música. Caída real de renderer: aviso nativo y reapertura manual estando estacionado; una ruta en memoria puede perderse. No detecta composición física de la pantalla ni repara bloqueos de firmware. Firma comparada con 5.1.1, versionCode 84, pruebas físicas pendientes.

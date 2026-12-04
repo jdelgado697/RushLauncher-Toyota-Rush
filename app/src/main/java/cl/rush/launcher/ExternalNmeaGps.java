@@ -80,17 +80,17 @@ final class ExternalNmeaGps {
                 client.setSoTimeout(12000);
                 client.setTcpNoDelay(true);
                 if(!current())return;
-                failures=0;
                 listener.onStatus("TCP conectado · esperando RMC del iPhone");
                 try(BufferedReader input = new BufferedReader(
                         new InputStreamReader(client.getInputStream(),StandardCharsets.US_ASCII))) {
                     String line;
                     int invalid=0;
-                    long lastFix=0;
+                    long lastFix=0,lastValid=android.os.SystemClock.elapsedRealtime();
                     while(current() && (line=input.readLine())!=null && current()) {
                         Fix fix=parseRmc(line);
                         if(fix!=null) {
                             long now=android.os.SystemClock.elapsedRealtime();
+                            lastValid=now;failures=0;
                             // 1+ Hz basta para un mapa en TBox 4 GB.
                             if(now-lastFix>650) {
                                 lastFix=now;
@@ -100,6 +100,9 @@ final class ExternalNmeaGps {
                         } else if ((line.startsWith("$GPRMC") || line.startsWith("$GNRMC"))
                                 && ++invalid==8) {
                             listener.onStatus("NMEA RMC recibido, pero sin posición válida");
+                        }
+                        if(android.os.SystemClock.elapsedRealtime()-lastValid>=45000L){
+                            listener.onStatus("NMEA sin posición válida durante 45 segundos; reconectando");break;
                         }
                     }
                 }
