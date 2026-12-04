@@ -44,3 +44,6 @@ Reconocimiento Android bajo demanda (es-CL), sin escucha permanente ni grabacion
 
 ## 5.0.0 — Rush OS
 Renovación de launcher (no sistema operativo/firmware). Centro de control por módulos, resumen de servicios reales, RAM y almacenamiento Android, perfil ligero opcional 2D y efectos reducidos con restauración de 3D anterior. Mantiene cinco accesos, mismo mapa y almacenamiento de datos, paquete y certificado; versionCode 81. No borra datos ni promete rendimiento medido. Prueba física pendiente.
+
+## 5.1.0 — MultiStyle
+Siete diseños originales inspirados en estilos automotrices (Premium, Sport, Modern, Digital Cockpit, Ultra, Carbon, Hybrid), distintas distribuciones en modo conducción, panel clásico conservado con nueva paleta. Selector en Ajustes > Diseños; 5 colores y original; tema día/noche/auto, persistencia local, una sola instancia de mapa y widgets. En pantallas reducidas, distribución adaptativa segura con mapa y sin imagen de vehículo. Sin logotipos de terceros ni recursos gráficos externos. Prueba física pendiente. VersionCode 82.

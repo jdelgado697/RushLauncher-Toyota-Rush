@@ -1,0 +1,70 @@
+/* Rush OS MultiStyle. All styles share a single live dashboard and map. */
+.rush-style-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.rush-style-option{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;text-align:left;padding:7px;border:1px solid var(--line);border-radius:10px;color:var(--text);background:var(--card)}
+.rush-style-option[aria-pressed=true]{border:2px solid #3299d1;padding:6px;background:var(--surface)}
+.rush-style-option strong{font-size:13px}.rush-style-option small{font-size:10px;line-height:1.3;color:var(--sub)}
+.rush-style-preview{display:grid;aspect-ratio:5/3;gap:3px;padding:5px;background:#081625;border:1px solid #304357;border-radius:7px}
+.rush-style-preview>span{display:grid;place-items:center;min-width:0;font-size:9px;font-weight:800;overflow:hidden;color:#f1f5f9;border-radius:3px;background:#293e54}
+.rush-style-preview .rush-preview-map{background:repeating-linear-gradient(125deg,#304a47 0 12px,#63847b 12px 15px,#304a47 15px 25px)}
+.rush-style-preview .rush-preview-gauge{border:1px solid var(--preview-accent);color:var(--preview-accent)}
+.rush-style-preview .rush-preview-music{background:#174c3a}.rush-style-preview .rush-preview-car{background:#3e4855}
+.rush-style-colors{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0}
+.rush-style-color{min-height:36px;padding:5px 10px;border-radius:8px;background:var(--card);color:var(--text);border:1px solid var(--line);font-size:12px}
+.rush-style-color:before{content:"";display:inline-block;width:10px;height:10px;background:var(--swatch);border:1px solid #798897;border-radius:50%;margin-right:6px}
+.rush-style-color[aria-pressed=true]{outline:2px solid #3299d1;outline-offset:-2px}
+#rushScreen[data-rush-style]{--ms-bg:#081321;--ms-card:#112235;--ms-border:#304759;--ms-text:#f4f8fc;--ms-sub:#b5c9db;--ms-accent:var(--rush-accent-dark,#55bdf5);background:var(--ms-bg);color:var(--ms-text)}
+#rushScreen[data-rush-style="sport"]{--ms-bg:#111419;--ms-card:#222931;--ms-border:#46515b}
+#rushScreen[data-rush-style="modern"]{--ms-bg:#12202b;--ms-card:#20333d;--ms-border:#415b68}
+#rushScreen[data-rush-style="cockpit"]{--ms-bg:#090d17;--ms-card:#18243b;--ms-border:#344a6a}
+#rushScreen[data-rush-style="ultra"]{--ms-bg:#151a20;--ms-card:#252c35;--ms-border:#46515e}
+#rushScreen[data-rush-style="carbon"]{--ms-bg:#121315;--ms-card:#232427;--ms-border:#45474d;background:repeating-linear-gradient(125deg,#17191c 0 6px,#101214 6px 12px)}
+#rushScreen[data-rush-style="hybrid"]{--ms-bg:#081820;--ms-card:#112b35;--ms-border:#34505e}
+:root[data-theme=light] #rushScreen[data-rush-style]{--ms-bg:#e6edf3;--ms-card:#f7f9fc;--ms-border:#a6b9c8;--ms-text:#172a3c;--ms-sub:#405568;--ms-accent:var(--rush-accent-light,#126b9b);background:var(--ms-bg)}
+#rushScreen[data-rush-style] .topbar{border-color:var(--ms-border);color:var(--ms-text)}
+#rushScreen[data-rush-style] .car-model,#rushScreen[data-rush-style] .top-obd,#rushScreen[data-rush-style] .clock,#rushScreen[data-rush-style] .rush-brand strong{color:var(--ms-text)}
+#rushScreen[data-rush-style] .toyota-mark{color:var(--ms-accent);border-color:var(--ms-accent)}
+#rushScreen[data-rush-style] .mapcard,#rushScreen[data-rush-style] .cararea,#rushScreen[data-rush-style] .music,#rushScreen[data-rush-style] .dock,#rushScreen[data-rush-style] .home-climate{background:var(--ms-card);color:var(--ms-text);border:1px solid var(--ms-border);box-shadow:none}
+#rushScreen[data-rush-style] .home-map{border-color:var(--ms-border);box-shadow:none}
+#rushScreen[data-rush-style] .drive-obd-extra,#rushScreen[data-rush-style] .home-gauges .rush-dial{color:var(--ms-text);background:var(--ms-bg);border:1px solid var(--ms-border);box-shadow:none}
+#rushScreen[data-rush-style] .home-gauges .dial-number,#rushScreen[data-rush-style] .home-gauges .dial-title,#rushScreen[data-rush-style] .home-gauges .dial-unit,#rushScreen[data-rush-style] .home-gauges .dial-source{color:var(--ms-text)}
+#rushScreen[data-rush-style] .home-gauges .dial-track{stroke:var(--ms-border)}
+#rushScreen[data-rush-style] .home-gauges .dial-progress{stroke:var(--ms-accent);filter:none}
+#rushScreen[data-rush-style] .dockbtn{color:var(--ms-text)}
+#rushScreen[data-rush-style] .dockbtn:first-child{background:var(--ms-bg);border:1px solid var(--ms-accent);box-shadow:none;color:var(--ms-accent)}
+#rushScreen[data-rush-style] .musicnames strong,#rushScreen[data-rush-style] .home-weather-reading strong{color:var(--ms-text)}
+#rushScreen[data-rush-style] .musicnames small,#rushScreen[data-rush-style] .musicbase small,#rushScreen[data-rush-style] .home-weather-reading span,#rushScreen[data-rush-style] .home-weather-bottom>span,#rushScreen[data-rush-style] .maptitle small{color:var(--ms-sub)}
+#rushScreen[data-rush-style] .rush-trip-mini{border-color:var(--ms-border);color:var(--ms-text)}
+#rushScreen[data-rush-style] .musicctrl button.primary{background:var(--ms-accent);color:var(--ms-bg);box-shadow:none}
+#rushScreen[data-rush-style].drive-ui .main{display:grid;gap:6px}
+#rushScreen[data-rush-style].drive-ui .mapcard{grid-area:gauge;min-width:0;min-height:0;padding:5px;gap:3px}
+#rushScreen[data-rush-style].drive-ui .home-map{grid-area:map;min-width:0;min-height:0}
+#rushScreen[data-rush-style].drive-ui .widgets{grid-area:music;min-width:0;min-height:0}
+#rushScreen[data-rush-style].drive-ui .cararea{grid-area:car;display:flex!important;min-width:0;min-height:0}
+#rushScreen[data-rush-style="premium"].drive-ui .main{grid-template-columns:minmax(0,63fr) minmax(0,37fr);grid-template-rows:minmax(0,60fr) minmax(0,40fr);grid-template-areas:"map gauge" "map music"}
+#rushScreen[data-rush-style="hybrid"].drive-ui .main{grid-template-columns:minmax(0,35fr) minmax(0,65fr);grid-template-rows:minmax(0,61fr) minmax(0,39fr);grid-template-areas:"gauge map" "music map"}
+#rushScreen[data-rush-style="premium"].drive-ui .cararea,#rushScreen[data-rush-style="hybrid"].drive-ui .cararea{display:none!important}
+#rushScreen[data-rush-style="sport"].drive-ui .main{grid-template-columns:minmax(0,43fr) minmax(0,57fr);grid-template-rows:minmax(0,52fr) minmax(0,23fr) minmax(0,25fr);grid-template-areas:"gauge map" "car map" "music map"}
+#rushScreen[data-rush-style="ultra"].drive-ui .main{grid-template-columns:minmax(0,39fr) minmax(0,61fr);grid-template-rows:minmax(0,28fr) minmax(0,47fr) minmax(0,25fr);grid-template-areas:"car map" "gauge map" "music map"}
+#rushScreen[data-rush-style="modern"].drive-ui .main{grid-template-columns:minmax(0,38fr) minmax(0,62fr);grid-template-rows:minmax(0,69fr) minmax(0,31fr);grid-template-areas:"gauge map" "car music"}
+#rushScreen[data-rush-style="cockpit"].drive-ui .main{grid-template-columns:minmax(0,53fr) minmax(0,47fr);grid-template-rows:minmax(0,69fr) minmax(0,31fr);grid-template-areas:"gauge map" "car music"}
+#rushScreen[data-rush-style="carbon"].drive-ui .main{grid-template-columns:minmax(0,58fr) minmax(0,42fr);grid-template-rows:minmax(0,69fr) minmax(0,31fr);grid-template-areas:"map gauge" "car music"}
+#rushScreen[data-rush-style="modern"].drive-ui .home-gauges .rush-dial,#rushScreen[data-rush-style="ultra"].drive-ui .home-gauges .rush-dial{border-radius:7px;aspect-ratio:auto;height:100%;align-self:stretch}
+#rushScreen[data-rush-style="modern"].drive-ui .dial-svg,#rushScreen[data-rush-style="ultra"].drive-ui .dial-svg{opacity:.32}
+#rushScreen[data-rush-style="cockpit"].drive-ui .home-gauges .dial-number{font-size:clamp(32px,5vw,48px)}
+#rushScreen[data-rush-style="sport"].drive-ui .home-gauges .rush-dial,#rushScreen[data-rush-style="carbon"].drive-ui .home-gauges .rush-dial{border-radius:50%}
+#rushScreen[data-rush-style="carbon"].drive-ui .home-gauges .dial-progress{stroke-width:12}
+#rushScreen[data-rush-style="sport"].drive-ui .home-climate,#rushScreen[data-rush-style="ultra"].drive-ui .home-climate{min-height:32px;max-height:38px;padding:2px 5px;flex:none}
+#rushScreen[data-rush-style="sport"].drive-ui .home-weather-head,#rushScreen[data-rush-style="ultra"].drive-ui .home-weather-head{height:21px}
+#rushScreen[data-rush-style="sport"].drive-ui .home-weather-reading strong,#rushScreen[data-rush-style="ultra"].drive-ui .home-weather-reading strong{font-size:17px}
+#rushScreen[data-rush-style="sport"].drive-ui .maptitle,#rushScreen[data-rush-style="ultra"].drive-ui .maptitle{display:none}
+#rushScreen[data-rush-style="sport"].drive-ui .music .album,#rushScreen[data-rush-style="ultra"].drive-ui .music .album{max-height:49px}
+#rushScreen[data-rush-style="sport"].drive-ui .music,#rushScreen[data-rush-style="ultra"].drive-ui .music{grid-template-columns:48px minmax(0,1fr);padding:3px 5px;gap:4px}
+#rushScreen[data-rush-style="sport"].drive-ui .musicbrand,#rushScreen[data-rush-style="ultra"].drive-ui .musicbrand{font-size:9px}
+#rushScreen[data-rush-style] .carphoto{filter:none}
+html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
+@media(max-width:620px){.rush-style-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:390px),(max-width:650px){
+ #rushScreen[data-rush-style].drive-ui .main{grid-template-columns:minmax(0,60fr) minmax(0,40fr);grid-template-rows:minmax(0,62fr) minmax(0,38fr);grid-template-areas:"map gauge" "map music"}
+ #rushScreen[data-rush-style].drive-ui .cararea{display:none!important}
+ #rushScreen[data-rush-style="hybrid"].drive-ui .main{grid-template-columns:minmax(0,40fr) minmax(0,60fr);grid-template-areas:"gauge map" "music map"}
+}

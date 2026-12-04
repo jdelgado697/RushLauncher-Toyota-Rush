@@ -1,0 +1,6 @@
+const assert=require('assert'),m=require('../app/src/main/assets/rush_styles.js');
+assert.equal(m.styles.length,7);
+assert.equal(new Set(m.styles.map(s=>s.id)).size,7);
+for(const s of m.styles){assert.equal(m.normalizeStyle(s.id),s.id);assert(m.resolveColor(s.id,'default').dark);assert(s.layout.every(row=>row.split(' ').length===s.layout[0].split(' ').length));assert(s.layout.join(' ').includes('map'));assert(s.layout.join(' ').includes('gauge'));assert(s.layout.join(' ').includes('music'))}
+assert.equal(m.normalizeStyle('invalid'),'premium');assert.equal(m.normalizeColor('bad'),'default');assert.equal(m.resolveColor('sport','blue').id,'blue');
+console.log('MultiStyle model tests passed');

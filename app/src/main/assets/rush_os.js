@@ -9,6 +9,7 @@ function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function text(id,v){var e=$(id),s=String(v==null?'Sin lectura':v);if(e&&e.textContent!==s)e.textContent=s}
 function category(el){
  var id=el.id,h=el.querySelector('h3'),t=h?h.textContent:'';
+ if(id==='rushStyleSettings'||t==='Apariencia')return 'appearance';
  if(id==='rushGuardian'||id==='vehicleLightsSettings')return 'vehicle';
  if(id==='rushStartupCenter'||id==='rushVoiceSettings')return 'media';
  if(id==='rushNavRoutingSettings'||/GPS del iPhone|Ubicación y datos|Chile sin internet|Cartografía|Voz de navegación|Vista del mapa|Mapa ligero/.test(t))return 'navigation';
@@ -18,7 +19,7 @@ Array.prototype.forEach.call(sheet.children,function(el){
  if(el.classList.contains('set-line'))sections.push({el:el,kind:category(el)});
 });
 function select(kind){
- if(['overview','vehicle','navigation','media','system','all'].indexOf(kind)<0)kind='overview';
+ if(['overview','vehicle','navigation','media','appearance','system','all'].indexOf(kind)<0)kind='overview';
  overview.classList.toggle('rush-os-filtered',kind!=='overview'&&kind!=='all');
  sections.forEach(function(s){s.el.classList.toggle('rush-os-filtered',kind!=='all'&&kind!==s.kind)});
  Array.prototype.forEach.call(nav.querySelectorAll('[data-os-section]'),function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-os-section')===kind))});

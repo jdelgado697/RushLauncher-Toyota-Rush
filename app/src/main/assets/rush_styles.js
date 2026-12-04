@@ -1,0 +1,50 @@
+(function(root){
+'use strict';
+var STYLES=[{"id":"premium","name":"Premium","desc":"Mapa protagonista · tarjetas sobrias","color":"blue","layout":["map map map gauge gauge","map map map music music"]},{"id":"sport","name":"Sport","desc":"Instrumentos amplios · vehículo y música","color":"amber","layout":["gauge gauge map map map","car car map map map","music music map map map"]},{"id":"modern","name":"Modern","desc":"Tarjetas limpias · información equilibrada","color":"teal","layout":["gauge gauge map map map","car car music music music"]},{"id":"cockpit","name":"Digital Cockpit","desc":"Instrumentación y Toyota visibles","color":"blue","layout":["gauge gauge gauge map map","car car car music music"]},{"id":"ultra","name":"Ultra","desc":"Vehículo arriba · mapa envolvente","color":"white","layout":["car car map map map","gauge gauge map map map","music music map map map"]},{"id":"carbon","name":"Carbon","desc":"Instrumentación deportiva · contraste alto","color":"red","layout":["map map map gauge gauge","car car car music music"]},{"id":"hybrid","name":"Hybrid","desc":"Mapa amplio a la derecha · panel compacto","color":"teal","layout":["gauge gauge map map map","music music map map map"]}],COLORS=[{"id":"default","name":"Original","dark":"","light":""},{"id":"blue","name":"Azul","dark":"#55bdf5","light":"#126b9b"},{"id":"teal","name":"Turquesa","dark":"#5cdec7","light":"#087c69"},{"id":"amber","name":"Ámbar","dark":"#ffbd66","light":"#9d520c"},{"id":"red","name":"Rojo","dark":"#ff7884","light":"#b02d40"},{"id":"white","name":"Blanco / grafito","dark":"#e3edf6","light":"#48596a"}];
+function normalizeStyle(v){return STYLES.some(function(x){return x.id===v})?v:'premium'}
+function normalizeColor(v){return COLORS.some(function(x){return x.id===v})?v:'default'}
+function getStyle(v){return STYLES.find(function(x){return x.id===normalizeStyle(v)})}
+function resolveColor(style,choice){return COLORS.find(function(x){return x.id===(normalizeColor(choice)==='default'?getStyle(style).color:normalizeColor(choice))})}
+var model={styles:STYLES,colors:COLORS,normalizeStyle:normalizeStyle,normalizeColor:normalizeColor,resolveColor:resolveColor};
+if(typeof module!=='undefined'&&module.exports){module.exports=model;return}
+var $=function(id){return document.getElementById(id)},screen=$('rushScreen'),grid=$('rushStyleGrid'),palette=$('rushStyleColors');
+if(!screen||!grid||!palette)return;
+var styleKey='rush_ui_style_v1',colorKey='rush_ui_accent_v1',current='premium',choice='default';
+try{current=normalizeStyle(localStorage.getItem(styleKey));choice=normalizeColor(localStorage.getItem(colorKey))}catch(e){}
+function node(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n}
+function apply(persist){
+ var style=getStyle(current),color=resolveColor(current,choice);
+ screen.setAttribute('data-rush-style',style.id);
+ screen.style.setProperty('--rush-accent-dark',color.dark);screen.style.setProperty('--rush-accent-light',color.light);
+ Array.prototype.forEach.call(grid.children,function(b){b.setAttribute('aria-pressed',String(b.dataset.style===current))});
+ Array.prototype.forEach.call(palette.children,function(b){b.setAttribute('aria-pressed',String(b.dataset.color===choice))});
+ var status='Diseño activo: '+style.name+' · color '+(choice==='default'?'original':color.name)+'.';
+ if(persist){try{localStorage.setItem(styleKey,current);localStorage.setItem(colorKey,choice)}catch(e){status+=' No se pudo confirmar el guardado.'}}
+ $('rushStyleStatus').textContent=status;
+ if(root.RushHomeMap)requestAnimationFrame(function(){root.RushHomeMap.refresh();requestAnimationFrame(function(){root.RushHomeMap.refresh()})});
+}
+STYLES.forEach(function(s){
+ var b=node('button','rush-style-option');b.type='button';b.dataset.style=s.id;b.setAttribute('aria-pressed','false');
+ var preview=node('span','rush-style-preview');preview.setAttribute('aria-hidden','true');
+ preview.style.gridTemplateColumns='repeat('+s.layout[0].split(' ').length+',minmax(0,1fr))';
+ preview.style.gridTemplateRows='repeat('+s.layout.length+',minmax(0,1fr))';
+ preview.style.gridTemplateAreas=s.layout.map(function(r){return '"'+r+'"'}).join(' ');
+ preview.style.setProperty('--preview-accent',resolveColor(s.id,'default').dark);
+ [['map','MAPA'],['gauge','OBD'],['music','♫'],['car','RUSH']].forEach(function(a){
+  if(!s.layout.some(function(r){return r.split(' ').indexOf(a[0])>=0}))return;
+  var block=node('span','rush-preview-'+a[0],a[1]);block.style.gridArea=a[0];preview.appendChild(block);
+ });
+ b.appendChild(preview);b.appendChild(node('strong','',s.name));b.appendChild(node('small','',s.desc));
+ b.onclick=function(){current=s.id;apply(true)};grid.appendChild(b);
+});
+COLORS.forEach(function(c){
+ var b=node('button','rush-style-color',c.name);b.type='button';b.dataset.color=c.id;b.setAttribute('aria-pressed','false');
+ b.style.setProperty('--swatch',c.dark||'#92a7b8');b.onclick=function(){choice=c.id;apply(true)};palette.appendChild(b);
+});
+$('rushStyleReset').onclick=function(){current='premium';choice='default';apply(true)};
+$('rushStylePreview').onclick=function(){
+ var home=document.querySelector('.dockbtn[data-action="home"]');if(home)home.click();
+ if(!screen.classList.contains('drive-ui'))$('driveModeToggle').click();
+};
+apply(false);
+})(typeof window!=='undefined'?window:this);
