@@ -72,6 +72,33 @@ final class OfflineChileTiles {
             ready=true;
         }catch(Exception e){copyFailed=true;if(db!=null){try{db.close();}catch(Exception ignored){}}db=null;}
     }
+    synchronized org.json.JSONArray searchPlaces(String query,double lat,double lon){
+        org.json.JSONArray items=new org.json.JSONArray();
+        if(query==null||query.trim().length()<3||query.length()>100)return items;
+        open();if(db==null)return items;
+        String needle=java.text.Normalizer.normalize(query.trim(),java.text.Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
+        java.util.ArrayList<org.json.JSONObject> matches=new java.util.ArrayList<>();
+        try(Cursor rows=db.rawQuery("SELECT lon,lat,kind,name FROM places",null)){
+            while(rows.moveToNext()){
+                String name=rows.getString(3);if(name==null)continue;
+                String normalized=java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
+                if(!normalized.contains(needle))continue;
+                double x=rows.getDouble(0),y=rows.getDouble(1);
+                boolean bias=lat>=-56.5&&lat<=-17&&lon>=-110&&lon<=-66;
+                double distance=bias?Math.hypot((lat-y)*111.32,(lon-x)*111.32*Math.cos(Math.toRadians(lat))):0;
+                org.json.JSONObject item=new org.json.JSONObject();
+                item.put("lat",y);item.put("lon",x);item.put("name",name);
+                item.put("detail","Población OSM offline"+(bias?" · "+Math.round(distance)+" km en línea recta":""));
+                item.put("score",(normalized.equals(needle)?0:normalized.startsWith(needle)?100000:200000)+rows.getInt(2)*1000+distance);
+                matches.add(item);
+            }
+            matches.sort(java.util.Comparator.comparingDouble(a->a.optDouble("score",Double.MAX_VALUE)));
+            for(int i=0;i<Math.min(matches.size(),5);i++){org.json.JSONObject item=matches.get(i);item.remove("score");items.put(item);}
+        }catch(Exception ignored){}
+        return items;
+    }
     private static int color(String s){return Color.parseColor(s);}
     private static double mercatorY(double lat){
         double r=Math.toRadians(Math.max(-85.0511,Math.min(85.0511,lat)));

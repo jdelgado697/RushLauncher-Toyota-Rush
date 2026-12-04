@@ -25,7 +25,7 @@ var mapStyle='drive';
 try{mapStyle=localStorage.getItem('rush_map_style')==='classic'?'classic':'drive'}catch(e){}
 var zoom=mapStyle==='drive'?18:15,following=true,bearing=0,visualBearing=0,
     live=false,accuracy=null,tiles=Object.create(null),motionSpeed=0,
-    autoZoom=mapStyle==='drive',lastAutoZoomAt=0;
+    autoZoom=mapStyle==='drive',lastAutoZoomAt=0,turnNear=false;
 host.classList.toggle('rush-map-drive',mapStyle==='drive');
 var lastDirectionAt=0;
 var lastDraw=0,drawQueued=false,activePointer=null,lastTouch=0;
@@ -69,7 +69,7 @@ function smoothCenterFrame(now){
   lat:centerMotion.from.lat+(centerMotion.to.lat-centerMotion.from.lat)*fraction,
   lon:centerMotion.from.lon+(centerMotion.to.lon-centerMotion.from.lon)*fraction
  };
- if(now-lastSmoothDraw>=65||fraction>=1){lastSmoothDraw=now;queueDraw()}
+ if(now-lastSmoothDraw>=50||fraction>=1){lastSmoothDraw=now;queueDraw()}
  if(fraction<1)centerMotionFrame=requestAnimationFrame(smoothCenterFrame);
  else{centerMotion=null;centerMotionFrame=0}
 }
@@ -80,7 +80,7 @@ function followSmoothly(lat,lon){
   centerMotion=null;current={lat:lat,lon:lon};queueDraw();return;
  }
  centerMotion={from:{lat:current.lat,lon:current.lon},to:{lat:lat,lon:lon},
-               started:performance.now(),duration:clamp(fixInterval-40,180,1050)};
+               started:performance.now(),duration:clamp(fixInterval-25,180,1600)};
  if(!centerMotionFrame)centerMotionFrame=requestAnimationFrame(smoothCenterFrame);
 }
 
@@ -461,7 +461,7 @@ function setRoute(points){
  });
  queueDraw();
 }
-function clearRoute(){routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
+function clearRoute(){setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
 function drawMarker(){
  if(!live||!position){marker.hidden=true;return;}
  var p=project(position.lat,position.lon),c=project(current.lat,current.lon);
@@ -509,11 +509,20 @@ function setPosition(lat,lon,acc){
  }else if(Date.now()-lastDraw>4500)queueDraw();
  else{drawMarker();setStatus()}
 }
+function setManeuverDistance(distance){
+ if(!autoZoom||!following||mapStyle!=='drive')return;
+ var near=Number.isFinite(distance)&&distance<=Math.max(120,Math.min(320,motionSpeed*3));
+ if(near&&!turnNear){turnNear=true;if(zoom<18){zoom=18;lastAutoZoomAt=Date.now();queueDraw()}}
+ else if(turnNear&&(!Number.isFinite(distance)||distance>380)){
+  turnNear=false;var next=motionSpeed>=85?16:motionSpeed>=50?17:18;
+  if(next!==zoom){zoom=next;lastAutoZoomAt=Date.now();queueDraw()}
+ }
+}
 function setHeading(heading,speed){
  motionSpeed=Number.isFinite(speed)?Math.max(0,speed):0;
  // Cambiar nivel con histéresis evita tirones en autopista cuando
  // la velocidad oscila alrededor de 50 u 85 km/h.
- if(autoZoom && mapStyle==='drive' && following && live){
+ if(autoZoom && mapStyle==='drive' && following && live && !turnNear){
   var target=zoom;
   if(zoom===16&&motionSpeed<72)target=17;
   else if(zoom===17&&motionSpeed>100)target=16;
@@ -674,7 +683,7 @@ if(typeof ResizeObserver==='function')new ResizeObserver(queueDraw).observe(host
 
 window.RushHomeMap={
  setPosition:setPosition,setHeading:setHeading,follow:activateFollow,
- setRoute:setRoute,setAlternates:setAlternates,clearRoute:clearRoute,
+ setRoute:setRoute,setAlternates:setAlternates,clearRoute:clearRoute,setManeuverDistance:setManeuverDistance,
  setDiagnostics:setDiagnostics,setExternalActive:setExternalActive,
  zoomIn:function(){scaleZoom(1)},zoomOut:function(){scaleZoom(-1)},
  refresh:queueDraw,

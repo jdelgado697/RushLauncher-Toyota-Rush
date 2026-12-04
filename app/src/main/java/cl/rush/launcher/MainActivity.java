@@ -1479,6 +1479,20 @@ public class MainActivity extends Activity implements LocationListener {
             }
         });
     }
+    private boolean navInternet(){
+        try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            NetworkCapabilities caps=cm==null||cm.getActiveNetwork()==null?null:cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        }catch(Exception e){return false;}
+    }
+    private void offlinePlaceReply(String callback,String q,double lat,double lon,int requestId){
+        JSONObject result=new JSONObject();
+        try{JSONArray items=offlineChile==null?new JSONArray():offlineChile.searchPlaces(q,lat,lon);
+            result.put("ok",true);result.put("offline",true);result.put("query",q);result.put("items",items);
+            result.put("message",items.length()==0?"Sin coincidencias en poblaciones offline; direcciones requieren internet.":"Poblaciones del mapa local");
+        }catch(Exception ignored){}
+        navReplyWithRequest(callback,result,requestId);
+    }
     private volatile int latestHomeSuggestionRequest=0;
     private void suggestHomeNavigationDestination(String query,double lat,double lon,int requestId) {
         if(query==null||query.trim().length()<3||query.length()>100||requestId<=0)return;
@@ -1487,6 +1501,7 @@ public class MainActivity extends Activity implements LocationListener {
         final boolean near=validCoord(lat,lon)&&lat>=-56.5&&lat<=-17&&lon>=-76&&lon<=-66;
         suggestionsExecutor.execute(()->{
             if(requestId!=latestHomeSuggestionRequest)return;
+            if(!navInternet()){offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);return;}
             try{
                 long delay=1300L-(System.currentTimeMillis()-lastSuggestionFetchAt);
                 if(delay>0)Thread.sleep(delay);
@@ -1502,8 +1517,7 @@ public class MainActivity extends Activity implements LocationListener {
             }catch(InterruptedException ignored){Thread.currentThread().interrupt();}
              catch(Exception error){
                 if(requestId!=latestHomeSuggestionRequest)return;
-                navReplyWithRequest("rushHomeSuggest",
-                      navError("Sin sugerencias automáticas. Pulsa Buscar."),requestId);
+                offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);
             }
         });
     }
@@ -1530,6 +1544,7 @@ public class MainActivity extends Activity implements LocationListener {
                 && focusLat>=-56.5 && focusLat<=-17
                 && focusLon>=-76 && focusLon<=-66;
         navigationExecutor.execute(()->{
+            if(!navInternet()){offlinePlaceReply(callback,q,focusLat,focusLon,requestId);return;}
             try{
                 String url="https://nominatim.openstreetmap.org/search"
                         +"?format=jsonv2&limit=6&addressdetails=0&countrycodes=cl&q="
@@ -1553,8 +1568,7 @@ public class MainActivity extends Activity implements LocationListener {
                 result.put("ok",true);result.put("items",items);
                 navReplyWithRequest(callback,result,requestId);
             }catch(Exception ignored){
-                navReplyWithRequest(callback,navError(
-                    "No se pudo buscar en Chile. Verifica internet o selecciona un punto."),requestId);
+                offlinePlaceReply(callback,q,focusLat,focusLon,requestId);
             }
         });
     }
@@ -1872,6 +1886,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         lastRouteRequest=now;
         navigationExecutor.execute(()->{
+            if(!navInternet()){routeReply(forHome,navError("Sin internet: no se pueden calcular rutas nuevas con el mapa local."),requestId);return;}
             routeProgressFor(forHome,"Comprobando proveedor de seguridad HTTPS…",requestId);
             ensureModernTlsProvider();
             routeProgressFor(forHome,tlsProviderStatus+" · calculando ruta con FOSSGIS…",requestId);
@@ -1935,6 +1950,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         lastRouteRequest=now;
         navigationExecutor.execute(()->{
+            if(!navInternet()){routeReply(true,navError("Sin internet: conserva la ruta previa; no se puede recalcular."),requestId);return;}
             routeProgressFor(true,"TomTom: buscando rutas alternativas con tráfico…",requestId);
             ensureModernTlsProvider();
             String tomTomError="";

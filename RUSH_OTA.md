@@ -35,3 +35,6 @@ Integra Rush Core 4.21.0 (corrige assertion CI de versión). Monitoreo preventiv
 
 ## 4.23.0 — Rush Trip
 Historial independiente del contador manual: inicio por dos muestras de movimiento >3 km/h, cierre tras 180 s sin movimiento o 90 s sin lecturas; checkpoint nativo cada 15 s, recuperación de sesión interrumpida, hasta 365 viajes. GPS/NMEA priorizado y ECU de respaldo; sin extrapolar intervalos sin señal. Consumo parcial PID 5E o MAF estimado, precio CLP/L fijado al inicio, agregados de 7 días y mes actual, CSV local. No guarda coordenadas. Sin detección directa del contacto ni garantía de seguimiento en segundo plano; prueba física pendiente.
+
+## 4.24.0 — Navigation Pro
+Mantiene ruta calculada en memoria sin internet, aviso de salida de ruta sin instrucciones engañosas, respaldo opcional de una ruta OSRM/Valhalla hasta 24 h con recuperación manual junto a la ruta; búsqueda local de poblaciones de BD Chile. Zoom adaptativo antes de giros, maniobras por avance de polilínea y animación interpolada. No calcula rutas nuevas offline: la BD de teselas no posee restricciones de circulación. No incorpora límites de velocidad ni carriles sin fuente verificada. Firma comparada con 4.23.0. Prueba física pendiente.
