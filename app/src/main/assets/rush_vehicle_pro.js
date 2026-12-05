@@ -24,16 +24,65 @@ function manual(raw){
  for(var i=0;i<4;i++)if(!num(raw.psi[['FL','FR','RL','RR'][i]],5,100))return null;
  return raw;
 }
-var model={recent:recent,economy:economy,range:range,manual:manual};
+// All pressures are user-entered cold measurements, never live TPMS.
+function history(raw){
+ var rows=(Array.isArray(raw)?raw:[]).filter(manual).map(function(r){
+  return {at:r.at,psi:{FL:r.psi.FL,FR:r.psi.FR,RL:r.psi.RL,RR:r.psi.RR}};
+ }).sort(function(a,b){return b.at-a.at});
+ return rows.filter(function(r,i){return i===0||r.at!==rows[i-1].at}).slice(0,24);
+}
+function reviewDays(raw){return num(raw,7,90)&&Math.floor(raw)===raw?raw:30}
+function reviewState(record,now,days){
+ if(!manual(record)||!num(now,946684800000,4102444800000)||now<record.at)return null;
+ var age=Math.floor((now-record.at)/86400000);
+ return {age:age,due:age>=reviewDays(days),remaining:Math.max(0,reviewDays(days)-age)};
+}
+function delta(current,previous,key){
+ if(!manual(current)||!manual(previous)||['FL','FR','RL','RR'].indexOf(key)<0)return null;
+ return Math.round((current.psi[key]-previous.psi[key])*10)/10;
+}
+var model={recent:recent,economy:economy,range:range,manual:manual,history:history,reviewDays:reviewDays,reviewState:reviewState,delta:delta};
 if(typeof module!=='undefined'&&module.exports){module.exports=model;return}
 var $=function(id){return document.getElementById(id)},R=root.Rush;if(!$('rushVehiclePro'))return;
 var frame=null,frameAt=0,eff=null,tank=null,tires=null,keys=['FL','FR','RL','RR'];
 var tankKey='rush_vehicle_tank_l',tireKey='rush_vehicle_manual_tires_v1';
+var careKey='rush_vehicle_tire_history_v2',care=[],days=30;
 function store(k,v){try{localStorage.setItem(k,v);return localStorage.getItem(k)===v}catch(e){return false}}
 function put(id,v){var e=$(id);if(e&&e.textContent!==v)e.textContent=v}
 function stopped(){try{return !!(R&&R.voiceIsStopped())}catch(e){return false}}
 try{var raw=localStorage.getItem(tankKey);if(raw!==null&&num(Number(raw),20,100))tank=Number(raw);tires=manual(JSON.parse(localStorage.getItem(tireKey)||'null'))}catch(e){}
+try{
+ var savedCare=localStorage.getItem(careKey);
+ if(savedCare!==null){
+  var parsed=JSON.parse(savedCare);
+  care=history(parsed&&parsed.records);days=reviewDays(parsed&&parsed.days);
+ }else if(tires){care=history([tires]);store(careKey,JSON.stringify({records:care,days:days}));}
+}catch(e){care=history(tires?[tires]:[])}
+tires=care[0]||null;
+$('vpReviewDays').value=String(days);
 $('vpTank').value=tank===null?'':String(tank);
+function saveCare(records,nextDays){
+ var cleaned=history(records),interval=reviewDays(nextDays);
+ if(!store(careKey,JSON.stringify({records:cleaned,days:interval})))return false;
+ care=cleaned;days=interval;tires=care[0]||null;return true;
+}
+function renderCare(){
+ var status=reviewState(tires,Date.now(),days);
+ put('vpReviewStatus',!status?'Sin fecha de revisión válida.':status.due?'Revisión manual programada pendiente · '+status.age+' días desde la medición.':'Próxima revisión manual en '+status.remaining+' día(s).');
+ var labels={FL:'DI',FR:'DD',RL:'TI',RR:'TD'};
+ put('vpTireDelta',care.length<2?'Se necesitan dos registros para comparar.':keys.map(function(k){var d=delta(care[0],care[1],k);return labels[k]+' '+(d>0?'+':'')+d.toFixed(1)+' PSI'}).join(' · '));
+ var list=$('vpTireHistory');
+ var signature=JSON.stringify(care);
+ if(list.dataset.signature!==signature){
+  list.dataset.signature=signature;list.textContent='';
+  care.forEach(function(r){
+   var row=document.createElement('p');row.className='muted';
+   row.textContent=new Date(r.at).toLocaleString('es-CL')+' · '+keys.map(function(k){return labels[k]+' '+r.psi[k].toFixed(1)}).join(' / ')+' PSI';
+   list.appendChild(row);
+  });
+  if(!care.length)list.textContent='Sin historial manual.';
+ }
+}
 function wrap(name,fn){var old=root[name];root[name]=function(){if(typeof old==='function')old.apply(this,arguments);fn.apply(this,arguments)}}
 wrap('rushObdData',function(s){frame=s;frameAt=performance.now();render()});
 wrap('rushTripHistoryState',function(s){eff=economy(s&&s.recent);render()});
@@ -60,6 +109,7 @@ function render(){
  put('vpLights',[['low','Bajas'],['high','Altas'],['left','Izq.'],['right','Der.'],['hazard','Emergencia']].map(function(p){return p[1]+': '+(a[p[0]]===true?'ON':a[p[0]]===false?'OFF':'—')}).join(' · '));
  keys.forEach(function(k){put('vp'+k,tires?tires.psi[k].toFixed(1)+' PSI · manual':'—')});
  put('vpTireStatus',tires?'Registro manual: '+new Date(tires.at).toLocaleString('es-CL')+' · No es presión actual.':'Sin registro manual.');
+ renderCare();
 }
 $('vpSaveTank').onclick=function(){
  if(!stopped()){put('vpStatus','Estaciona con velocidad reciente.');return}
@@ -74,8 +124,18 @@ $('vpSaveTires').onclick=function(){
  var record=manual({at:Date.now(),psi:psi});
  if(!record){put('vpStatus','Introduce las cuatro presiones medidas, en PSI.');return}
  if(!root.confirm('¿Son cuatro mediciones manuales reales en frío?')||!stopped())return;
- if(store(tireKey,JSON.stringify(record))){tires=record;put('vpStatus','Registro manual guardado.');render()}else put('vpStatus','No se confirmó el guardado.');
+ if(saveCare([record].concat(care),days)){put('vpStatus','Registro manual guardado en historial.');render()}else put('vpStatus','No se confirmó el guardado.');
 };
-$('vpClearTires').onclick=function(){if(stopped()&&root.confirm('¿Borrar las presiones manuales?')){try{localStorage.removeItem(tireKey);tires=null;keys.forEach(function(k){$('vpInput'+k).value=''});render()}catch(e){put('vpStatus','No se pudo borrar.')}}};
+$('vpClearTires').onclick=function(){
+ if(!stopped()){put('vpStatus','Estaciona con velocidad reciente.');return}
+ if(!root.confirm('¿Borrar todo el historial manual de neumáticos?')||!stopped())return;
+ if(saveCare([],days)){try{localStorage.removeItem(tireKey)}catch(e){}keys.forEach(function(k){$('vpInput'+k).value=''});put('vpStatus','Historial borrado.');render()}else put('vpStatus','No se pudo borrar.');
+};
+$('vpSaveReview').onclick=function(){
+ if(!stopped()){put('vpStatus','Estaciona con velocidad reciente.');return}
+ var n=Number($('vpReviewDays').value);
+ if(!num(n,7,90)||Math.floor(n)!==n){put('vpStatus','Introduce un intervalo entero de 7 a 90 días.');return}
+ if(saveCare(care,n)){put('vpStatus','Intervalo personal guardado.');render()}else put('vpStatus','No se confirmó el guardado.');
+};
 root.RushVehiclePro={rangeMessage:rangeMessage};render();setInterval(function(){if(!document.hidden)render()},5000);
 })(typeof window!=='undefined'?window:this);
