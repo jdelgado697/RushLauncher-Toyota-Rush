@@ -73,6 +73,11 @@ public class MainActivity extends Activity implements LocationListener {
     private RushGuardian guardian;
     private RushTripHistory tripHistory;
     private RushRecovery recovery;
+    private RushBackup smartBackup;
+    private static final int SMART_EXPORT=5203,SMART_IMPORT=5204;
+    private String smartExportPending;
+    private JSONObject smartImportPending;
+    private String smartBackupStatus="Sin restauración pendiente.";
     private RushOfflineRouter offlineRouter;
     private int offlineRoutingMode(){return getSharedPreferences("rush_offline_routing_v1",MODE_PRIVATE).getInt("mode",0);}
     private boolean canRouteOffline(){return offlineRoutingMode()>0&&offlineRouter!=null&&offlineRouter.installed();}
@@ -532,6 +537,8 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        smartBackup=new RushBackup(this);
+        applySmartBackupAtStart();
         offlineRouter=new RushOfflineRouter(this);
         recovery=new RushRecovery(this,payload->javascript("if(window.rushRecoveryState)window.rushRecoveryState("+payload.toString()+");"));
         // Migration for the owner's Android Auto host mode: no extra AutoKit launch.
@@ -2581,6 +2588,60 @@ public class MainActivity extends Activity implements LocationListener {
 
     // Archivo de diagnóstico mediante selector de archivos Android: no requiere
     // permiso de almacenamiento ni guarda en servidores. Sólo al tocar Exportar.
+    private void applySmartBackupAtStart(){
+        try{
+            JSONObject p=smartBackup.pending();if(p==null)return;
+            if(!smartBackup.nativeDone()){
+                if(!writeLightProfiles(p.getJSONObject("can")))throw new java.io.IOException("CAN");
+                smartBackup.applyNative(p);
+                if(!smartBackup.markNativeDone())throw new java.io.IOException("journal");
+            }
+            smartBackupStatus="Restauración nativa aplicada; esperando preferencias de pantalla.";
+        }catch(Exception e){smartBackupStatus="Restauración incompleta. Conserva el archivo original y vuelve a importar estando estacionado.";}
+    }
+    private void smartExport(String raw,boolean locations){
+        if(!voiceStopped()){message("Estaciona con una lectura reciente de velocidad.");return;}
+        try{
+            if(raw==null||raw.length()>16000||tripHistory==null)throw new IllegalArgumentException();
+            JSONObject all=new JSONObject();for(String k:LIGHT_TARGETS){LightCanMonitor.Profile p=loadLightCanProfile(k);all.put(k,p==null?JSONObject.NULL:p.json());}
+            smartExportPending=smartBackup.snapshot(new JSONObject(raw),all,tripHistory.backupLedger(),locations).toString(2);
+            if(smartExportPending.getBytes(StandardCharsets.UTF_8).length>RushBackup.MAX_BYTES)throw new java.io.IOException();
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"Rush-Backup-"+java.time.LocalDate.now()+".json");startActivityForResult(i,SMART_EXPORT);
+        }catch(Exception e){smartExportPending=null;message("No se pudo preparar el respaldo. Revisa las configuraciones y el historial.");}
+    }
+    private void smartImport(){
+        if(!voiceStopped()){message("Estaciona con una lectura reciente de velocidad.");return;}
+        try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");startActivityForResult(i,SMART_IMPORT);}catch(Exception e){message("Selector de archivos no disponible.");}
+    }
+    private void handleSmartBackup(int requestCode,int resultCode,Intent data){
+        if(requestCode==SMART_EXPORT){
+            String content=smartExportPending;smartExportPending=null;
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null||content==null)return;
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                if(out==null)throw new java.io.IOException();out.write(content.getBytes(StandardCharsets.UTF_8));out.flush();message("Respaldo Smart Backup guardado.");
+            }catch(Exception e){message("No se pudo guardar el respaldo.");}return;
+        }
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        try(InputStream in=getContentResolver().openInputStream(data.getData())){
+            if(in==null)throw new java.io.IOException();ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buf=new byte[4096];int len;
+            while((len=in.read(buf))!=-1){if(bytes.size()+len>RushBackup.MAX_BYTES)throw new java.io.IOException();bytes.write(buf,0,len);}
+            smartImportPending=RushBackup.validate(new JSONObject(new String(bytes.toByteArray(),StandardCharsets.UTF_8)));
+            smartBackupStatus="Archivo válido: "+smartImportPending.getJSONObject("trips").getJSONArray("trips").length()+" viajes finalizados, CAN y ajustes. "+(smartImportPending.has("places")?"Incluye Casa/Trabajo.":"No incluye destinos personales.")+" Pulsa Aplicar restauración con GPS/OBD reciente.";
+            javascript("if(window.rushBackupStatus)window.rushBackupStatus("+JSONObject.quote(smartBackupStatus)+");");
+        }catch(Exception e){smartImportPending=null;smartBackupStatus="Archivo inválido, incompatible o superior a 512 KiB. No se modificaron los datos.";message(smartBackupStatus);}
+    }
+    private void confirmSmartRestore(){
+        if(smartImportPending==null){message("Selecciona un respaldo válido primero.");return;}
+        if(!voiceStopped()){message("Estaciona y espera velocidad reciente.");return;}
+        JSONObject selected=smartImportPending;
+        new android.app.AlertDialog.Builder(this).setTitle("Restaurar respaldo del mismo vehículo")
+            .setMessage("Se reemplazarán los perfiles CAN, ajustes y viajes finalizados. El viaje activo y la ruta en memoria pueden perderse. Solo usa un archivo de confianza de este Toyota Rush. Guarda primero un respaldo actual. Se reabrirá Rush. ¿Confirmas estacionado?")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(dialog,which)->{
+                if(!voiceStopped()){message("Lectura de velocidad antigua. Reintenta estacionado.");return;}
+                if(!smartBackup.stage(selected)){message("No se pudo guardar la restauración pendiente.");return;}
+                smartImportPending=null;recreate();
+            }).show();
+    }
     private static final int CORE_EXPORT=5198,CORE_IMPORT=5199;
     private String coreBackupPending;
     private void exportCoreProfiles(){
@@ -2659,6 +2720,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==SMART_EXPORT||requestCode==SMART_IMPORT){handleSmartBackup(requestCode,resultCode,data);return;}
         if(requestCode==RECOVERY_EXPORT){
             String report=recoveryExportPending;recoveryExportPending=null;
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&report!=null){
@@ -2730,6 +2792,15 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ex){recoveryExportPending=null;message("Selector de archivos no disponible.");}
     }
     private final class RushBridge {
+        @JavascriptInterface public void backupExport(String ui,boolean locations){runUi(()->smartExport(ui,locations));}
+        @JavascriptInterface public void backupImport(){runUi(()->smartImport());}
+        @JavascriptInterface public void backupApply(){runUi(()->confirmSmartRestore());}
+        @JavascriptInterface public String backupStatus(){return smartBackupStatus;}
+        @JavascriptInterface public String backupPendingWeb(){return smartBackup==null?"":smartBackup.pendingWeb();}
+        @JavascriptInterface public boolean backupWebApplied(){
+            if(smartBackup==null||!smartBackup.acknowledge())return false;
+            smartBackupStatus="Restauración finalizada. Comprueba GPS, emparejamiento ELM y luces CAN. Reautoriza Spotify y configura TomTom si faltan.";return true;
+        }
         @JavascriptInterface public int offlineRouteMode(){return offlineRoutingMode();}
         @JavascriptInterface public boolean offlineRouteAvailable(){return canRouteOffline();}
         @JavascriptInterface public boolean offlineRouterInstalled(){return offlineRouter!=null&&offlineRouter.installed();}

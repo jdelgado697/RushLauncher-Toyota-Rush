@@ -115,6 +115,9 @@ final class RushTripHistory {
         if(!Double.isFinite(value)||value<0||value>10000){status="Precio inválido (0 a 10.000 CLP/L).";emit();return;}
         price=value;dirty=true;status="Precio para próximos viajes.";checkpoint();emit();
     }
+    JSONObject backupLedger(){
+        JSONObject o=new JSONObject();put(o,"price",price);put(o,"trips",trips);put(o,"active",JSONObject.NULL);return o;
+    }
     void checkpoint(){
         if(!dirty)return;
         JSONObject state=new JSONObject();put(state,"price",price);put(state,"trips",trips);put(state,"active",current==null?JSONObject.NULL:current);

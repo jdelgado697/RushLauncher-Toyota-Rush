@@ -48,7 +48,7 @@ final class RushGuardian {
         if(!o.has(k)||o.isNull(k))return fallback;
         double v=o.getDouble(k);if(!Double.isFinite(v)||v<lo||v>hi)throw new IllegalArgumentException(k);return v;
     }
-    private static JSONObject validated(JSONObject raw)throws Exception{
+    static JSONObject validated(JSONObject raw)throws Exception{
         JSONObject o=defaults();
         o.put("tempWarn",bound(raw,"tempWarn",95,115,105));
         o.put("lowVolt",bound(raw,"lowVolt",11.5,13.0,12.2));
