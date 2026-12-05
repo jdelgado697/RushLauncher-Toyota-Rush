@@ -211,6 +211,7 @@ window.rushLightCanEvent=function(event){
  render();
 };
 window.RushVehicleLights={
+ realStatus:function(){var out={};SIGNALS.forEach(function(k){out[k]=real(k)});return out;},
  refresh:render,
  onObdDisconnected:function(){
   SIGNALS.forEach(function(t){readings[t]=null;lastValidAt[t]=0;if(t in indicatorHighAt)indicatorHighAt[t]=0;});

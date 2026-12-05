@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-var keys=['rush_weather','rush_weather_4154','rush_drive_ui','rush_traffic_enabled_420','rush_home_voice','rush_save_osm_route','rush_nav_avoid_tolls','rush_nav_avoid_motorways','rush_nav_avoid_unpaved','rush_map_3d_4203','rush_os_lite','rush_os_prev3d','rush_voice_read','rush_theme','rush_map_style','rush_map_provider_420','rush_ui_style_v1','rush_ui_accent_v1','rush_user_name'];
+var keys=['rush_weather','rush_weather_4154','rush_drive_ui','rush_traffic_enabled_420','rush_home_voice','rush_save_osm_route','rush_nav_avoid_tolls','rush_nav_avoid_motorways','rush_nav_avoid_unpaved','rush_map_3d_4203','rush_os_lite','rush_os_prev3d','rush_voice_read','rush_theme','rush_map_style','rush_map_provider_420','rush_ui_style_v1','rush_ui_accent_v1','rush_user_name','rush_vehicle_tank_l'];
 function snapshot(storage){var out={};keys.forEach(function(k){var v=storage.getItem(k);if(v!==null)out[k]=v});return out}
 function restore(storage,input){
  var previous=snapshot(storage),changed=[];

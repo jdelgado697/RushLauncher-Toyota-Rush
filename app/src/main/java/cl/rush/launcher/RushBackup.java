@@ -43,6 +43,11 @@ final class RushBackup {
         choice(source,dst,"rush_ui_style_v1","premium","sport","modern","cockpit","ultra","carbon","hybrid");
         choice(source,dst,"rush_ui_accent_v1","default","blue","teal","amber","red","white");
         if(source.has("rush_user_name"))dst.put("rush_user_name",str(source,"rush_user_name",32));
+        if(source.has("rush_vehicle_tank_l")){
+            String raw=str(source,"rush_vehicle_tank_l",6);double tank=Double.parseDouble(raw);
+            if(!raw.matches("[0-9]{1,3}(?:\\.[0-9])?")||!Double.isFinite(tank)||tank<20||tank>100)throw new IllegalArgumentException("tank");
+            dst.put("rush_vehicle_tank_l",raw);
+        }
         return dst;
     }
     static JSONObject places(JSONObject source)throws Exception{

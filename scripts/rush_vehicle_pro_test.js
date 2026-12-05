@@ -1,0 +1,10 @@
+const assert=require('assert'),v=require('../app/src/main/assets/rush_vehicle_pro.js');
+assert.equal(v.recent({fuelLevelPct:0,fuelLevelAgeMs:0},'fuelLevelPct','fuelLevelAgeMs',10,0,100,65000),0);
+assert.equal(v.recent({fuelLevelPct:50,fuelLevelAgeMs:64000},'fuelLevelPct','fuelLevelAgeMs',2000,0,100,65000),null);
+assert.equal(v.recent({fuelLevelPct:null,fuelLevelAgeMs:0},'fuelLevelPct','fuelLevelAgeMs',0,0,100,65000),null);
+let t={km:20,fuelKm:20,liters:2,observedSeconds:1200,fuelSeconds:1200,direct:true,estimated:false};
+assert.equal(v.economy([t]),null);let e=v.economy([t,t]);assert.equal(e.kmL,10);
+assert.equal(v.range(50,45,e),220);assert.equal(v.range(null,45,e),null);assert.equal(v.range(50,null,e),null);assert.equal(v.range(0,45,e),0);
+assert.equal(v.economy([t,{...t,fuelSeconds:5}]),null);
+assert.equal(v.manual({at:Date.now(),psi:{FL:32,FR:32,RL:33,RR:0}}),null);
+assert(v.manual({at:Date.now(),psi:{FL:32,FR:32,RL:33,RR:33}}));console.log('Vehicle Pro tests passed');

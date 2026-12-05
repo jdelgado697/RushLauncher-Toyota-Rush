@@ -38,7 +38,7 @@ window.rushVoiceAction=function(action){
   var alerts=Array.isArray(guardian.alerts)?guardian.alerts:[];
   respond('Refrigerante: '+format(guardian.temperature,0,'grados')+'. Voltaje ELM: '+format(guardian.voltage,1,'voltios')+'. '+(alerts.length?alerts[0]: 'Sin avisos activos en lecturas disponibles.'));return;
  case 'range':
-  respond('Autonomía no disponible: Rush no dispone de una lectura fiable del combustible restante.');return;
+  respond(window.RushVehiclePro?window.RushVehiclePro.rangeMessage():'Autonomía sin datos recientes.');return;
  case 'trip':
   if(!trip||Date.now()-tripAt>15000||!trip.active){respond('Sin viaje automático activo.');return}
   var t=trip.active,l=Number(t.liters||0),ok=Number(t.fuelSeconds)>0;

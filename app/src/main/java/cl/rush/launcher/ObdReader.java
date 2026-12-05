@@ -35,7 +35,7 @@ public final class ObdReader {
     private static final UUID SERIAL_PORT =
             UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
     private static final String[] EXTRA = {"04","0B","0F","11","06","07","3C","RV"};
-    private static final String[] ALL = {"0D","0C","05","04","0B","0F","11","06","07","3C","10","5E","A6"};
+    private static final String[] ALL = {"0D","0C","05","04","0B","0F","11","06","07","3C","10","5E","A6","2F","46"};
     private final Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean running;
@@ -277,6 +277,7 @@ public final class ObdReader {
                 }
                 Map<String,Double> values=new HashMap<>();
                 FuelPoll fuelPoll=new FuelPoll();
+                VehiclePoll vehiclePoll=new VehiclePoll();
                 GuardianPoll guardianPoll=new GuardianPoll();
                 canMonitorUnavailable=false;
                 status(known ? "OBD-II conectado · sensores detectados" :
@@ -358,6 +359,7 @@ public final class ObdReader {
                             guardianPoll.poll(out,in,values,supported,known);
                             guardianPoll.poll(out,in,values,supported,known);
                         fuelPoll.poll(out,in,values,supported,known);
+                        vehiclePoll.poll(out,in,values,supported,known);
                         data(snapshot(values,supported,known));
                             lastEnginePoll=System.currentTimeMillis();
                         }
@@ -387,6 +389,7 @@ public final class ObdReader {
                             if(v==null)values.remove(extra);else values.put(extra,v);
                         }
                         fuelPoll.poll(out,in,values,supported,known);
+                        vehiclePoll.poll(out,in,values,supported,known);
                             data(snapshot(values,supported,known));
                     }
                     cycle++;
@@ -430,6 +433,10 @@ public final class ObdReader {
                 obj.put(keys[i],value==null?JSONObject.NULL:value);
             }
             long now=android.os.SystemClock.elapsedRealtime();
+            obj.put("fuelLevelPct",values.containsKey("2F")?values.get("2F"):JSONObject.NULL);
+            obj.put("ambientC",values.containsKey("46")?values.get("46"):JSONObject.NULL);
+            obj.put("fuelLevelAgeMs",values.containsKey("2FAt")?now-values.get("2FAt"):JSONObject.NULL);
+            obj.put("ambientAgeMs",values.containsKey("46At")?now-values.get("46At"):JSONObject.NULL);
             obj.put("fuelAgeMs",values.containsKey("fuelElapsed")?now-values.get("fuelElapsed"):JSONObject.NULL);
             obj.put("voltageAgeMs",values.containsKey("rvAt")?now-values.get("rvAt"):JSONObject.NULL);
             obj.put("milAgeMs",values.containsKey("milAt")?now-values.get("milAt"):JSONObject.NULL);
@@ -462,6 +469,21 @@ public final class ObdReader {
                 int[] a=responseBytes(send(out,in,"0101",1100),"01",4);
                 if(a==null){values.remove("mil");values.remove("milCount");values.remove("milAt");}
                 else{values.put("mil",(a[0]&128)!=0?1.0:0.0);values.put("milCount",(double)(a[0]&127));values.put("milAt",(double)android.os.SystemClock.elapsedRealtime());}
+            }
+        }
+    }
+
+    // Vehicle Pro: at most one extra read per 15 s; skip known unsupported PIDs.
+    private static final class VehiclePoll {
+        long last=-15000L;int next=0;
+        void poll(OutputStream out,InputStream in,Map<String,Double> values,Set<String> supported,boolean known)throws Exception{
+            long now=android.os.SystemClock.elapsedRealtime();if(now-last<15000L)return;last=now;
+            String[] pids={"2F","46"};
+            for(int i=0;i<2;i++){
+                String pid=pids[next++%2];if(known&&!supported.contains(pid)){values.remove(pid);values.remove(pid+"At");continue;}
+                Double value=readPid(out,in,pid,850);
+                if(value==null){values.remove(pid);values.remove(pid+"At");}else{values.put(pid,value);values.put(pid+"At",(double)android.os.SystemClock.elapsedRealtime());}
+                break;
             }
         }
     }
@@ -520,8 +542,8 @@ public final class ObdReader {
         switch(pid){
             case "0D": return (double)a[0];
             case "0C": return (a[0]*256.0+a[1])/4.0;
-            case "05": case "0F": return (double)(a[0]-40);
-            case "04": case "11": return a[0]*100.0/255.0;
+            case "05": case "0F": case "46": return (double)(a[0]-40);
+            case "04": case "11": case "2F": return a[0]*100.0/255.0;
             case "0B": return (double)a[0];
             case "06": case "07": return (a[0]-128.0)*100.0/128.0;
             case "3C": return (a[0]*256.0+a[1])/10.0-40.0;

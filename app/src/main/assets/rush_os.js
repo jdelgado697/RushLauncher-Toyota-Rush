@@ -10,7 +10,7 @@ function text(id,v){var e=$(id),s=String(v==null?'Sin lectura':v);if(e&&e.textCo
 function category(el){
  var id=el.id,h=el.querySelector('h3'),t=h?h.textContent:'';
  if(id==='rushStyleSettings'||t==='Apariencia')return 'appearance';
- if(id==='rushGuardian'||id==='vehicleLightsSettings')return 'vehicle';
+ if(id==='rushVehiclePro'||id==='rushGuardian'||id==='vehicleLightsSettings')return 'vehicle';
  if(id==='rushStartupCenter'||id==='rushVoiceSettings')return 'media';
  if(id==='rushNavRoutingSettings'||/GPS del iPhone|Ubicación y datos|Chile sin internet|Cartografía|Voz de navegación|Vista del mapa|Mapa ligero/.test(t))return 'navigation';
  return 'system';
