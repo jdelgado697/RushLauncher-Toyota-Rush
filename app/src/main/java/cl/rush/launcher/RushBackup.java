@@ -48,7 +48,26 @@ final class RushBackup {
             if(!raw.matches("[0-9]{1,3}(?:\\.[0-9])?")||!Double.isFinite(tank)||tank<20||tank>100)throw new IllegalArgumentException("tank");
             dst.put("rush_vehicle_tank_l",raw);
         }
+        if(source.has("rush_vehicle_tire_history_v2")){
+            String raw=str(source,"rush_vehicle_tire_history_v2",4096);
+            dst.put("rush_vehicle_tire_history_v2",tireHistory(new JSONObject(raw)).toString());
+        }
         return dst;
+    }
+    static JSONObject tireHistory(JSONObject source)throws Exception{
+        int days=integer(source,"days",7,90);
+        JSONArray records=source.getJSONArray("records");
+        if(records.length()>24)throw new IllegalArgumentException("tire history");
+        java.util.TreeMap<Long,JSONObject> rows=new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+        for(int i=0;i<records.length();i++){
+            JSONObject row=records.getJSONObject(i),psi=row.getJSONObject("psi"),clean=new JSONObject();
+            double stamp=number(row,"at",946684800000d,4102444800000d);
+            if(stamp!=Math.rint(stamp)||rows.containsKey((long)stamp))throw new IllegalArgumentException("tire date");
+            for(String k:new String[]{"FL","FR","RL","RR"})clean.put(k,number(psi,k,5,100));
+            rows.put((long)stamp,new JSONObject().put("at",(long)stamp).put("psi",clean));
+        }
+        JSONArray out=new JSONArray();for(JSONObject row:rows.values())out.put(row);
+        return new JSONObject().put("days",days).put("records",out);
     }
     static JSONObject places(JSONObject source)throws Exception{
         JSONObject dst=new JSONObject();
@@ -92,7 +111,7 @@ final class RushBackup {
     }
     JSONObject snapshot(JSONObject ui,JSONObject can,JSONObject trips,boolean includePlaces)throws Exception{
         SharedPreferences gps=prefs("rush_gps_iphone_direct"),obd=prefs("rush_obd_autoconnect"),start=prefs("rush_startup_v1");
-        JSONObject root=new JSONObject().put("schema",1).put("vehicle",VEHICLE).put("createdAt",System.currentTimeMillis()).put("version","5.6.0");
+        JSONObject root=new JSONObject().put("schema",1).put("vehicle",VEHICLE).put("createdAt",System.currentTimeMillis()).put("version","5.7.0");
         root.put("web",web(ui)).put("can",can).put("trips",ledger(trips));
         root.put("gps",new JSONObject().put("host",gps.getString("host","192.168.0.100")).put("port",gps.getInt("port",10110)).put("enabled",gps.getBoolean("enabled",false)));
         root.put("obd",new JSONObject().put("mac",obd.getString("paired_elm327","")).put("enabled",obd.getBoolean("enabled",true)));

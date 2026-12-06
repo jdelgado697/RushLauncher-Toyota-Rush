@@ -2626,7 +2626,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(in==null)throw new java.io.IOException();ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buf=new byte[4096];int len;
             while((len=in.read(buf))!=-1){if(bytes.size()+len>RushBackup.MAX_BYTES)throw new java.io.IOException();bytes.write(buf,0,len);}
             smartImportPending=RushBackup.validate(new JSONObject(new String(bytes.toByteArray(),StandardCharsets.UTF_8)));
-            smartBackupStatus="Archivo válido: "+smartImportPending.getJSONObject("trips").getJSONArray("trips").length()+" viajes finalizados, CAN y ajustes. "+(smartImportPending.has("places")?"Incluye Casa/Trabajo.":"No incluye destinos personales.")+" Pulsa Aplicar restauración con GPS/OBD reciente.";
+            smartBackupStatus="Archivo válido: "+smartImportPending.getJSONObject("trips").getJSONArray("trips").length()+" viajes finalizados, CAN y ajustes. "+(smartImportPending.getJSONObject("web").has("rush_vehicle_tire_history_v2")?"Incluye historial manual de neumáticos. ":"Conserva historial de neumáticos actual. ")+(smartImportPending.has("places")?"Incluye Casa/Trabajo.":"No incluye destinos personales.")+" Pulsa Aplicar restauración con GPS/OBD reciente.";
             javascript("if(window.rushBackupStatus)window.rushBackupStatus("+JSONObject.quote(smartBackupStatus)+");");
         }catch(Exception e){smartImportPending=null;smartBackupStatus="Archivo inválido, incompatible o superior a 512 KiB. No se modificaron los datos.";message(smartBackupStatus);}
     }
@@ -2635,7 +2635,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona y espera velocidad reciente.");return;}
         JSONObject selected=smartImportPending;
         new android.app.AlertDialog.Builder(this).setTitle("Restaurar respaldo del mismo vehículo")
-            .setMessage("Se reemplazarán los perfiles CAN, ajustes y viajes finalizados. El viaje activo y la ruta en memoria pueden perderse. Solo usa un archivo de confianza de este Toyota Rush. Guarda primero un respaldo actual. Se reabrirá Rush. ¿Confirmas estacionado?")
+            .setMessage("Se reemplazarán los perfiles CAN, ajustes, viajes finalizados y, si se incluye, el historial manual de neumáticos. El viaje activo y la ruta en memoria pueden perderse. Solo usa un archivo de confianza de este Toyota Rush. Guarda primero un respaldo actual. Se reabrirá Rush. ¿Confirmas estacionado?")
             .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(dialog,which)->{
                 if(!voiceStopped()){message("Lectura de velocidad antigua. Reintenta estacionado.");return;}
                 if(!smartBackup.stage(selected)){message("No se pudo guardar la restauración pendiente.");return;}

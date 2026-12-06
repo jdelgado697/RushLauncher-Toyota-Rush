@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 5.6.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 5.7.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 5.6.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 5.7.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1435,7 +1435,7 @@ html.rush-os-lite #homeMap3d{opacity:.55}
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">5.6.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">5.7.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1611,7 +1611,7 @@ html.rush-os-lite #homeMap3d{opacity:.55}
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 5.6.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 5.7.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1713,7 +1713,7 @@ html.rush-os-lite #homeMap3d{opacity:.55}
   </div>
   <div class="set-line" id="rushSmartBackup">
     <h3>Smart Backup · respaldo y restauración</h3>
-    <p class="muted">Exporta un archivo JSON con ajustes de interfaz, GPS, ELM327, calibraciones CAN, Smart Start, Guardian (umbrales y mantenciones), viajes finalizados, preferencias offline y Recovery. No incluye viaje activo, historial de alertas, credenciales, tokens ni mapas descargados.</p>
+    <p class="muted">Exporta un archivo JSON con ajustes de interfaz, GPS, ELM327, calibraciones CAN, Smart Start, Guardian (umbrales y mantenciones), viajes finalizados, historial manual de neumáticos (hasta 24 registros), intervalo de revisión, preferencias offline y Recovery. No incluye viaje activo, historial de alertas, credenciales, tokens ni mapas descargados.</p>
     <label class="muted"><input type="checkbox" id="backupPlaces"/> Incluir Casa y Trabajo (coordenadas privadas)</label>
     <p class="muted">El archivo no está cifrado. Contiene datos personales, dirección local del GPS y MAC del ELM; guárdalo en un lugar privado. En otro equipo, empareja el ELM, instala BRouter y sus segmentos y vuelve a autorizar Spotify si corresponde. La restauración no elimina credenciales existentes.</p>
     <div class="tile-buttons">
@@ -1722,7 +1722,7 @@ html.rush-os-lite #homeMap3d{opacity:.55}
       <button type="button" id="backupApply" class="actionbtn">Aplicar restauración</button>
     </div>
     <p id="backupStatus" class="muted" role="status">Sin restauración pendiente.</p>
-    <p class="muted">Solo restaura un archivo de confianza del mismo Toyota. Reemplaza los datos incluidos; no combina historiales. Realiza primero un respaldo actual. Estaciona con velocidad reciente. Rush se reabre y verifica el guardado de las preferencias web.</p>
+    <p class="muted">Solo restaura un archivo de confianza del mismo Toyota. Reemplaza los datos incluidos; no combina historiales. Los respaldos anteriores sin historial de neumáticos conservan el historial actual. Realiza primero un respaldo actual. Estaciona con velocidad reciente. Rush se reabre y verifica el guardado de las preferencias web.</p>
   </div>
   <div class="set-line" id="rushOSPerformance">
     <h3>Rendimiento del Carlinkit</h3>

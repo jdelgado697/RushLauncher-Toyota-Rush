@@ -65,3 +65,6 @@ PID 2F (nivel combustible) y 46 (temperatura exterior), sondeo de solo lectura c
 
 ## 5.6.0 — Vehicle Care
 Historial local de hasta 24 mediciones manuales de presión en frío, migración del registro 5.5, diferencia en PSI frente a la anterior y recordatorio visual en el módulo (intervalo personal 7–90 días, 30 por defecto). Edición/borrado con comprobación de vehículo estacionado. Sin TPMS automático, diagnóstico de fugas, notificación en segundo plano ni presión recomendada inventada. El historial permanece en almacenamiento web local y no está incluido en Smart Backup schema 1. Conserva paquete, firma OTA y mapa Chile; compara certificado con 5.5.0. VersionCode 88. Prueba física pendiente.
+
+## 5.7.0 — Smart Backup Plus
+Smart Backup schema 1 incluye historial manual de neumáticos (24 registros) e intervalo de revisión. Validación estricta en Java y JavaScript de tamaño, fechas, duplicados, PSI y rango de intervalo. Respaldo anterior sin el campo conserva el historial local; respaldo nuevo con lista vacía lo reemplaza explícitamente. Mejora la reversión de preferencias web ante errores, incluyendo claves auxiliares. No cifra archivos ni crea respaldo automático; la restauración entre almacenes sigue sin ser transacción atómica. Misma firma y paquete OTA, mapa nacional reutilizado de 5.6.0. VersionCode 89. Prueba física pendiente.
