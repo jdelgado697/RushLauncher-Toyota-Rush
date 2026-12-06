@@ -28,7 +28,8 @@ var zoom=mapStyle==='drive'?18:15,following=true,bearing=0,visualBearing=0,
     autoZoom=mapStyle==='drive',lastAutoZoomAt=0,turnNear=false;
 host.classList.toggle('rush-map-drive',mapStyle==='drive');
 var lastDirectionAt=0;
-var lastDraw=0,drawQueued=false,activePointer=null,lastTouch=0,mapRenderFault=false;
+var lastDraw=0,drawQueued=false,drawFrame=0,activePointer=null,lastTouch=0,mapRenderFault=false;
+function frameMs(){return window.RushPerformance?window.RushPerformance.frameMs():50}
 var maxTiles=25, tile=256, minLat=-85.05112878, maxLat=85.05112878;
 function driveOffset(){return following&&live&&mapStyle==='drive'?
   Math.round(host.clientHeight*0.115):0}
@@ -43,7 +44,7 @@ function animateBearing(now){
  bearingFrame=0;if(!bearingMotion)return;
  var t=clamp((now-bearingMotion.start)/bearingMotion.duration,0,1);
  visualBearing=bearingMotion.from+(bearingMotion.to-bearingMotion.from)*t;
- if(now-lastBearingDraw>=65||t>=1){lastBearingDraw=now;queueDraw()}
+ if(now-lastBearingDraw>=Math.max(65,frameMs())||t>=1){lastBearingDraw=now;queueDraw()}
  if(t<1)bearingFrame=requestAnimationFrame(animateBearing);else bearingMotion=null;
 }
 var offlineAvailable=!!(window.Rush&&typeof window.Rush.offlineMapAvailable==='function'&&window.Rush.offlineMapAvailable());
@@ -69,11 +70,12 @@ function smoothCenterFrame(now){
   lat:centerMotion.from.lat+(centerMotion.to.lat-centerMotion.from.lat)*fraction,
   lon:centerMotion.from.lon+(centerMotion.to.lon-centerMotion.from.lon)*fraction
  };
- if(now-lastSmoothDraw>=50||fraction>=1){lastSmoothDraw=now;queueDraw()}
+ if(now-lastSmoothDraw>=frameMs()||fraction>=1){lastSmoothDraw=now;queueDraw()}
  if(fraction<1)centerMotionFrame=requestAnimationFrame(smoothCenterFrame);
  else{centerMotion=null;centerMotionFrame=0}
 }
 function followSmoothly(lat,lon){
+ if(document.hidden){centerMotion=null;current={lat:lat,lon:lon};return}
  var meters=Math.hypot((lat-current.lat)*111320,
    (lon-current.lon)*111320*Math.cos(lat*Math.PI/180));
  if(meters<1||meters>200||motionSpeed<2){
@@ -212,9 +214,9 @@ var routeCoords=[],routeSvg=document.getElementById('homeRouteSvg'),
     routeLine=document.getElementById('homeRouteLine'),
     routeDestination=document.getElementById('homeRouteDestination');
 var alternativeCoords=[],alternativeGroup=document.getElementById('homeAlternateRoutes');
-var alternativeNodes=[];
+var alternativeNodes=[],alternateProjection=[],alternateZoom=-1;
 function setAlternates(routes){
- alternativeCoords=[];
+ alternativeCoords=[];alternateProjection=[];alternateZoom=-1;
  if(Array.isArray(routes))routes.slice(0,2).forEach(function(route){
   if(!route||!Array.isArray(route.geometry))return;
   var pts=[],jump=Math.max(1,Math.ceil(route.geometry.length/260));
@@ -241,10 +243,11 @@ function setAlternates(routes){
 }
 function drawAlternates(center,w,h){
  if(!alternativeNodes.length)return;
- for(var j=0;j<alternativeCoords.length;j++){
-  var points=alternativeCoords[j],draw='',prev=null,visible=false;
+ if(alternateZoom!==zoom){alternateProjection=alternativeCoords.map(function(points){return points.map(function(p){return project(p.lat,p.lon)})});alternateZoom=zoom;}
+ for(var j=0;j<alternateProjection.length;j++){
+  var points=alternateProjection[j],draw='',prev=null,visible=false;
   for(var i=0;i<points.length;i++){
-   var pt=project(points[i].lat,points[i].lon);
+   var pt=points[i];
    var cur={x:pt.x-center.x+w/2,y:pt.y-center.y+h/2};
    if(prev){
     var inside=Math.max(prev.x,cur.x)>=-100&&Math.min(prev.x,cur.x)<=w+100&&
@@ -264,7 +267,7 @@ var longTimer=null,longTriggered=false;
 
 function clamp(n,lower,upper){return Math.min(upper,Math.max(lower,n))}
 function valid(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180}
-function setText(el,t){if(el)el.textContent=t}
+function setText(el,t){if(el&&el.textContent!==t)el.textContent=t}
 function numZoom(){return Math.pow(2,zoom)}
 function project(lat,lon){
  var safe=clamp(lat,minLat,maxLat),rad=safe*Math.PI/180,n=numZoom();
@@ -311,7 +314,7 @@ function setStatus(){
  }
 }
 function render(){
- if(!host.offsetWidth||!host.offsetHeight)return;
+ if(document.hidden||!host.offsetWidth||!host.offsetHeight)return;
  // En el panel clásico mostrar menos etiquetas raster por nivel de zoom.
  // En conducción mantener la cartografía cercana de seguimiento.
  syncPanelZoom();
@@ -332,7 +335,7 @@ function render(){
   lastThemeOnTiles=theme;
   resetMapTiles();
  }
- var trafficEpoch=Math.floor(Date.now()/trafficCachePeriod);
+ var trafficEpoch=Math.floor(Date.now()/trafficCachePeriod),trafficVisible=trafficReady();
  for(var y=minY;y<=maxY;y++){
   if(y<0||y>=n)continue;
   for(var x=minX;x<=maxX;x++){
@@ -366,8 +369,8 @@ function render(){
    }
    if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){delete img.dataset.retryAt;delete img.dataset.fallback;img.src=baseTileUrl(zoom,wrapped,y);}
    var px=Math.round(x*tile-center.x+w/2)+'px',py=Math.round(y*tile-center.y+h/2)+'px';
-   img.style.left=px;img.style.top=py;
-   if(trafficReady()){
+   if(img.style.left!==px)img.style.left=px;if(img.style.top!==py)img.style.top=py;
+   if(trafficVisible){
     ['flow','incidents'].forEach(function(type){
      var tkey=type+'/'+trafficEpoch+'/'+key;
      tNames[tkey]=true;
@@ -392,7 +395,7 @@ function render(){
      }else{
       overlay.style.transition='none';
      }
-     overlay.style.left=px;overlay.style.top=py;
+     if(overlay.style.left!==px)overlay.style.left=px;if(overlay.style.top!==py)overlay.style.top=py;
     });
    }
    count++;
@@ -498,9 +501,9 @@ function drawMarker(){
  marker.style.transform='translate(-50%,-50%) rotate('+rotation+')';
 }
 function queueDraw(){
- if(drawQueued)return;
+ if(drawQueued||document.hidden)return;
  drawQueued=true;
- requestAnimationFrame(function(){drawQueued=false;try{render()}catch(e){if(window.RushRecovery)window.RushRecovery.event('map_render_error',0);mapRenderFault=true;}});
+ drawFrame=requestAnimationFrame(function(){drawFrame=0;drawQueued=false;try{render()}catch(e){if(window.RushRecovery)window.RushRecovery.event('map_render_error',0);mapRenderFault=true;}});
 }
 function getBearing(){return bearing}
 function setPosition(lat,lon,acc){
@@ -560,7 +563,7 @@ function setHeading(heading,speed){
  // visualBearing+=delta se sustituye por giro interpolado de arco mínimo.
  var target=visualBearing+(((next-(visualBearing%360)+540)%360+360)%360-180);
  bearingMotion={from:visualBearing,to:target,start:performance.now(),duration:clamp(fixInterval*.55,180,550)};
- if(!bearingFrame)bearingFrame=requestAnimationFrame(animateBearing);
+ if(document.hidden){visualBearing=target;bearingMotion=null}else if(!bearingFrame)bearingFrame=requestAnimationFrame(animateBearing);
  lastDirectionAt=Date.now();
  queueDraw();
 }
@@ -696,6 +699,16 @@ if(styleClassicButton)styleClassicButton.setAttribute('aria-pressed',
   mapStyle==='classic'?'true':'false');
 zoomIn.addEventListener('click',function(){scaleZoom(1)});
 zoomOut.addEventListener('click',function(){scaleZoom(-1)});
+document.addEventListener('visibilitychange',function(){
+ if(document.hidden){
+  if(drawFrame)cancelAnimationFrame(drawFrame);drawFrame=0;drawQueued=false;
+  if(centerMotionFrame)cancelAnimationFrame(centerMotionFrame);centerMotionFrame=0;centerMotion=null;
+  if(bearingFrame)cancelAnimationFrame(bearingFrame);bearingFrame=0;bearingMotion=null;
+ }else{
+  if(following&&position)current={lat:position.lat,lon:position.lon};
+  visualBearing=bearing;lastNetworkCheck=0;queueDraw();
+ }
+});
 window.addEventListener('resize',queueDraw);
 if(typeof ResizeObserver==='function')new ResizeObserver(queueDraw).observe(host);
 
@@ -723,7 +736,7 @@ followButton.setAttribute('aria-pressed','true');
 trafficStatus();
 queueDraw();
 setInterval(function(){
- if(host.offsetWidth){
+ if(!document.hidden&&host.offsetWidth){
   if(live)setStatus();
   // Repintar cada 30 s solo si hay tráfico visible y el mapa está en pantalla;
   // los mosaicos se actualizan con una ventana temporal de tres minutos.
@@ -733,7 +746,7 @@ setInterval(function(){
 },30000);
 // Cambiar entre fuentes raster online y locales cuando se va la señal 4G.
 setInterval(function(){
- if(!host.offsetWidth)return;
+ if(document.hidden||!host.offsetWidth)return;
  var before=offlineMode,wasReady=offlineReady;
  lastNetworkCheck=0;checkNetwork();
  if(before!==offlineMode||wasReady!==offlineReady)queueDraw();

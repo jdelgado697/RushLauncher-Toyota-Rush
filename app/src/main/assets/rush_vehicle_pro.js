@@ -95,7 +95,9 @@ function rangeMessage(){
  if(r===null)return 'Combustible '+f.toFixed(0)+' por ciento. Autonomía pendiente de capacidad confirmada e historial suficiente.';
  return 'Combustible '+f.toFixed(0)+' por ciento. Autonomía orientativa '+r+' kilómetros. Reposta antes de reserva.';
 }
-function render(){
+function render(force){
+ var panel=$('settingsPanel'),section=$('rushVehiclePro');
+ if(!force&&(document.hidden||!panel||panel.hidden||section.classList.contains('rush-os-filtered')))return;
  var f=fuel(),r=range(f,tank,eff),elapsed=performance.now()-frameAt;
  put('vpFuel',fmt(f,0,'%'));put('vpLiters',fmt(f!==null&&tank!==null?f*tank/100:null,1,'L'));
  put('vpRange',r===null?'—':'≈ '+r+' km');
@@ -137,5 +139,12 @@ $('vpSaveReview').onclick=function(){
  if(!num(n,7,90)||Math.floor(n)!==n){put('vpStatus','Introduce un intervalo entero de 7 a 90 días.');return}
  if(saveCare(care,n)){put('vpStatus','Intervalo personal guardado.');render()}else put('vpStatus','No se confirmó el guardado.');
 };
-root.RushVehiclePro={rangeMessage:rangeMessage};render();setInterval(function(){if(!document.hidden)render()},5000);
+root.RushVehiclePro={rangeMessage:rangeMessage};render(true);
+if(typeof MutationObserver==='function'){
+ var observer=new MutationObserver(function(){render()});
+ observer.observe($('settingsPanel'),{attributes:true,attributeFilter:['hidden']});
+ observer.observe($('rushVehiclePro'),{attributes:true,attributeFilter:['class']});
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
+setInterval(function(){render()},5000);
 })(typeof window!=='undefined'?window:this);

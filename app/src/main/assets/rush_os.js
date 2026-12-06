@@ -3,7 +3,9 @@
 var $=function(id){return document.getElementById(id)},R=window.Rush;
 var panel=$('settingsPanel'),nav=$('rushOSNav');if(!panel||!nav)return;
 var sheet=panel.querySelector('.sheet'),overview=$('rushOSOverview'),sections=[],lastCore=0,obdAt=0,obdOk=false,profile=$('osLite'),map3d=$('homeMap3d');
-var original3d=true;
+var original3d=true,perf=window.RushPerformance,perfSelect=$('osPerformanceMode');
+function perfStatus(){if(perf)text('osPerformanceActive','Perfil activo: '+(perf.effective()==='economy'?'Ahorro gráfico · interpolación hasta 10 Hz':'Fluido · interpolación hasta 20 Hz')+(perf.getMode()==='auto'?' · automático':''));}
+if(perf&&perfSelect){perfSelect.value=perf.getMode();perfSelect.onchange=function(){perf.setMode(perfSelect.value);perfStatus()};perfStatus()}
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function text(id,v){var e=$(id),s=String(v==null?'Sin lectura':v);if(e&&e.textContent!==s)e.textContent=s}
@@ -43,7 +45,7 @@ wrap('rushCoreHealth',function(s){
  var ready=/internet validado/.test(s.network||'')&&/posición reciente/.test(s.gps||'')&&!/sin posición/.test(s.gps||'')&&/Datos ECU recientes/.test(s.obd||'');
  $('rushOSStatusButton').setAttribute('data-os-health',ready?'ready':'partial');
  text('osFreshness','Última comprobación '+new Date(lastCore).toLocaleTimeString('es-CL')+' · Android Auto gestionado por firmware.');
- var d=s.device||{};text('osRam',gib(d.ramAvailableMiB,d.ramTotalMiB));text('osStorage',gib(d.storageFreeMiB,d.storageTotalMiB));
+ var d=s.device||{};if(perf){perf.sample(d.lowMemory);perfStatus()}text('osRam',gib(d.ramAvailableMiB,d.ramTotalMiB));text('osStorage',gib(d.storageFreeMiB,d.storageTotalMiB));
  text('osMemoryStatus',typeof d.lowMemory==='boolean'?(d.lowMemory?'Android informa presión de memoria.':'Android no informa presión de memoria.'):'Sin diagnóstico de memoria.');
  renderHeader();
 });
