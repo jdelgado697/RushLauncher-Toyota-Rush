@@ -370,7 +370,7 @@ public class MainActivity extends Activity implements LocationListener {
     private String navVoiceMode="piper",activeUtterance=null;
     private boolean navVoiceDuck=true,navSpeechLocal=false;
     private float navVoiceVolume=1f;
-    private long navSpeechSequence=0L;
+    private long navSpeechSequence=0L,navSpeechInitGeneration=0L;
     private Runnable navSpeechDeadline=null;
     private String navFallbackType=null,navFallbackModifier=null;private double navFallbackMeters=0;
     private boolean navFocusHeld = false;
@@ -2287,7 +2287,9 @@ public class MainActivity extends Activity implements LocationListener {
             pendingNavSpeech=phrase;
             navSpeechReady=false;
             reportNavigationSpeech("loading","Inicializando síntesis de voz Android…");
-            navSpeech=new TextToSpeech(getApplicationContext(),status -> {
+            final long init=++navSpeechInitGeneration;
+            navSpeech=new TextToSpeech(getApplicationContext(),status -> mainHandler.post(()->{
+                if(init!=navSpeechInitGeneration||isDestroyed())return;
                 if(status!=TextToSpeech.SUCCESS||navSpeech==null) {
                     navSpeechReady=false;
                     pendingNavSpeech=null;
@@ -2345,7 +2347,7 @@ public class MainActivity extends Activity implements LocationListener {
                     reportNavigationSpeech("error",
                         "Error al iniciar la voz. Revisa motor TTS y volumen multimedia.");
                 }
-            });
+            }));
             return;
         }
         if(navSpeechReady&&phrase!=null) {
@@ -2617,7 +2619,7 @@ public class MainActivity extends Activity implements LocationListener {
             try{locationManager.removeUpdates(this);}catch(SecurityException ignored){}
         }
         stopNavigationSpeechInternal();
-        if(navSpeech!=null){navSpeech.shutdown();navSpeech=null;}
+        if(navSpeech!=null){++navSpeechInitGeneration;navSpeech.shutdown();navSpeech=null;}
         if (spotifyArtwork != null) spotifyArtwork.shutdown();
         if (spotifyConnect != null) spotifyConnect.destroy();
         if (spotifyReceiverRegistered) {
@@ -3128,7 +3130,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void testNavigationVoicePro(){runUi(()->{if(!voiceStopped())return;stopNavigationSpeechInternal();if("android".equals(navVoiceMode)&&navSpeechReady&&navSpeechLocal)playNavigationSpeech("Prueba de voz de Rush. En doscientos metros, gira a la derecha hacia Avenida Colón.");else offlineNavigationVoice().playLegacy("prueba de voz");});}
         @JavascriptInterface public void testAndroidTts(){
             runUi(()->{stopNavigationSpeechInternal();
-                if(navSpeech!=null){navSpeech.shutdown();navSpeech=null;navSpeechReady=false;}
+                if(!voiceStopped())return;
+                if(navSpeech!=null){++navSpeechInitGeneration;navSpeech.shutdown();navSpeech=null;navSpeechReady=false;navSpeechLocal=false;}
                 speakAndroidSpeechInternal("Prueba de voz Android.");
             });
         }

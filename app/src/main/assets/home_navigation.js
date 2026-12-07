@@ -509,7 +509,8 @@ window.rushHomeRoute=function(reply){
   renderAltButtons();altPanel.hidden=false;
   setTimeout(function(){if(altPanel)altPanel.hidden=true},10500);
  }
- speak('Ruta calculada. Comienza la navegación.',true);
+ // Do not flush a maneuver already announced by chooseAlternative/updateGuidance.
+ if(!voiceStage)speak('Ruta calculada. Comienza la navegación.',true);
 };
 function describeStep(step){
  if(!step)return {text:'Sigue tu ruta',icon:'↑'};
@@ -589,6 +590,7 @@ if(openTtsSettings)openTtsSettings.addEventListener('click',function(){
 function updateGuidance(){
  if(!route||!destination||!fix)return;
  if(!freshGps()){
+  if(voiceStage!=='gps-stale'){voiceStage='gps-stale';if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech()}
   write(nextDistance,'GPS sin actualizar · última posición');
   if(peek)write(peek,'GPS sin actualizar · ETA pendiente');
   return;
@@ -601,7 +603,7 @@ function updateGuidance(){
   if(voiceStage!=='offroute'){voiceStage='offroute';if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech();showGuideBriefly()}
   return;
  }
- if(voiceStage==='offroute')voiceStage='';
+ if(voiceStage==='offroute'||voiceStage==='gps-stale')voiceStage='';
  var destDistance=meters(fix,destination);
  if(destDistance<35&&prog&&routeGeometryMeters-prog.along<100){
   if(peek)write(peek,'● Llegada');
@@ -767,6 +769,6 @@ window.RushHomeNavigation={
  },
  isActive:function(){return !!route}
 };
-setInterval(function(){var locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(destination&&!route&&!routeBusy&&freshGps())requestRoute(false);if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado · ruta activa conservada',true);}if(!freshGps()){write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);
+setInterval(function(){var locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(destination&&!route&&!routeBusy&&freshGps())requestRoute(false);if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado · ruta activa conservada',true);}if(!freshGps()){if(voiceStage!=='gps-stale'){voiceStage='gps-stale';if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech()}write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);
 if(!nativeApp)showStatus('La búsqueda y rutas requieren instalar Rush Launcher en el Carlinkit',false);
 })();

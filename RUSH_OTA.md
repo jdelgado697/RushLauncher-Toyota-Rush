@@ -99,3 +99,5 @@ Histéresis de conexión (2 s pérdida y 8 s recuperación, muestreo 3 s); el tr
 
 ## 6.6.0 — Navigation Voice Pro
 Piper incluido predeterminado; modo opcional Android con voz española local confirmada (preferencia es-CL, es-MX/es-US), nombres de calles y expansión de Av., Pje., Gral.; rotondas con salida solo si proveedor informa número (OSRM). Si no hay voz local preparada, se usa Piper; error asíncrono de Android deshabilita voz local para próximos avisos, sin repetir maniobra caducada. Volumen relativo 50/75/100%, frecuencia normal o solo aviso próximo y solicitud opcional de ducking mediante foco Android; Spotify/AutoKit pueden ignorarlo. No modifica volumen global. Evita duplicación tras recálculo por 12 s y limita reproducción a 12 s, protege foco con identificador de utterance. Ajustes incluidos en Smart Backup. No añade modelos de voz ni altera audio fuera de Rush. VersionCode 98, firma y mapa de 6.5.0. Prueba física pendiente.
+
+Se cancela audio pendiente al caducar el GPS y se evita que el mensaje de ruta calculada interrumpa una maniobra ya anunciada. Inicialización TTS protegida contra callbacks de un motor sustituido.
