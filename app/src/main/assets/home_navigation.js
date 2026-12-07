@@ -15,7 +15,7 @@ if(!host||!query||!find||!results||!guide||!finish||!voiceButton)return;
 var nativeApp=!!(window.Rush&&typeof window.Rush.routeHomeNav==='function');
 var destination=null,route=null,routeBusy=false,requestSeq=30,routeRequest=0;
 var searchSeq=100,searchTimer=null,lastSearchAt=0,lastRouteAt=0,lastReroute=0;
-var fix=null,accuracy=999,speed=0,lastBearing=0,lastPositionAt=0,lastBearingAt=0,routeOrigin=null;
+var fix=null,accuracy=Infinity,speed=NaN,lastBearing=0,lastPositionAt=0,lastBearingAt=0,routeOrigin=null,speedAt=0,progressAt=0,progressSeed=null,requestTimer=null;
 var currentStep=0,lastStepDistance=Infinity,offRouteCount=0,voiceStage='';
 var voiceEnabled=true,heldStatusTimer=null;
 var peek=$('homeNavPeek'),guideTimer=null,lastGuideStep=-1,lastGuideStage='';
@@ -67,8 +67,8 @@ if(resumeButton){
   var geometry=saved.route.geometry,nearest=Infinity;
   for(var i=1;i<geometry.length;i++){var q=RushNavGeometry.project(fix,geometry[i-1],geometry[i]);nearest=Math.min(nearest,q.offset)}
   if(nearest>65){if(routeState)write(routeState,'Estás fuera de la ruta guardada. Se requiere calcular una nueva.');return}
-  ++routeRequest;routeBusy=false;destination=saved.destination;routeOptions=[saved.route];selectedOption=0;
-  routeOptions[0].restored=true;query.value=destination.name;
+  ++routeRequest;clearRequestTimer();routeBusy=false;destination=saved.destination;routeOptions=[saved.route];selectedOption=0;
+  routeOptions[0].restored=true;routeOrigin=null;query.value=destination.name;
   chooseAlternative(0);host.classList.add('has-active-route');if(peek)showing(peek,true);
   if(wazeButton)wazeButton.hidden=false;
   if(routeState)write(routeState,'Ruta guardada restaurada. Sin tráfico actualizado; verifica restricciones vigentes.');
@@ -131,6 +131,7 @@ function renderAltButtons(){
 function chooseAlternative(index){
  if(!routeOptions[index]||!routeResultValid(routeOptions[index]))return;
  route=routeOptions[index];selectedOption=index;lastTrafficRefresh=Date.now();
+ progressSeed=route._rushEntry||null;
  currentStep=(route.steps[0]&&route.steps[0].type==='depart'&&
    route.steps.length>1)?1:0;
  lastStepDistance=Infinity;voiceStage='';offRouteCount=0;
@@ -168,7 +169,7 @@ function measureSegment(a,b){
 }
 function indexRoute(){
  stepAlong=[];
- routeCumulative=[0];routeGeometryMeters=0;bestProgressMeters=0;
+ routeCumulative=[0];routeGeometryMeters=0;bestProgressMeters=progressSeed?progressSeed.along:0;progressAt=progressSeed?Date.now():0;
  cachedProgressFix=null;cachedProgressRoute=null;cachedProgress=null;lastOffRouteSampleAt=0;
  var coords=route&&route.geometry||[];
  for(var i=1;i<coords.length;i++){
@@ -181,27 +182,18 @@ function indexRoute(){
 function progressOnRoute(point){
  if(!point||!route||routeGeometryMeters<1)return null;
  if(point===cachedProgressFix&&route===cachedProgressRoute)return cachedProgress;
- var coords=route.geometry,cos=Math.cos(point.lat*Math.PI/180);
- var closest=Infinity,along=0;
- for(var i=1;i<coords.length;i++){
-  var a=coords[i-1],b=coords[i];
-  var ax=(Number(a[0])-point.lon)*111320*cos,ay=(Number(a[1])-point.lat)*111320;
-  var bx=(Number(b[0])-point.lon)*111320*cos,by=(Number(b[1])-point.lat)*111320;
-  var vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
-  var t=len>.01?Math.max(0,Math.min(1,-(ax*vx+ay*vy)/len)):0;
-  var px=ax+t*vx,py=ay+t*vy,squared=px*px+py*py;
-  if(squared<closest){
-   closest=squared;
-   along=routeCumulative[i-1]+t*(routeCumulative[i]-routeCumulative[i-1]);
-  }
- }
- var offset=Math.sqrt(closest);
- if(offset<=65){
-  var advance=along-bestProgressMeters;
-  if(bestProgressMeters===0||advance<Math.max(250,speed*6))bestProgressMeters=Math.max(bestProgressMeters,along);
- }
+ var now=Date.now(),heading=speed>=8&&now-lastBearingAt<5000?lastBearing:-1;
+ var elapsed=progressAt?Math.max(1,(now-progressAt)/1000):1;
+ var limit=RushNavGeometry.advanceLimit(speed,elapsed);
+ var lo=progressAt?Math.max(0,bestProgressMeters-45):0;
+ var hi=progressAt?Math.min(routeGeometryMeters,bestProgressMeters+limit):(route.restored?routeGeometryMeters:Math.min(routeGeometryMeters,250));
+ var expected=progressAt?bestProgressMeters+Math.max(0,Number.isFinite(speed)?speed:0)/3.6*Math.min(5,elapsed):null;
+ var matched=RushNavGeometry.match(point,route.geometry,routeCumulative,lo,hi,heading,expected);
+ var b=matched.best,threshold=RushNavGeometry.deviation(accuracy,externalGpsFresh());
+ var usable=b&&b.offset<=Math.min(65,threshold)&&(heading<0||b.turn<=100);
+ if(usable){bestProgressMeters=Math.max(bestProgressMeters,b.along);progressAt=now}
  cachedProgressFix=point;cachedProgressRoute=route;
- cachedProgress={offset:offset,along:bestProgressMeters};return cachedProgress;
+ cachedProgress={offset:usable?b.offset:Math.max(threshold+1,matched.nearest),along:bestProgressMeters,matched:!!usable};return cachedProgress;
 }
 function etaForCurrentFix(){
  if(!route||!fix||!(Number(route.seconds)>0)||routeGeometryMeters<1)return null;
@@ -237,7 +229,7 @@ function syncVoiceButton(){
  voiceButton.setAttribute('aria-pressed',String(voiceEnabled));
 }
 syncVoiceButton();
-function write(el,text){if(el)el.textContent=String(text)}
+function write(el,text){if(el&&el.textContent!==String(text))el.textContent=String(text)}
 function showing(element,yes){if(element)element.hidden=!yes}
 function valid(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180}
 function meters(a,b){
@@ -250,7 +242,7 @@ function distanceLabel(m){
  return m<950?Math.max(0,Math.round(m/10)*10)+' m':(m/1000).toFixed(1)+' km';
 }
 function freshGps(){
- var recent=fix&&Date.now()-lastPositionAt<15000;
+ var recent=fix&&Date.now()-lastPositionAt<10000;
  // iPhone RMC provee fix válido pero NO información de precisión (GGA/GST).
  // Permitir cálculo manual de ruta, sin habilitar voz ni reruteo automático
  // basado en precisión no informada.
@@ -259,7 +251,8 @@ function freshGps(){
      window.RushExternalGps.hasFix;
  return !!(recent&&(accuracy<=120||external));
 }
-function stopped(){return !Number.isFinite(speed)||speed<=5}
+function stopped(){try{return !!(nativeApp&&window.Rush.voiceIsStopped&&window.Rush.voiceIsStopped())}catch(e){return false}}
+function clearRequestTimer(){if(requestTimer!==null){clearTimeout(requestTimer);requestTimer=null}}
 function showStatus(text,temporary){
  if(!status)return;
  write(status,text);showing(status,true);
@@ -352,7 +345,7 @@ function scheduleSuggestions(){
  },delay);
 }
 window.rushHomeSuggest=function(reply){
- if(!reply||reply.requestId!==searchSeq||query.value.trim().toLowerCase()!==
+ if(!stopped()||!reply||reply.requestId!==searchSeq||query.value.trim().toLowerCase()!==
       String(reply.query||query.value).trim().toLowerCase())return;
  if(reply.ok&&Array.isArray(reply.items)&&reply.items.length){
   addResults(reply.items,reply.offline?'Poblaciones · mapa local sin internet':'Lugares cercanos · Chile · OpenStreetMap');
@@ -379,7 +372,7 @@ function explicitSearch(){
  window.Rush.searchHomeNav(q,freshGps()?fix.lat:0,freshGps()?fix.lon:0,ticket);
 }
 window.rushHomeSearch=function(reply){
- if(!reply||reply.requestId!==searchSeq)return;
+ if(!stopped()||!reply||reply.requestId!==searchSeq)return;
  if(!reply.ok||!Array.isArray(reply.items)||!reply.items.length){
   showStatus(reply&&reply.message||'Lugar no encontrado; mantén pulsado el mapa',true);
   return;
@@ -391,7 +384,7 @@ function selectDestination(lat,lon,name){
  if(!stopped()){showStatus('Detén el vehículo antes de fijar destino',true);return}
  if(!valid(lat,lon))return;
  // Ignorar cualquier respuesta antigua cuando cambia el destino.
- ++routeRequest;clearSaved();
+ ++routeRequest;clearRequestTimer();clearSaved();
  routeBusy=false;route=null;offRouteCount=0;currentStep=0;voiceStage='';
  lastGuideStage='';lastGuideStep=-1;closeGuide();
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
@@ -400,7 +393,7 @@ function selectDestination(lat,lon,name){
  if(optionsButton)optionsButton.hidden=true;
  if(peek)showing(peek,false);
  host.classList.remove('has-active-route');
- lastRouteAt=0;
+ lastRouteAt=0;lastReroute=0;routeOrigin=null;
  destination={lat:lat,lon:lon,name:name||'Destino seleccionado'};
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.selected(destination);
  if(window.RushHomeMap)window.RushHomeMap.clearRoute();
@@ -411,8 +404,7 @@ function selectDestination(lat,lon,name){
  else showStatus('Destino listo. Esperando señal GPS reciente para calcular ruta.',false);
 }
 function routeResultValid(reply){
- return reply&&reply.ok&&Array.isArray(reply.geometry)&&reply.geometry.length>=2&&
-   Array.isArray(reply.steps)&&Number.isFinite(Number(reply.meters));
+ return RushNavGeometry.validRoute(reply);
 }
 function requestRoute(rerouting){
  if(!destination||routeBusy||!freshGps())return;
@@ -420,14 +412,15 @@ function requestRoute(rerouting){
  if(!nativeApp){showStatus('Cálculo de rutas disponible solo en el APK Android',false);return}
  var now=Date.now();
  // Límites conservadores de uso para APIs externas; no consultar cada GPS.
- if(now-lastRouteAt<(rerouting?22000:9000))return;
+ if(now-lastRouteAt<(rerouting?10000:9000))return;
  routeBusy=true;lastRouteAt=now;
  if(window.RushRecovery)window.RushRecovery.event(rerouting?'route_reroute':'route_request',0);
  var token=++routeRequest;
+ clearRequestTimer();requestTimer=setTimeout(function(){if(routeBusy&&routeRequest===token){routeBusy=false;++routeRequest;showStatus('Proveedor sin respuesta. '+(route?'Se conserva la ruta anterior.':'Reintenta con GPS e internet disponibles.'),false)}},120000);
  showStatus(rerouting?'Fuera de ruta: recalculando…':'Calculando ruta hacia '+destination.name+'…',false);
  var key=ttKey(),flags=preferences();
  var heading=speed>=8&&Date.now()-lastBearingAt<5000?Math.round((lastBearing+360)%360)%360:-1;
- routeOrigin={lat:fix.lat,lon:fix.lon,heading:heading,rerouting:!!rerouting};
+ routeOrigin={lat:fix.lat,lon:fix.lon,heading:heading,rerouting:!!rerouting,at:now};
  if(typeof window.Rush.routeHomeDirected==='function'){
   window.Rush.routeHomeDirected(fix.lat,fix.lon,destination.lat,destination.lon,key||'',flags.tolls,flags.motorways,flags.unpaved,token,heading);
  }else if(key&&typeof window.Rush.routeHomeNavAdvanced==='function'){
@@ -444,8 +437,8 @@ window.rushHomeRouteProgress=function(reply){
  if(reply.message)showStatus(String(reply.message).slice(0,145),false);
 };
 window.rushHomeRoute=function(reply){
- if(!reply||reply.requestId!==routeRequest)return;
- routeBusy=false;
+ if(!reply||reply.requestId!==routeRequest||!routeBusy)return;
+ clearRequestTimer();routeBusy=false;
  if(!destination)return;
  if(!routeResultValid(reply)){
   if(window.RushRecovery)window.RushRecovery.event('route_failed',0);
@@ -455,9 +448,12 @@ window.rushHomeRoute=function(reply){
  }
  var candidates=[reply];
  if(Array.isArray(reply.alternatives))reply.alternatives.forEach(function(a){if(routeResultValid(a))candidates.push(a)});
- if(routeOrigin&&fix&&freshGps()&&speed>8){
-  var heading=Date.now()-lastBearingAt<5000?lastBearing:-1;
-  candidates=candidates.filter(function(candidate){return RushNavGeometry.compatible(fix,candidate.geometry,heading)});
+ if(routeOrigin&&fix&&freshGps()){
+  var heading=speed>=8&&Date.now()-lastBearingAt<5000?lastBearing:-1;
+  candidates=candidates.filter(function(candidate){
+   var entry=RushNavGeometry.entry(fix,candidate.geometry,heading,routeOrigin,speed,(Date.now()-routeOrigin.at)/1000);
+   if(!entry)return false;candidate._rushEntry=entry;return true;
+  });
   if(!candidates.length){if(window.RushRecovery)window.RushRecovery.event('route_rejected',0);showStatus('Respuesta incompatible con la posición o rumbo actual. Conservando ruta anterior; se reintentará si continúa el desvío.',false);return;}
  }
  reply=candidates[0];routeOptions=[reply];
@@ -558,7 +554,7 @@ function updateGuidance(){
   return;
  }
  var prog=progressOnRoute(fix),online=internet(),local=route.provider==='BRouter offline';
- if(prog&&prog.offset>75){
+ if(prog&&(!prog.matched||prog.offset>RushNavGeometry.deviation(accuracy,externalGpsFresh()))){
   write(title,'Fuera de la ruta');write(nextDistance,online||offlineAvailable()?'Esperando recálculo':'Sin internet · recálculo no disponible');
   if(peek)write(peek,'↯ Fuera de ruta');
   if(window.RushHomeMap&&window.RushHomeMap.setManeuverDistance)window.RushHomeMap.setManeuverDistance(Infinity);
@@ -601,7 +597,7 @@ function updateGuidance(){
    showGuideBriefly();
   }else{lastGuideStep=currentStep;lastGuideStage=guideStage}
 
-  if(voiceEnabled && speed>5 && (accuracy<=70||externalGpsFresh())){
+  if(voiceEnabled && speed>5 && Date.now()-speedAt<6000 && (accuracy<=70||externalGpsFresh())){
    var stage=d<=85?'short':d<=280?'near':'far';
    if(stage!=='far'&&voiceStage!==stage){
     voiceStage=stage;
@@ -630,20 +626,21 @@ function updateGuidance(){
 }
 function updateFix(lat,lon,acc){
  if(!valid(lat,lon))return;
- fix={lat:lat,lon:lon};accuracy=Number.isFinite(acc)?acc:999;lastPositionAt=Date.now();
+ fix={lat:lat,lon:lon};accuracy=RushNavGeometry.knownAccuracy(acc);lastPositionAt=Date.now();
  if(destination&&!route&&!routeBusy){
   requestRoute(false);
  }
  if(route){
   updateGuidance();
-  if((accuracy<=65||externalGpsFresh())&&speed>10){
+  if(freshGps()&&(accuracy<=65||externalGpsFresh())&&Number.isFinite(speed)&&Date.now()-speedAt<6000&&speed>=5){
    var off=nearestToRoute(fix);
    // Un fix NMEA RMC reciente basta para detectar desvío. Cuatro
    // lecturas consecutivas evitan rerutas por un único salto de GPS.
    if(Date.now()-lastOffRouteSampleAt>=650){
-     offRouteCount=off>70?offRouteCount+1:0;lastOffRouteSampleAt=Date.now();
+     if(Date.now()-lastOffRouteSampleAt>4000)offRouteCount=0;
+     offRouteCount=off>RushNavGeometry.deviation(accuracy,externalGpsFresh())?offRouteCount+1:0;lastOffRouteSampleAt=Date.now();
     }
-   if(offRouteCount>=4&&(internet()||offlineAvailable())&&!routeBusy&&Date.now()-lastReroute>28000){
+   if(offRouteCount>=4&&(internet()||offlineAvailable())&&!routeBusy&&Date.now()-lastReroute>12000){
     offRouteCount=0;lastReroute=Date.now();requestRoute(true);
    }
   }else offRouteCount=0;
@@ -651,7 +648,7 @@ function updateFix(lat,lon,acc){
  }
 }
 function updateSpeed(kmh,bearing){
- speed=Number.isFinite(kmh)?Math.max(0,kmh):0;
+ speed=Number.isFinite(kmh)&&kmh>=0?kmh:NaN;speedAt=Date.now();
  if(Number.isFinite(bearing)&&speed>=8){lastBearing=bearing;lastBearingAt=Date.now();}
  var locked=!stopped();
  if(locked&&altPanel)altPanel.hidden=true;
@@ -660,7 +657,7 @@ function updateSpeed(kmh,bearing){
 }
 function cancelRoute(){
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
- ++routeRequest;clearSaved();destination=null;route=null;routeBusy=false;
+ ++routeRequest;clearRequestTimer();clearSaved();destination=null;route=null;routeBusy=false;
  currentStep=0;voiceStage='';offRouteCount=0;
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
  routeOptions=[];selectedOption=0;lastTrafficRefresh=0;
@@ -720,6 +717,6 @@ window.RushHomeNavigation={
  choose:selectDestination,getDestination:function(){return destination},
  isActive:function(){return !!route}
 };
-setInterval(function(){if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado',true);}if(!freshGps()){write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);
+setInterval(function(){var locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado',true);}if(!freshGps()){write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);
 if(!nativeApp)showStatus('La búsqueda y rutas requieren instalar Rush Launcher en el Carlinkit',false);
 })();

@@ -30,8 +30,8 @@ function monitor(){
  var m=root.RushHomeMap,stats=m&&m.recoveryStats?m.recoveryStats():{visible:false,ready:-1,total:-1};
  try{R.recoveryHeartbeat(stats.ready,stats.total)}catch(e){}
  if(!stats.visible){gate.badSince=null;gate.goodSince=null;return}
- var bad=stats.fault||(stats.ready===0&&!stats.retained);
- var state=bad?'map_no_tiles':stats.ready<stats.total?'map_partial':'map_recovered';
+ var bad=stats.fault||(stats.total>0&&stats.ready/stats.total<.55);
+ var state=stats.ready===0&&!stats.retained?'map_no_tiles':stats.ready<stats.total?'map_partial':'map_recovered';
  if(state!==lastMap){event(state,Math.max(0,stats.total-stats.ready));lastMap=state}
  if(hasState&&enabled&&gate.update(Date.now(),bad)&&m&&m.recoverLayer){event('map_retry',gate.attempts);m.recoverLayer()}
 }

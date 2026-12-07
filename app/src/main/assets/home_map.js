@@ -96,15 +96,18 @@ var trafficLegend=document.getElementById('homeMapTrafficLegend');
 var trafficButton=document.getElementById('homeMapTraffic');
 var attribution=document.getElementById('homeMapAttribution');
 var trafficCachePeriod=180000; // 3 min para limitar consumo y costos.
-var lastThemeOnTiles='',retained=[],renderZoom=-1;
-function keepLoaded(){
- Object.keys(tiles).forEach(function(k){var img=tiles[k];if(img.complete&&img.naturalWidth>0&&img.dataset.ready==='yes'){img.style.zIndex='0';retained.push(img)}else img.remove();delete tiles[k]});
+var lastThemeOnTiles='',retained=[],renderZoom=-1,gridSignature='',gridCells=[],coverageReady=0,coverageTotal=0;
+function retain(img){
+ if(img.complete&&img.naturalWidth>0&&img.dataset.ready==='yes'){img.style.zIndex='0';retained.push(img)}else img.remove();
  while(retained.length>48)retained.shift().remove();
 }
+function keepLoaded(){Object.keys(tiles).forEach(function(k){retain(tiles[k]);delete tiles[k]});}
 function positionRetained(center,w,h){retained.forEach(function(img){var a=img.dataset.xyz.split('/').map(Number),scale=Math.pow(2,zoom-a[0]),size=tile*scale,n=numZoom(),x=a[1]*size;
- if(scale>4||scale<0.25){img.style.visibility='hidden';return}img.style.visibility='visible';
+ if(scale>4||scale<0.25){img.style.visibility='hidden';return}
  x+=Math.round((center.x-x)/(n*tile))*n*tile;
- img.style.left=Math.round(x-center.x+w/2)+'px';img.style.top=Math.round(a[2]*size-center.y+h/2)+'px';img.style.width=Math.ceil(size)+'px';img.style.height=Math.ceil(size)+'px';});}
+ var left=x-center.x+w/2,top=a[2]*size-center.y+h/2;
+ if(left+size<0||top+size<0||left>w||top>h){img.style.visibility='hidden';return}img.style.visibility='visible';
+ img.style.left=Math.round(left)+'px';img.style.top=Math.round(top)+'px';img.style.width=Math.ceil(size)+'px';img.style.height=Math.ceil(size)+'px';});}
 function dropRetained(){retained.forEach(function(img){img.remove()});retained=[]}
 function syncPanelZoom(){
  // 4.20.4: layout clasico y conduccion comparten zoom, color y rumbo.
@@ -140,7 +143,7 @@ function trafficStatus(){
   trafficNotice.textContent='Tráfico: requiere clave TomTom';trafficNotice.hidden=true;
  }else if(!ready){
   trafficNotice.textContent='Tráfico desactivado';trafficNotice.hidden=true;
- }else if(lastTrafficSuccess) {
+ }else if(lastTrafficSuccess&&Date.now()-lastTrafficSuccess<=trafficCachePeriod*2) {
   trafficNotice.textContent='Tráfico TomTom · datos cargados '+time;
   trafficNotice.hidden=false;
  }else if(lastTrafficError) {
@@ -150,7 +153,7 @@ function trafficStatus(){
   trafficNotice.textContent='Consultando tráfico TomTom…';
   trafficNotice.hidden=false;
  }
- if(trafficLegend)trafficLegend.hidden=!ready||!lastTrafficSuccess;
+ if(trafficLegend)trafficLegend.hidden=!ready||!lastTrafficSuccess||Date.now()-lastTrafficSuccess>trafficCachePeriod*2;
  if(trafficButton)trafficButton.setAttribute('aria-pressed',ready?'true':'false');
  if(trafficButton)trafficButton.textContent=ready?'Tráfico ✓':'Tráfico';
  if(attribution)attribution.textContent=
@@ -322,8 +325,10 @@ function render(){
  var w=layer.clientWidth,h=layer.clientHeight;
  if(w<15||h<15)return;
  var center=project(current.lat,current.lon),n=numZoom();
- var extent=following&&live?Math.ceil(Math.hypot(w,h)/2+Math.abs(driveOffset())):0;
- var halfW=Math.max(w/2,extent),halfH=Math.max(h/2,extent);
+ var viewW=host.clientWidth,viewH=host.clientHeight;
+ var perspective=window.Rush3D&&window.Rush3D.isEnabled()&&routeCoords.length<2;
+ var extent=following&&live?Math.ceil(Math.hypot(viewW,viewH)/2+Math.abs(driveOffset())+tile/2):0;
+ var halfW=perspective?Math.max(w/2,extent):Math.max(viewW/2+tile/2,extent),halfH=perspective?Math.max(h/2,extent):Math.max(viewH/2+tile/2,extent);
  var minX=Math.floor((center.x-halfW)/tile),maxX=Math.floor((center.x+halfW)/tile);
  var minY=Math.floor((center.y-halfH)/tile),maxY=Math.floor((center.y+halfH)/tile);
  var names=Object.create(null),tNames=Object.create(null),count=0;
@@ -336,10 +341,10 @@ function render(){
   resetMapTiles();
  }
  var trafficEpoch=Math.floor(Date.now()/trafficCachePeriod),trafficVisible=trafficReady();
- for(var y=minY;y<=maxY;y++){
-  if(y<0||y>=n)continue;
-  for(var x=minX;x<=maxX;x++){
-   if(count>=tileLimit)break;
+ var cx=Math.floor(center.x/tile),cy=Math.floor(center.y/tile),sig=[zoom,minX,maxX,minY,maxY,cx,cy,tileLimit].join('/');
+ if(sig!==gridSignature){gridSignature=sig;gridCells=[];for(var gy=minY;gy<=maxY;gy++){if(gy<0||gy>=n)continue;for(var gx=minX;gx<=maxX;gx++)gridCells.push({x:gx,y:gy,d:(gx-cx)*(gx-cx)+(gy-cy)*(gy-cy)})}gridCells.sort(function(a,b){return a.d-b.d});gridCells=gridCells.slice(0,tileLimit);}
+ for(var cell=0;cell<gridCells.length;cell++){
+   var x=gridCells[cell].x,y=gridCells[cell].y;
    var wrapped=((x%n)+n)%n,key=zoom+'/'+wrapped+'/'+y;
    names[key]=true;
    var img=tiles[key];
@@ -350,27 +355,28 @@ function render(){
     img.setAttribute('loading','eager');
     img.referrerPolicy='strict-origin-when-cross-origin';
     img.style.transition='none';
-    img.dataset.xyz=key;img.style.visibility='hidden';img.style.zIndex='1';
+    img.dataset.xyz=key;img.dataset.source=offlineMode?'offline':mapProvider;img.style.visibility='hidden';img.style.zIndex='1';
     img.onload=function(){if(this.naturalWidth>0){this.dataset.ready='yes';this.style.visibility='visible';queueDraw()}};
     img.onerror=function(){
-       if(this.dataset.fallback!=='osm'&&mapProvider==='tomtom'&&!offlineMode){
-        this.dataset.fallback='osm';
+       this.dataset.ready='no';this.style.visibility='hidden';
+       if(this.dataset.source==='tomtom'&&!offlineMode){
+        this.dataset.source='osm';this.dataset.fallback='osm';
         this.src='https://tile.openstreetmap.org/'+this.dataset.xyz+'.png';
-       }else if(offlineAvailable&&this.dataset.fallback!=='offline'){
-        this.dataset.fallback='offline';
+       }else if(offlineAvailable&&this.dataset.source!=='offline'){
+        this.dataset.source='offline';this.dataset.fallback='offline';
         this.src='https://rush-offline.local/'+this.dataset.xyz+'.png';
-       }else {this.style.visibility='hidden';this.dataset.ready='no';this.dataset.retryAt=String(Date.now()+15000);}
-       lastMapError=Date.now();
+       }else {this.dataset.retryAt=String(Date.now()+15000);}
+       lastMapError=Date.now();queueDraw();
      };
      img.src=baseTileUrl(zoom,wrapped,y);
     tiles[key]=img;layer.appendChild(img);
    }else{
     img.style.transition='none';
    }
-   if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){delete img.dataset.retryAt;delete img.dataset.fallback;img.src=baseTileUrl(zoom,wrapped,y);}
+   if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){delete img.dataset.retryAt;delete img.dataset.fallback;img.dataset.source=offlineMode?'offline':mapProvider;img.src=baseTileUrl(zoom,wrapped,y);}
    var px=Math.round(x*tile-center.x+w/2)+'px',py=Math.round(y*tile-center.y+h/2)+'px';
    if(img.style.left!==px)img.style.left=px;if(img.style.top!==py)img.style.top=py;
-   if(trafficVisible){
+   if(trafficVisible&&img.dataset.ready==='yes'&&img.dataset.source==='tomtom'){
     ['flow','incidents'].forEach(function(type){
      var tkey=type+'/'+trafficEpoch+'/'+key;
      tNames[tkey]=true;
@@ -399,19 +405,20 @@ function render(){
     });
    }
    count++;
-  }
-  if(count>=tileLimit)break;
  }
  Object.keys(tiles).forEach(function(key){
-  if(!names[key]){tiles[key].remove();delete tiles[key]}
+  if(!names[key]){retain(tiles[key]);delete tiles[key]}
  });
  Object.keys(trafficTiles).forEach(function(key){
   if(!tNames[key]){trafficTiles[key].remove();delete trafficTiles[key]}
  });
  positionRetained(center,w,h);
- var loaded=Object.keys(names).every(function(k){return tiles[k]&&tiles[k].dataset.ready==='yes'});
- if(loaded&&Object.keys(names).length)dropRetained();
- host.classList.toggle('home-map-has-tiles',Object.keys(tiles).some(function(k){return tiles[k].dataset.ready==='yes'})||retained.length>0);
+ coverageTotal=Object.keys(names).length;coverageReady=Object.keys(names).filter(function(k){return tiles[k]&&tiles[k].dataset.ready==='yes'&&tiles[k].naturalWidth>0}).length;
+ if(coverageTotal&&coverageReady===coverageTotal)dropRetained();
+ var visibleRetained=retained.some(function(img){return img.style.visibility!=='hidden'});
+ host.classList.toggle('home-map-has-tiles',coverageReady>0||visibleRetained);
+ host.classList.toggle('rush-map-incomplete',coverageTotal===0||coverageReady<coverageTotal);
+ var loading=document.getElementById('rushMapCoverage');if(loading){loading.hidden=coverageTotal>0&&coverageReady===coverageTotal;setText(loading,coverageReady||visibleRetained?'Actualizando cartografía…':'Cartografía no disponible · comprobando conexión');}
  host.classList.toggle('rush-stable-route',routeCoords.length>=2);
  if(window.Rush3D&&routeCoords.length<2){
   layer.style.transform=window.Rush3D.cameraTransform(visualBearing,driveOffset(),following,live);
@@ -740,10 +747,10 @@ setInterval(function(){
   if(live)setStatus();
   // Repintar cada 30 s solo si hay tráfico visible y el mapa está en pantalla;
   // los mosaicos se actualizan con una ventana temporal de tres minutos.
-  if((trafficReady()||retained.length||Object.keys(tiles).some(function(k){return tiles[k].dataset.retryAt}))&&document.visibilityState!=='hidden')queueDraw();
+  if((retained.length||Object.keys(tiles).some(function(k){return tiles[k].dataset.retryAt&&Date.now()>=Number(tiles[k].dataset.retryAt)})||(trafficReady()&&Date.now()-lastDraw>=30000))&&document.visibilityState!=='hidden')queueDraw();
   if(currentMapTheme()+':'+(offlineMode?'offline':'online')+':'+offlineReady!==lastThemeOnTiles)queueDraw();
  }
-},30000);
+},5000);
 // Cambiar entre fuentes raster online y locales cuando se va la señal 4G.
 setInterval(function(){
  if(document.hidden||!host.offsetWidth)return;
