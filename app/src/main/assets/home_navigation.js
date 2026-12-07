@@ -18,6 +18,12 @@ var searchSeq=100,searchTimer=null,lastSearchAt=0,lastRouteAt=0,lastReroute=0;
 var fix=null,accuracy=Infinity,speed=NaN,lastBearing=0,lastPositionAt=0,lastBearingAt=0,routeOrigin=null,speedAt=0,progressAt=0,progressSeed=null,requestTimer=null;
 var currentStep=0,lastStepDistance=Infinity,offRouteCount=0,voiceStage='';
 var voiceEnabled=true,heldStatusTimer=null;
+var voicePro=window.RushNavigationVoice,voiceGate=new voicePro.Gate(),voiceMode=$('rushNavVoiceMode'),voiceVolume=$('rushNavVoiceVolume'),voiceFrequency=$('rushNavVoiceFrequency'),voiceDuck=$('rushNavVoiceDuck');
+var voiceConfig={mode:'piper',volume:'100',frequency:'normal',duck:true};
+try{voiceConfig.mode=voicePro.choice(localStorage.getItem('rush_nav_voice_mode'),['piper','android'],'piper');voiceConfig.volume=voicePro.choice(localStorage.getItem('rush_nav_voice_volume'),['50','75','100'],'100');voiceConfig.frequency=voicePro.choice(localStorage.getItem('rush_nav_voice_frequency'),['normal','short'],'normal');voiceConfig.duck=localStorage.getItem('rush_nav_voice_duck')!=='no'}catch(e){}
+function syncVoiceControls(){if(!voiceMode)return;voiceMode.value=voiceConfig.mode;voiceVolume.value=voiceConfig.volume;voiceFrequency.value=voiceConfig.frequency;voiceDuck.checked=voiceConfig.duck}
+function applyVoiceConfig(){if(nativeApp&&window.Rush.configureNavigationVoice)window.Rush.configureNavigationVoice(voiceConfig.mode,Number(voiceConfig.volume),voiceConfig.duck)}
+if(voiceMode){syncVoiceControls();[voiceMode,voiceVolume,voiceFrequency,voiceDuck].forEach(function(el){el.onchange=function(){if(!stopped()){syncVoiceControls();return}voiceConfig={mode:voiceMode.value,volume:voiceVolume.value,frequency:voiceFrequency.value,duck:voiceDuck.checked};try{localStorage.setItem('rush_nav_voice_mode',voiceConfig.mode);localStorage.setItem('rush_nav_voice_volume',voiceConfig.volume);localStorage.setItem('rush_nav_voice_frequency',voiceConfig.frequency);localStorage.setItem('rush_nav_voice_duck',voiceConfig.duck?'yes':'no')}catch(e){}applyVoiceConfig()}});applyVoiceConfig()}
 var peek=$('homeNavPeek'),guideTimer=null,lastGuideStep=-1,lastGuideStage='';
 var routeCumulative=[],routeGeometryMeters=0,bestProgressMeters=0;
 var cachedProgressFix=null,cachedProgressRoute=null,cachedProgress=null;
@@ -423,7 +429,7 @@ function selectDestination(lat,lon,name){
  if(optionsButton)optionsButton.hidden=true;
  if(peek)showing(peek,false);
  host.classList.remove('has-active-route');
- lastRouteAt=0;lastReroute=0;routeOrigin=null;invalidateQuote();optionsAt=0;routeRetry.reset();
+ lastRouteAt=0;lastReroute=0;routeOrigin=null;voiceGate=new voicePro.Gate();invalidateQuote();optionsAt=0;routeRetry.reset();
  destination={lat:lat,lon:lon,name:name||'Destino seleccionado'};
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.selected(destination);
  if(window.RushHomeMap)window.RushHomeMap.clearRoute();
@@ -538,10 +544,11 @@ function speak(text,force){
  window.Rush.speakNavigation(String(text).slice(0,190));
 }
 function testSpeech(){
+ if(!stopped()){showStatus('Estaciona para probar la voz.',true);return}
  if(!nativeApp||typeof window.Rush.speakNavigation!=='function'){
   showStatus('La voz necesita el APK Android',true);return;
  }
- window.Rush.speakNavigation('Prueba de voz de Rush Launcher. En doscientos metros, gira a la derecha.');
+ if(window.Rush.testNavigationVoicePro)window.Rush.testNavigationVoicePro();else window.Rush.speakNavigation('Prueba de voz de Rush Launcher. En doscientos metros, gira a la derecha.');
 }
 window.rushTtsStatus=function(state,message){
  var text=String(message||'').slice(0,140);
@@ -633,9 +640,11 @@ function updateGuidance(){
 
   if(voiceEnabled && speed>5 && Date.now()-speedAt<6000 && (accuracy<=70||externalGpsFresh())){
    var stage=smart.voiceStage(d,speed,voiceStage);
-   if(stage){
+   if(stage&&voicePro.allowed(stage,voiceConfig.frequency)&&voiceGate.accept(turn,stage,Date.now(),d)){
     voiceStage=stage;
-    if(nativeApp&&typeof window.Rush.speakRushManeuver==='function'&&Date.now()-lastPositionAt<=10000)
+    if(nativeApp&&typeof window.Rush.speakRushPro==='function'&&Date.now()-lastPositionAt<=10000)
+     window.Rush.speakRushPro(String(turn.type||''),String(turn.modifier||''),d,voicePro.phrase(turn,d));
+    else if(nativeApp&&typeof window.Rush.speakRushManeuver==='function'&&Date.now()-lastPositionAt<=10000)
      window.Rush.speakRushManeuver(String(turn.type||''),String(turn.modifier||''),d);
     else speak((stage==='short'?'En '+distanceLabel(d)+', ':'En aproximadamente '+distanceLabel(d)+', ')
       +message.text);
@@ -691,7 +700,7 @@ function updateSpeed(kmh,bearing){
 }
 function cancelRoute(){
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
- ++routeRequest;invalidateQuote();optionsAt=0;routeRetry.reset();write(retryStatus,'Sin cálculo pendiente.');clearRequestTimer();clearSaved();destination=null;route=null;routeBusy=false;
+ ++routeRequest;voiceGate=new voicePro.Gate();invalidateQuote();optionsAt=0;routeRetry.reset();write(retryStatus,'Sin cálculo pendiente.');clearRequestTimer();clearSaved();destination=null;route=null;routeBusy=false;
  currentStep=0;voiceStage='';offRouteCount=0;
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
  routeOptions=[];selectedOption=0;lastTrafficRefresh=0;

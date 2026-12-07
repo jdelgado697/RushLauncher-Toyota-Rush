@@ -16,6 +16,10 @@ final class RushOfflineVoice {
     private final Report report;
     private MediaPlayer player;
     private int generation;
+    private float volume=1f;
+    private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable deadline;
+    void setVolume(float v){volume=Math.max(0f,Math.min(1f,v));}
     RushOfflineVoice(Context context,Runnable acquire,Runnable release,Report report){
         this.context=context;this.acquire=acquire;this.release=release;this.report=report;
     }
@@ -55,15 +59,17 @@ final class RushOfflineVoice {
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             p.setDataSource(afd.getFileDescriptor(),afd.getStartOffset(),afd.getLength());
-            p.setOnPreparedListener(mp->{if(token!=generation||player!=mp)return;try{acquire.run();mp.start();report.send("speaking","Rush Voice offline · audio enviado a multimedia");}catch(Exception e){stop();report.send("error","No se pudo reproducir voz offline.");}});
+            p.setOnPreparedListener(mp->{if(token!=generation||player!=mp)return;try{acquire.run();mp.setVolume(volume,volume);mp.start();report.send("speaking","Rush Voice offline · audio enviado a multimedia");}catch(Exception e){stop();report.send("error","No se pudo reproducir voz offline.");}});
             p.setOnCompletionListener(mp->{if(token==generation&&player==mp){stop();report.send("ready","Rush Voice offline lista · sin TTS Android");}});
             p.setOnErrorListener((mp,what,extra)->{if(token==generation&&player==mp){stop();report.send("error","Error de audio Rush: "+what+"/"+extra);}return true;});
             report.send("loading","Preparando voz española offline…");
+            deadline=()->{if(token==generation&&player==p){stop();report.send("error","Tiempo de reproducción offline agotado.");}};handler.postDelayed(deadline,12000L);
             p.prepareAsync();
         }catch(Exception e){stop();report.send("error","No se pudo abrir audio Rush: "+e.getClass().getSimpleName());}
     }
     void stop(){
         generation++;
+        if(deadline!=null){handler.removeCallbacks(deadline);deadline=null;}
         MediaPlayer old=player;player=null;
         if(old!=null){try{old.release();}catch(Exception ignored){}}
         release.run();

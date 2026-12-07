@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-var keys=['rush_weather','rush_weather_4154','rush_drive_ui','rush_traffic_enabled_420','rush_home_voice','rush_save_osm_route','rush_nav_avoid_tolls','rush_nav_avoid_motorways','rush_nav_avoid_unpaved','rush_map_3d_4203','rush_os_lite','rush_os_prev3d','rush_voice_read','rush_theme','rush_map_style','rush_map_provider_420','rush_ui_style_v1','rush_ui_accent_v1','rush_user_name','rush_vehicle_tank_l','rush_vehicle_tire_history_v2','rush_performance_v1','rush_smart_dock_a','rush_smart_dock_b','rush_smart_widget','rush_traffic_quote_v1'];
+var keys=['rush_weather','rush_weather_4154','rush_drive_ui','rush_traffic_enabled_420','rush_home_voice','rush_save_osm_route','rush_nav_avoid_tolls','rush_nav_avoid_motorways','rush_nav_avoid_unpaved','rush_map_3d_4203','rush_os_lite','rush_os_prev3d','rush_voice_read','rush_theme','rush_map_style','rush_map_provider_420','rush_ui_style_v1','rush_ui_accent_v1','rush_user_name','rush_vehicle_tank_l','rush_vehicle_tire_history_v2','rush_performance_v1','rush_smart_dock_a','rush_smart_dock_b','rush_smart_widget','rush_traffic_quote_v1','rush_nav_voice_mode','rush_nav_voice_volume','rush_nav_voice_frequency','rush_nav_voice_duck'];
 var careKey='rush_vehicle_tire_history_v2',legacyKey='rush_vehicle_manual_tires_v1';
 function normalizeCare(raw){
  if(typeof raw!=='string'||raw.length>4096)throw Error('invalid history size');

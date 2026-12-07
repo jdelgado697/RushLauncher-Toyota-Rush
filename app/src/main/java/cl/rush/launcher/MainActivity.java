@@ -366,7 +366,13 @@ public class MainActivity extends Activity implements LocationListener {
     private TextToSpeech navSpeech;
     private RushOfflineVoice offlineVoice;
     private boolean navSpeechReady = false;
-    private final AudioManager.OnAudioFocusChangeListener navAudioFocusListener = change -> { };
+    private final AudioManager.OnAudioFocusChangeListener navAudioFocusListener = change -> { if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)runUi(()->stopNavigationSpeechInternal()); };
+    private String navVoiceMode="piper",activeUtterance=null;
+    private boolean navVoiceDuck=true,navSpeechLocal=false;
+    private float navVoiceVolume=1f;
+    private long navSpeechSequence=0L;
+    private Runnable navSpeechDeadline=null;
+    private String navFallbackType=null,navFallbackModifier=null;private double navFallbackMeters=0;
     private boolean navFocusHeld = false;
     private String pendingNavSpeech = null;
     private WebView webView;
@@ -1936,6 +1942,7 @@ public class MainActivity extends Activity implements LocationListener {
                 item.put("modifier",turn.optString("modifier","straight"));
                 item.put("road",step.optString("name",""));
                 item.put("meters",step.optDouble("distance",0));
+                int exit=turn.optInt("exit",0);if(exit>=1&&exit<=20)item.put("exit",exit);
                 double duration=step.optDouble("duration",Double.NaN);
                 if(Double.isFinite(duration)&&duration>=0)item.put("durationSeconds",duration);
                 out.put(item);
@@ -2154,6 +2161,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     // Voz 4.20.5: audio multimedia, test de ruta y diagnóstico TTS/audio separado.
     private void acquireNavigationAudioFocus(){
+        if(!navVoiceDuck||navFocusHeld)return;
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         if(audio==null)return;
         try{
@@ -2236,19 +2244,45 @@ public class MainActivity extends Activity implements LocationListener {
         if(offlineVoice==null)offlineVoice=new RushOfflineVoice(this,
             ()->acquireNavigationAudioFocus(),()->releaseNavigationAudioFocus(),
             (state,text)->reportNavigationSpeech(state,text));
+        offlineVoice.setVolume(navVoiceVolume);
         return offlineVoice;
     }
     private void speakNavigationInternal(String message) {
         if(message==null||message.trim().isEmpty())return;
-        offlineNavigationVoice().playLegacy(message);
+        stopNavigationSpeechInternal();offlineNavigationVoice().playLegacy(message);
     }
     private void speakNavigationManeuver(String type,String modifier,double meters){
-        offlineNavigationVoice().playManeuver(type,modifier,meters);
+        stopNavigationSpeechInternal();offlineNavigationVoice().playManeuver(type,modifier,meters);
+    }
+    private void configureNavigationVoiceInternal(String mode,int volume,boolean duck){
+        if(!"piper".equals(mode)&&!"android".equals(mode))return;
+        if(volume!=50&&volume!=75&&volume!=100)return;
+        if(!mode.equals(navVoiceMode)||navVoiceDuck!=duck||navVoiceVolume!=volume/100f)stopNavigationSpeechInternal();
+        navVoiceMode=mode;navVoiceVolume=volume/100f;navVoiceDuck=duck;
+        if("android".equals(mode)&&navSpeech==null)prepareAndroidSpeech(null);
+    }
+    private void speakRushProInternal(String type,String modifier,double meters,String phrase){
+        if(!Double.isFinite(meters)||meters<0||phrase==null||phrase.trim().isEmpty())return;
+        stopNavigationSpeechInternal();
+        if("android".equals(navVoiceMode)&&navSpeechReady&&navSpeechLocal){
+            navFallbackType=type;navFallbackModifier=modifier;navFallbackMeters=meters;
+            playNavigationSpeech(phrase.substring(0,Math.min(190,phrase.length())));
+        }else {offlineNavigationVoice().playManeuver(type,modifier,meters);if("android".equals(navVoiceMode)&&navSpeech==null)prepareAndroidSpeech(null);}
+    }
+    private void finishAndroidSpeech(String id,boolean failed){
+        if(id==null||!id.equals(activeUtterance))return;
+        activeUtterance=null;if(navSpeechDeadline!=null){mainHandler.removeCallbacks(navSpeechDeadline);navSpeechDeadline=null;}
+        releaseNavigationAudioFocus();
+        if(failed){reportNavigationSpeech("error","Voz Android interrumpida; respaldo Piper en próximos avisos.");navSpeechLocal=false;}
+        navFallbackType=null;navFallbackModifier=null;
     }
     // Optional platform TTS test, separate from the default embedded voice.
     private void speakAndroidSpeechInternal(String message) {
         if(message==null||message.trim().isEmpty())return;
         final String phrase=message.length()>220?message.substring(0,220):message;
+        prepareAndroidSpeech(phrase);
+    }
+    private void prepareAndroidSpeech(String phrase){
         if(navSpeech==null) {
             pendingNavSpeech=phrase;
             navSpeechReady=false;
@@ -2265,7 +2299,8 @@ public class MainActivity extends Activity implements LocationListener {
                     // impide que la voz quede en un stream silencioso del TBox.
                     navSpeech.setAudioAttributes(new AudioAttributes.Builder()
                         .setLegacyStreamType(AudioManager.STREAM_MUSIC).build());
-                    navSpeech.setSpeechRate(1.02f);
+                    navSpeech.setSpeechRate(.96f);
+                    navSpeech.setPitch(1f);
                     int lang=navSpeech.setLanguage(new Locale("es","CL"));
                     if(lang==TextToSpeech.LANG_MISSING_DATA||lang==TextToSpeech.LANG_NOT_SUPPORTED)
                         lang=navSpeech.setLanguage(new Locale("es","ES"));
@@ -2273,6 +2308,16 @@ public class MainActivity extends Activity implements LocationListener {
                         lang=navSpeech.setLanguage(new Locale("es"));
                     navSpeechReady=lang!=TextToSpeech.LANG_MISSING_DATA
                         &&lang!=TextToSpeech.LANG_NOT_SUPPORTED;
+                    navSpeechLocal=false;
+                    if(navSpeechReady){try{
+                        android.speech.tts.Voice best=null;int score=-1;
+                        for(android.speech.tts.Voice v:navSpeech.getVoices()){
+                            if(v==null||v.isNetworkConnectionRequired()||!"es".equals(v.getLocale().getLanguage())||v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))continue;
+                            int rank=("CL".equals(v.getLocale().getCountry())?100:"MX".equals(v.getLocale().getCountry())||"US".equals(v.getLocale().getCountry())?70:30)+v.getQuality()/100;
+                            if(rank>score){score=rank;best=v;}
+                        }
+                        if(best!=null)navSpeechLocal=navSpeech.setVoice(best)==TextToSpeech.SUCCESS;
+                    }catch(Exception ignored){navSpeechLocal=false;}}
                     if(!navSpeechReady){
                         reportNavigationSpeech("error",
                             "No hay voz española instalada. Instala datos de voz en Ajustes Android.");
@@ -2285,16 +2330,10 @@ public class MainActivity extends Activity implements LocationListener {
                                 reportNavigationSpeech("speaking",
                                     "Motor de voz activo. Si no se oye, revisa volumen multimedia.");
                             }
-                            @Override public void onDone(String id) {
-                                releaseNavigationAudioFocus();
-                            }
-                            @Override public void onError(String id) {
-                                releaseNavigationAudioFocus();
-                                reportNavigationSpeech("error",
-                                    "El motor de voz no pudo reproducir audio. Revisa TTS Android.");
-                            }
+                            @Override public void onDone(String id) {runUi(()->finishAndroidSpeech(id,false));}
+                            @Override public void onError(String id) {runUi(()->finishAndroidSpeech(id,true));}
                         });
-                    reportNavigationSpeech("ready","Voz Android lista · salida multimedia");
+                    reportNavigationSpeech("ready",navSpeechLocal?"Voz española local Android lista":"Sin voz española local confirmada · navegación usa Piper");
                     if(pendingNavSpeech!=null){
                         String first=pendingNavSpeech;
                         pendingNavSpeech=null;
@@ -2309,7 +2348,7 @@ public class MainActivity extends Activity implements LocationListener {
             });
             return;
         }
-        if(navSpeechReady) {
+        if(navSpeechReady&&phrase!=null) {
             playNavigationSpeech(phrase);
         }else {
             pendingNavSpeech=phrase;
@@ -2321,17 +2360,23 @@ public class MainActivity extends Activity implements LocationListener {
     private void playNavigationSpeech(String phrase){
         if(navSpeech==null||!navSpeechReady)return;
         acquireNavigationAudioFocus();
-        int result=navSpeech.speak(phrase,TextToSpeech.QUEUE_FLUSH,null,
-            "rush-turn-"+System.currentTimeMillis());
+        final String id="rush-turn-"+(++navSpeechSequence);activeUtterance=id;
+        Bundle params=new Bundle();params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,navVoiceVolume);
+        if(navSpeechDeadline!=null)mainHandler.removeCallbacks(navSpeechDeadline);
+        navSpeechDeadline=()->{if(id.equals(activeUtterance)){finishAndroidSpeech(id,true);if(navSpeech!=null)navSpeech.stop();}};mainHandler.postDelayed(navSpeechDeadline,12000L);
+        int result=navSpeech.speak(phrase,TextToSpeech.QUEUE_FLUSH,params,id);
         if(result==TextToSpeech.ERROR){
-            releaseNavigationAudioFocus();
+            String fallback=navFallbackType,modifier=navFallbackModifier;double meters=navFallbackMeters;
+            finishAndroidSpeech(id,true);
+            if(fallback!=null)offlineNavigationVoice().playManeuver(fallback,modifier,meters);
             reportNavigationSpeech("error",
                 "El motor TTS rechazó el audio. Comprueba ajustes de voz.");
         }
     }
 
     private void stopNavigationSpeechInternal() {
-        pendingNavSpeech=null;
+        pendingNavSpeech=null;activeUtterance=null;navFallbackType=null;navFallbackModifier=null;
+        if(navSpeechDeadline!=null){mainHandler.removeCallbacks(navSpeechDeadline);navSpeechDeadline=null;}
         if(offlineVoice!=null)offlineVoice.stop();
         if(navSpeech!=null)navSpeech.stop();
         releaseNavigationAudioFocus();
@@ -3078,6 +3123,9 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void speakRushManeuver(String type,String modifier,double meters){
             runUi(()->speakNavigationManeuver(type,modifier,meters));
         }
+        @JavascriptInterface public void configureNavigationVoice(String mode,int volume,boolean duck){runUi(()->configureNavigationVoiceInternal(mode,volume,duck));}
+        @JavascriptInterface public void speakRushPro(String type,String modifier,double meters,String phrase){runUi(()->speakRushProInternal(type,modifier,meters,phrase));}
+        @JavascriptInterface public void testNavigationVoicePro(){runUi(()->{if(!voiceStopped())return;stopNavigationSpeechInternal();if("android".equals(navVoiceMode)&&navSpeechReady&&navSpeechLocal)playNavigationSpeech("Prueba de voz de Rush. En doscientos metros, gira a la derecha hacia Avenida Colón.");else offlineNavigationVoice().playLegacy("prueba de voz");});}
         @JavascriptInterface public void testAndroidTts(){
             runUi(()->{stopNavigationSpeechInternal();
                 if(navSpeech!=null){navSpeech.shutdown();navSpeech=null;navSpeechReady=false;}
