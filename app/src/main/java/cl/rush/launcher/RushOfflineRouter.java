@@ -24,24 +24,27 @@ final class RushOfflineRouter {
     private final Context context;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy=new AtomicBoolean();
+    private volatile String status="Sin cálculo local";
     RushOfflineRouter(Context c){context=c.getApplicationContext();}
     boolean installed(){
         try{return context.getPackageManager().getApplicationInfo(PACKAGE,0).enabled;}
         catch(Exception e){return false;}
     }
+    String status(){return status;}
     void close(){worker.shutdownNow();}
     JSONObject route(double aLat,double aLon,double bLat,double bLon,int heading,boolean tolls,boolean motorways,boolean unpaved) throws Exception{
         if(!installed())throw new IllegalStateException("BRouter no instalado");
         if(!busy.compareAndSet(false,true))throw new IllegalStateException("Motor local ocupado");
+        status="Calculando ruta local…";
         Future<JSONObject> task;
         try{task=worker.submit(()->{
             try{return calculate(aLat,aLon,bLat,bLon,heading,tolls,motorways,unpaved);}
             finally{busy.set(false);}
         });}catch(Exception e){busy.set(false);throw e;}
-        try{return task.get(55,TimeUnit.SECONDS);}
-        catch(TimeoutException e){task.cancel(true);throw new IllegalStateException("Tiempo de cálculo local agotado");}
+        try{JSONObject result=task.get(55,TimeUnit.SECONDS);status="Último cálculo local correcto; cobertura de otros trayectos no comprobada";return result;}
+        catch(TimeoutException e){status="Tiempo de cálculo local agotado";task.cancel(true);throw new IllegalStateException("Tiempo de cálculo local agotado");}
         catch(InterruptedException e){task.cancel(true);Thread.currentThread().interrupt();throw e;}
-        catch(ExecutionException e){Throwable cause=e.getCause();if(cause instanceof Exception)throw (Exception)cause;throw new IllegalStateException("Motor local sin respuesta");}
+        catch(ExecutionException e){status="Cálculo local fallido: revisa segmentos y perfil";Throwable cause=e.getCause();if(cause instanceof Exception)throw (Exception)cause;throw new IllegalStateException("Motor local sin respuesta");}
     }
     private JSONObject calculate(double aLat,double aLon,double bLat,double bLon,int heading,boolean tolls,boolean motorways,boolean unpaved) throws Exception{
         CountDownLatch ready=new CountDownLatch(1);

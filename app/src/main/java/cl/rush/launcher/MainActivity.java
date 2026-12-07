@@ -2832,6 +2832,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public int offlineRouteMode(){return offlineRoutingMode();}
         @JavascriptInterface public boolean offlineRouteAvailable(){return canRouteOffline();}
         @JavascriptInterface public boolean offlineRouterInstalled(){return offlineRouter!=null&&offlineRouter.installed();}
+        @JavascriptInterface public String offlineRouterStatus(){return offlineRouter==null?"Motor local no disponible":offlineRouter.status();}
         @JavascriptInterface public void offlineRouteModeSet(int mode){runUi(()->{if(mode>=0&&mode<=2&&voiceStopped())getSharedPreferences("rush_offline_routing_v1",MODE_PRIVATE).edit().putInt("mode",mode).commit();});}
         @JavascriptInterface public void offlineRouterOpen(){runUi(()->{
             if(!voiceStopped()){message("Estaciona con lectura reciente de velocidad.");return;}

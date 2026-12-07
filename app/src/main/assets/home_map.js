@@ -50,16 +50,16 @@ function animateBearing(now){
  if(t<1)bearingFrame=requestAnimationFrame(animateBearing);else bearingMotion=null;
 }
 var offlineAvailable=!!(window.Rush&&typeof window.Rush.offlineMapAvailable==='function'&&window.Rush.offlineMapAvailable());
-var hasInternet=true,lastNetworkCheck=0,offlineMode=false,offlineReady=false;
+var hasInternet=true,lastNetworkCheck=0,offlineMode=false,offlineReady=false,networkPolicy=new RushOfflinePolicy.Network();
 var offlineChip=document.getElementById('homeMapOfflineChip');
 function localTileUrl(z,x,y){return 'https://rush-offline.local/'+z+'/'+x+'/'+y+'.png'}
 function checkNetwork(){
- if(Date.now()-lastNetworkCheck<5000)return;
+ if(Date.now()-lastNetworkCheck<3000)return;
  lastNetworkCheck=Date.now();
  if(window.Rush&&typeof window.Rush.hasValidatedInternet==='function'){
   try{hasInternet=!!window.Rush.hasValidatedInternet()}catch(e){hasInternet=navigator.onLine}
  }else hasInternet=navigator.onLine;
- offlineMode=offlineAvailable&&!hasInternet;
+ offlineMode=offlineAvailable&&!networkPolicy.sample(hasInternet,Date.now());
  if(window.Rush&&typeof window.Rush.offlineMapReady==='function'){
   try{offlineReady=!!window.Rush.offlineMapReady()}catch(e){}
  }
@@ -126,7 +126,7 @@ try {
 }catch(e){}
 function validTomtomKey(){return /^[A-Za-z0-9_-]{12,128}$/.test(tomtomKey)}
 if(!validTomtomKey()){mapProvider='osm';trafficEnabled=false;}
-function trafficReady(){return trafficEnabled&&validTomtomKey()&&!offlineMode}
+function trafficReady(){return trafficEnabled&&validTomtomKey()&&!offlineMode&&hasInternet}
 function currentMapTheme(){return document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'}
 function baseTileUrl(z,x,y){
  if(offlineMode)return localTileUrl(z,x,y);
@@ -364,13 +364,13 @@ function render(){
     img.referrerPolicy='strict-origin-when-cross-origin';
     img.style.transition='none';
     img.dataset.xyz=key;img.dataset.generation=String(tileGeneration);img.dataset.source=offlineMode?'offline':mapProvider;img.style.visibility='hidden';img.style.zIndex='1';
-    img.onload=function(){if(this.naturalWidth>0&&tiles[this.dataset.xyz]===this){this.dataset.ready='yes';this.style.visibility='visible';queueDraw()}};
+    img.onload=function(){if(tiles[this.dataset.xyz]!==this)return;if(!RushOfflinePolicy.tileValid(this.naturalWidth,this.naturalHeight)){this.onerror();return}this.dataset.ready='yes';delete this.dataset.attempt;this.style.visibility='visible';queueDraw()};
     img.onerror=function(){
        if(tiles[this.dataset.xyz]!==this)return;
        this.dataset.ready='no';this.style.visibility='hidden';
        var next=window.RushNavGeometry?window.RushNavGeometry.nextTileSource(this.dataset.source,offlineAvailable,offlineMode):(this.dataset.source==='tomtom'&&!offlineMode?'osm':offlineAvailable&&this.dataset.source!=='offline'?'offline':null);
        if(next){this.dataset.source=next;this.dataset.fallback=next;this.src=(next==='osm'?'https://tile.openstreetmap.org/':'https://rush-offline.local/')+this.dataset.xyz+'.png';}
-       else {this.dataset.retryAt=String(Date.now()+15000);}
+       else {var attempt=(Number(this.dataset.attempt)||0)+1;this.dataset.attempt=String(attempt);this.dataset.retryAt=String(Date.now()+RushOfflinePolicy.tileDelay(attempt));}
        lastMapError=Date.now();queueDraw();
      };
      tiles[key]=img;layer.appendChild(img);
@@ -425,6 +425,7 @@ function render(){
  var visibleRetained=retained.some(function(img){return img.style.visibility!=='hidden'});
  host.classList.toggle('home-map-has-tiles',coverageReady>0||visibleRetained);
  host.classList.toggle('rush-map-incomplete',coverageTotal===0||coverageReady<coverageTotal);
+ var diagnostic=document.getElementById('rushOfflineCoverage');if(diagnostic){var localCount=Object.keys(names).filter(function(k){return tiles[k]&&tiles[k].dataset.ready==='yes'&&tiles[k].dataset.source==='offline'}).length;setText(diagnostic,(offlineMode?'Modo local':'Modo online')+' · BD '+(offlineReady?'lista':offlineAvailable?'preparando/no disponible':'ausente')+' · '+coverageReady+'/'+coverageTotal+' teselas cargadas · '+localCount+' locales');}
  var loading=document.getElementById('rushMapCoverage');if(loading){loading.hidden=coverageTotal>0&&coverageReady===coverageTotal;setText(loading,coverageReady||visibleRetained?'Actualizando cartografía…':'Cartografía no disponible · comprobando conexión');}
  host.classList.toggle('rush-stable-route',routeCoords.length>=2);
  if(window.Rush3D&&routeCoords.length<2){
@@ -777,8 +778,8 @@ setInterval(function(){
 // Cambiar entre fuentes raster online y locales cuando se va la señal 4G.
 setInterval(function(){
  if(document.hidden||!host.offsetWidth)return;
- var before=offlineMode,wasReady=offlineReady;
+ var before=offlineMode,wasReady=offlineReady,wasOnline=hasInternet;
  lastNetworkCheck=0;checkNetwork();
- if(before!==offlineMode||wasReady!==offlineReady)queueDraw();
-},7000);
+ if(before!==offlineMode||wasReady!==offlineReady||wasOnline!==hasInternet)queueDraw();
+},3000);
 })();

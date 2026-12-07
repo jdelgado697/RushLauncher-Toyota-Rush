@@ -38,7 +38,7 @@ final class OfflineChileTiles {
     };
     private volatile boolean ready=false;
     private volatile boolean assetPresent=false;
-    private volatile boolean copyFailed=false;
+    private volatile long nextOpenAt=0L;private int openFailures=0;private boolean closed=false;
     OfflineChileTiles(Context c){
         context=c.getApplicationContext();
         try(InputStream in=context.getAssets().open(ASSET)){assetPresent=true;}
@@ -48,7 +48,7 @@ final class OfflineChileTiles {
     boolean ready(){return ready;}
     void warmUp(){open();}
     private synchronized void open(){
-        if(ready||!assetPresent||copyFailed)return;
+        if(closed||ready||!assetPresent||android.os.SystemClock.elapsedRealtime()<nextOpenAt)return;
         File file=new File(context.getFilesDir(),"chile_offline_4208.db");
         File tmp=new File(context.getFilesDir(),"chile_offline_4208.db.part");
         try{
@@ -69,8 +69,8 @@ final class OfflineChileTiles {
                 if(!cur.moveToFirst()||cur.getInt(0)<20000)
                     throw new IllegalStateException("BD de Chile incompleta");
             }
-            ready=true;
-        }catch(Exception e){copyFailed=true;if(db!=null){try{db.close();}catch(Exception ignored){}}db=null;}
+            ready=true;openFailures=0;nextOpenAt=0L;
+        }catch(Exception e){openFailures=Math.min(5,openFailures+1);nextOpenAt=android.os.SystemClock.elapsedRealtime()+Math.min(120000L,10000L*(1L<<(openFailures-1)));if(db!=null){try{db.close();}catch(Exception ignored){}}db=null;}
     }
     synchronized org.json.JSONArray searchPlaces(String query,double lat,double lon){
         org.json.JSONArray items=new org.json.JSONArray();
@@ -212,7 +212,7 @@ final class OfflineChileTiles {
                         anchorX,anchorY-5,p);
                 }
             }
-        }catch(Exception ignored){}
+        }catch(Exception ignored){bitmap.recycle();return transparentPng();}
         if(z<=13)drawPlaces(canvas,z,tx,ty,west,east,south,north);
         ByteArrayOutputStream result=new ByteArrayOutputStream(12000);
         bitmap.compress(Bitmap.CompressFormat.PNG,85,result);
@@ -265,7 +265,7 @@ final class OfflineChileTiles {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWc8AAAAASUVORK5CYII=",0);
     }
     synchronized void close(){
-        cache.evictAll();
+        closed=true;cache.evictAll();
         if(db!=null){db.close();db=null;}
         ready=false;
     }

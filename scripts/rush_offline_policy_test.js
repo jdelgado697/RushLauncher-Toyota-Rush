@@ -1,0 +1,5 @@
+const assert=require('assert'),p=require('../app/src/main/assets/rush_offline_policy.js');
+let n=new p.Network();assert.equal(n.sample(true,0),true);assert.equal(n.sample(false,1000),true);assert.equal(n.sample(true,2000),true);assert.equal(n.sample(false,3000),true);assert.equal(n.sample(false,5000),false);assert.equal(n.sample(true,6000),false);assert.equal(n.sample(false,9000),false);assert.equal(n.sample(true,10000),false);assert.equal(n.sample(true,18000),true);
+let r=new p.Retry();assert(r.ready('local',0));assert.equal(r.fail(0),10000);assert(!r.ready('local',9999));assert(r.ready('local',10000));assert.equal(r.fail(10000),30000);assert(r.ready('online',10001));assert.equal(r.fail(10001),20001);r.reset();assert(r.ready('online',0));
+assert(!p.tileValid(1,1));assert(!p.tileValid(256,1));assert(p.tileValid(256,256));assert.equal(p.tileDelay(1),15000);assert.equal(p.tileDelay(9),120000);
+console.log('Offline policy: connection hysteresis, retry backoff and invalid tile tests passed');

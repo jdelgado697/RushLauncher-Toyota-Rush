@@ -27,6 +27,10 @@ var lastOffRouteSampleAt=0;
 var routeOptions=[],selectedOption=0,lastTrafficRefresh=0,etaProfile=null,etaQuote=null,quotePending=null,quoteSeq=0,lastQuoteAttempt=0,optionsAt=0;
 var smart=window.RushSmartRouting,quoteToggle=$('rushTrafficQuote'),quoteStatus=$('rushTrafficQuoteStatus');
 var navOffline=false,networkChecked=0,lastNet=false,stepAlong=[],resumePending=null;
+var routeRetry=new RushOfflinePolicy.Retry(),retryStatus=$('rushOfflineRetryStatus');
+function retryKey(){var mode=0;try{mode=Number(window.Rush.offlineRouteMode())||0}catch(e){}return (internet()?'online':'offline')+':'+mode+':'+offlineAvailable()}
+function routeFailure(){routeRetry.fail(Date.now());write(retryStatus,'Cálculo no confirmado. Reintento limitado para proteger conexión y batería.')}
+function routeSuccess(){routeRetry.reset();write(retryStatus,'Ruta confirmada. Sin reintento pendiente.')}
 var savedKey='rush_active_osm_route_424',saveToggle=$('rushSaveOfflineRoute'),resumeButton=$('rushResumeOfflineRoute'),routeState=$('rushOfflineRouteState');
 function internet(){
  if(Date.now()-networkChecked<3000)return lastNet;
@@ -419,7 +423,7 @@ function selectDestination(lat,lon,name){
  if(optionsButton)optionsButton.hidden=true;
  if(peek)showing(peek,false);
  host.classList.remove('has-active-route');
- lastRouteAt=0;lastReroute=0;routeOrigin=null;invalidateQuote();optionsAt=0;
+ lastRouteAt=0;lastReroute=0;routeOrigin=null;invalidateQuote();optionsAt=0;routeRetry.reset();
  destination={lat:lat,lon:lon,name:name||'Destino seleccionado'};
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.selected(destination);
  if(window.RushHomeMap)window.RushHomeMap.clearRoute();
@@ -437,12 +441,13 @@ function requestRoute(rerouting){
  if(!internet()&&!offlineAvailable()){showStatus(route?'Sin internet: se conserva la ruta calculada.':'Sin internet: configura BRouter y sus segmentos o recupera una ruta guardada.',false);return;}
  if(!nativeApp){showStatus('Cálculo de rutas disponible solo en el APK Android',false);return}
  var now=Date.now();
+ if(!routeRetry.ready(retryKey(),now))return;
  // Límites conservadores de uso para APIs externas; no consultar cada GPS.
  if(now-lastRouteAt<(rerouting?10000:9000))return;
  routeBusy=true;lastRouteAt=now;
  if(window.RushRecovery)window.RushRecovery.event(rerouting?'route_reroute':'route_request',0);
  var token=++routeRequest;
- clearRequestTimer();requestTimer=setTimeout(function(){if(routeBusy&&routeRequest===token){routeBusy=false;++routeRequest;showStatus('Proveedor sin respuesta. '+(route?'Se conserva la ruta anterior.':'Reintenta con GPS e internet disponibles.'),false)}},120000);
+ clearRequestTimer();requestTimer=setTimeout(function(){if(routeBusy&&routeRequest===token){routeBusy=false;++routeRequest;routeFailure();showStatus('Proveedor sin respuesta. '+(route?'Se conserva la ruta anterior.':'Reintenta con GPS e internet disponibles.'),false)}},120000);
  showStatus(rerouting?'Fuera de ruta: recalculando…':'Calculando ruta hacia '+destination.name+'…',false);
  var key=ttKey(),flags=preferences();
  var heading=speed>=8&&Date.now()-lastBearingAt<5000?Math.round((lastBearing+360)%360)%360:-1;
@@ -467,12 +472,13 @@ window.rushHomeRoute=function(reply){
  clearRequestTimer();routeBusy=false;
  if(!destination)return;
  if(!routeResultValid(reply)){
+  routeFailure();
   if(window.RushRecovery)window.RushRecovery.event('route_failed',0);
   showStatus((reply.message||'No se pudo calcular ruta')+
     '. Comprueba conexión y clave TomTom; reintenta con el vehículo detenido.',false);
   return;
  }
- if(!freshGps()){showStatus('GPS sin actualizar. Se verificará una nueva ruta al recuperar señal.',false);return}
+ if(!freshGps()){routeFailure();showStatus('GPS sin actualizar. Se verificará una nueva ruta al recuperar señal.',false);return}
  var candidates=[reply];
  if(Array.isArray(reply.alternatives))reply.alternatives.forEach(function(a){if(routeResultValid(a))candidates.push(a)});
  if(routeOrigin&&fix){
@@ -481,9 +487,9 @@ window.rushHomeRoute=function(reply){
    var entry=RushNavGeometry.entry(fix,candidate.geometry,heading,routeOrigin,speed,(Date.now()-routeOrigin.at)/1000);
    if(!entry)return false;candidate._rushEntry=entry;return true;
   });
-  if(!candidates.length){if(window.RushRecovery)window.RushRecovery.event('route_rejected',0);showStatus('Respuesta incompatible con la posición o rumbo actual. Conservando ruta anterior; se reintentará si continúa el desvío.',false);return;}
+  if(!candidates.length){routeFailure();if(window.RushRecovery)window.RushRecovery.event('route_rejected',0);showStatus('Respuesta incompatible con la posición o rumbo actual. Conservando ruta anterior; se reintentará si continúa el desvío.',false);return;}
  }
- candidates=smart.rank(candidates);optionsAt=Date.now();reply=candidates[0];routeOptions=[reply];
+ routeSuccess();candidates=smart.rank(candidates);optionsAt=Date.now();reply=candidates[0];routeOptions=[reply];
  candidates.slice(1).forEach(function(alt){if(routeOptions.length<3&&routeResultValid(alt))routeOptions.push(alt)});
  chooseAlternative(0);
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.accepted(destination);
@@ -668,7 +674,7 @@ function updateFix(lat,lon,acc){
      offRouteCount=off>RushNavGeometry.deviation(accuracy,externalGpsFresh())?offRouteCount+1:0;lastOffRouteSampleAt=Date.now();
     }
    if(offRouteCount>=4&&(internet()||offlineAvailable())&&!routeBusy&&Date.now()-lastReroute>12000){
-    offRouteCount=0;lastReroute=Date.now();requestRoute(true);
+    if(routeRetry.ready(retryKey(),Date.now())){offRouteCount=0;lastReroute=Date.now();requestRoute(true);}
    }
   }else offRouteCount=0;
   // Traffic quotes never replace the active route.
@@ -685,7 +691,7 @@ function updateSpeed(kmh,bearing){
 }
 function cancelRoute(){
  if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
- ++routeRequest;invalidateQuote();optionsAt=0;clearRequestTimer();clearSaved();destination=null;route=null;routeBusy=false;
+ ++routeRequest;invalidateQuote();optionsAt=0;routeRetry.reset();write(retryStatus,'Sin cálculo pendiente.');clearRequestTimer();clearSaved();destination=null;route=null;routeBusy=false;
  currentStep=0;voiceStage='';offRouteCount=0;
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
  routeOptions=[];selectedOption=0;lastTrafficRefresh=0;
@@ -752,6 +758,6 @@ window.RushHomeNavigation={
  },
  isActive:function(){return !!route}
 };
-setInterval(function(){var locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado',true);}if(!freshGps()){write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);
+setInterval(function(){var locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(destination&&!route&&!routeBusy&&freshGps())requestRoute(false);if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado · ruta activa conservada',true);}if(!freshGps()){write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);
 if(!nativeApp)showStatus('La búsqueda y rutas requieren instalar Rush Launcher en el Carlinkit',false);
 })();
