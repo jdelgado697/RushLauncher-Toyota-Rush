@@ -4,7 +4,7 @@ var $=function(id){return document.getElementById(id)},R=window.Rush;
 var panel=$('settingsPanel'),nav=$('rushOSNav');if(!panel||!nav)return;
 var sheet=panel.querySelector('.sheet'),overview=$('rushOSOverview'),sections=[],lastCore=0,obdAt=0,obdOk=false,profile=$('osLite'),map3d=$('homeMap3d');
 var original3d=true,perf=window.RushPerformance,perfSelect=$('osPerformanceMode');
-function perfStatus(){if(perf)text('osPerformanceActive','Perfil activo: '+(perf.effective()==='economy'?'Ahorro gráfico · interpolación hasta 10 Hz':'Fluido · interpolación hasta 20 Hz')+(perf.getMode()==='auto'?' · automático':''));}
+function perfStatus(){if(perf)text('osPerformanceActive','Perfil activo: '+(perf.effective()==='economy'?'Ahorro gráfico · animación 2D hasta 15 Hz':'Fluido · animación 2D hasta 30 Hz')+(perf.getMode()==='auto'?' · automático':''));}
 if(perf&&perfSelect){perfSelect.value=perf.getMode();perfSelect.onchange=function(){perf.setMode(perfSelect.value);perfStatus()};perfStatus()}
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -72,5 +72,5 @@ if(profile.checked)applyLite(true,true);
 profile.onchange=function(){save('rush_os_lite',profile.checked?'yes':'no');applyLite(profile.checked,false)};
 window.RushOS={select:select,obd:obd};
 select('overview');
-setInterval(function(){if(document.hidden)return;renderHeader();if(lastCore&&Date.now()-lastCore>15000)text('osFreshness','Última comprobación antigua. Pulsa Comprobar servicios.');},5000);
+setInterval(function(){if(document.hidden)return;renderHeader();if(!panel.hidden&&window.RushHomeMap&&window.RushHomeMap.performanceStats){var s=window.RushHomeMap.performanceStats();text('osMapPerformance','Sesión · '+s.visual+' cuadros ligeros / '+s.full+' redibujados · '+s.meanRenderMs.toFixed(1)+' ms JS por redibujado · '+s.reused+' teselas reutilizadas (no FPS).')}if(lastCore&&Date.now()-lastCore>15000)text('osFreshness','Última comprobación antigua. Pulsa Comprobar servicios.');},5000);
 })();
