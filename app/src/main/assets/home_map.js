@@ -127,7 +127,7 @@ try {
 function validTomtomKey(){return /^[A-Za-z0-9_-]{12,128}$/.test(tomtomKey)}
 if(!validTomtomKey()){mapProvider='osm';trafficEnabled=false;}
 function trafficReady(){return trafficEnabled&&validTomtomKey()&&!offlineMode&&hasInternet}
-function currentMapTheme(){return document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'}
+function currentMapTheme(){return window.RushNavigationInterface?window.RushNavigationInterface.mapTheme():(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light')}
 function baseTileUrl(z,x,y){
  if(offlineMode)return localTileUrl(z,x,y);
  if(mapProvider!=='tomtom'||!validTomtomKey())
