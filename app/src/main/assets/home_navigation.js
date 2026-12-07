@@ -309,6 +309,7 @@ function addResults(items,caption){
   var sub=document.createElement('small');sub.textContent=String(item.detail||'Toca para iniciar ruta').slice(0,105);
   btn.appendChild(name);btn.appendChild(sub);
   btn.addEventListener('click',function(){
+   if(item.intelligent&&window.RushDriveIntelligence){window.RushDriveIntelligence.select(item);return}
    clearResults();
    query.value=String(item.name||'Destino').slice(0,100);
    query.blur();
@@ -332,7 +333,9 @@ function scheduleSuggestions(){
   return !key||(x.name+' '+x.detail).toLowerCase().indexOf(key)>=0;
  });
  if(q.length<3){
-  addResults(matching,'Destinos recientes');
+  var intelligent=window.RushDriveIntelligence?window.RushDriveIntelligence.suggestions(q):[];
+  var combined=intelligent.concat(matching.filter(function(x){return !intelligent.some(function(p){return meters(p,x)<20})}));
+  addResults(combined,intelligent.length?'Favoritos y destinos frecuentes · recientes':'Destinos recientes');
   return;
  }
  if(matching.length)addResults(matching,'Destinos recientes');
@@ -399,6 +402,7 @@ function selectDestination(lat,lon,name){
  host.classList.remove('has-active-route');
  lastRouteAt=0;
  destination={lat:lat,lon:lon,name:name||'Destino seleccionado'};
+ if(window.RushDriveIntelligence)window.RushDriveIntelligence.selected(destination);
  if(window.RushHomeMap)window.RushHomeMap.clearRoute();
  showing(guide,false);
  clearResults();
@@ -459,6 +463,7 @@ window.rushHomeRoute=function(reply){
  reply=candidates[0];routeOptions=[reply];
  candidates.slice(1).forEach(function(alt){if(routeOptions.length<3&&routeResultValid(alt))routeOptions.push(alt)});
  chooseAlternative(0);
+ if(window.RushDriveIntelligence)window.RushDriveIntelligence.accepted(destination);
  if(window.RushRecovery)window.RushRecovery.event('route_ready',routeOptions.length);
  host.classList.add('has-active-route');
  showing(status,false);
@@ -654,6 +659,7 @@ function updateSpeed(kmh,bearing){
  if(locked){query.blur();clearResults()}
 }
 function cancelRoute(){
+ if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
  ++routeRequest;clearSaved();destination=null;route=null;routeBusy=false;
  currentStep=0;voiceStage='';offRouteCount=0;
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;

@@ -14,7 +14,7 @@ function category(el){
  if(id==='rushSmartDashboardSettings'||id==='rushStyleSettings'||t==='Apariencia')return 'appearance';
  if(id==='rushVehiclePro'||id==='rushGuardian'||id==='vehicleLightsSettings')return 'vehicle';
  if(id==='rushStartupCenter'||id==='rushVoiceSettings')return 'media';
- if(id==='rushNavRoutingSettings'||/GPS del iPhone|Ubicación y datos|Chile sin internet|Cartografía|Voz de navegación|Vista del mapa|Mapa ligero/.test(t))return 'navigation';
+ if(id==='rushDriveIntelligence'||id==='rushNavRoutingSettings'||/GPS del iPhone|Ubicación y datos|Chile sin internet|Cartografía|Voz de navegación|Vista del mapa|Mapa ligero/.test(t))return 'navigation';
  return 'system';
 }
 Array.prototype.forEach.call(sheet.children,function(el){
