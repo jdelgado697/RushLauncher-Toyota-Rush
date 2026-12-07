@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 5.8.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 5.9.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 5.8.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 5.9.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1377,6 +1377,8 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 }
  .rush-trip-mini{display:flex;justify-content:space-around;align-items:center;gap:4px;width:100%;padding:3px 4px;border:1px solid var(--line, #7180a0);border-radius:8px;background:transparent;color:inherit;font-size:10px;line-height:1.15;cursor:pointer}
  .rush-trip-mini span{display:flex;flex-direction:column;min-width:0;white-space:nowrap}.rush-trip-mini strong{font-size:12px;font-weight:800}
+ #rushSmartWidget[data-smart-widget="trip"] [data-smart-group]:not([data-smart-group="trip"]),#rushSmartWidget[data-smart-widget="vehicle"] [data-smart-group]:not([data-smart-group="vehicle"]),#rushSmartWidget[data-smart-widget="navigation"] [data-smart-group]:not([data-smart-group="navigation"]){display:none}
+ #rushSmartWidget strong{overflow:hidden;text-overflow:ellipsis;max-width:100%}
  .rush-trip-title{font-size:15px;margin:10px 0 5px}
  #rushTripDashboard{margin-bottom:8px}
 
@@ -1436,7 +1438,7 @@ html.rush-perf-economy .glass,html.rush-perf-economy .dock,html.rush-perf-econom
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">5.8.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">5.9.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1469,7 +1471,7 @@ html.rush-perf-economy .glass,html.rush-perf-economy .dock,html.rush-perf-econom
    <span>Motor <strong id="driveCoolantTemp">— °C</strong></span>
    <span>Batería <strong id="driveBattery">— V</strong></span>
   </div>
-  <button type="button" class="rush-trip-mini" data-action="obdDashboard" aria-label="Ver consumo y recorrido"><span>Viaje <strong id="tripHomeKm">—</strong></span><span>Rend. <strong id="tripHomeEconomy">—</strong></span><span>Cabina <strong id="tripHomeCabin">—</strong></span></button>
+  <button type="button" id="rushSmartWidget" class="rush-trip-mini" data-smart-widget="trip" data-action="obdDashboard" aria-label="Ver consumo y recorrido"><span data-smart-group="trip">Viaje <strong id="tripHomeKm">—</strong></span><span data-smart-group="trip">Rend. <strong id="tripHomeEconomy">—</strong></span><span data-smart-group="trip">Cabina <strong id="tripHomeCabin">—</strong></span><span data-smart-group="vehicle">Motor <strong id="smartCoolant">—</strong></span><span data-smart-group="vehicle">Comb. <strong id="smartFuel">—</strong></span><span data-smart-group="vehicle">Batería <strong id="smartVoltage">—</strong></span><span data-smart-group="navigation">Navegación <strong id="smartRoute">Sin ruta</strong></span><span data-smart-group="navigation">Señal <strong id="smartGps">—</strong></span></button>
   <section class="home-climate glass" aria-label="Clima local" id="homeClimate">
    <div class="home-weather-head"><span class="wicon" id="weatherIcon">⛅</span><div class="home-weather-reading"><strong id="weatherTemp">—°</strong><span id="weatherDescription">Clima no activado</span></div></div>
    <div class="home-weather-bottom"><span id="weatherRange">Autoriza la ubicación para ver el tiempo</span><button type="button" id="weatherConsent" class="weather-activate" title="Activar o desactivar clima">Activar clima</button></div>
@@ -1596,8 +1598,8 @@ html.rush-perf-economy .glass,html.rush-perf-economy .dock,html.rush-perf-econom
 </main>
 <nav class="dock" aria-label="Accesos principales">
  <button class="dockbtn" type="button" data-action="home"><span class="dockicon auto"><svg class="icon"><use href="#i-auto"/></svg></span><span class="dock-label">Inicio</span></button>
- <button class="dockbtn" type="button" data-action="map"><span class="dockicon map"><svg class="icon"><use href="#i-pin"/></svg></span><span class="dock-label">Mapa</span></button>
- <button class="dockbtn" type="button" data-action="obdDashboard"><span class="dockicon bluetooth"><svg class="icon"><use href="#i-locate"/></svg></span><span class="dock-label">Tablero OBD</span></button>
+ <button id="smartDockA" class="dockbtn" type="button" data-action="map"><span class="dockicon map"><svg class="icon"><use href="#i-pin"/></svg></span><span class="dock-label">Mapa</span></button>
+ <button id="smartDockB" class="dockbtn" type="button" data-action="obdDashboard"><span class="dockicon bluetooth"><svg class="icon"><use href="#i-locate"/></svg></span><span class="dock-label">Tablero OBD</span></button>
  <button class="dockbtn" type="button" data-action="apps"><span class="dockicon"><svg class="icon"><use href="#i-apps"/></svg></span><span class="dock-label">Apps</span></button>
  <button class="dockbtn" type="button" data-action="settings"><span class="dockicon"><svg class="icon"><use href="#i-gear"/></svg></span><span class="dock-label">Ajustes</span></button>
 </nav>
@@ -1612,7 +1614,7 @@ html.rush-perf-economy .glass,html.rush-perf-economy .dock,html.rush-perf-econom
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 5.8.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 5.9.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1724,6 +1726,15 @@ html.rush-perf-economy .glass,html.rush-perf-economy .dock,html.rush-perf-econom
     </div>
     <p id="backupStatus" class="muted" role="status">Sin restauración pendiente.</p>
     <p class="muted">Solo restaura un archivo de confianza del mismo Toyota. Reemplaza los datos incluidos; no combina historiales. Los respaldos anteriores sin historial de neumáticos conservan el historial actual. Realiza primero un respaldo actual. Estaciona con velocidad reciente. Rush se reabre y verifica el guardado de las preferencias web.</p>
+  </div>
+  <div class="set-line" id="rushSmartDashboardSettings">
+    <h3>Smart Dashboard · accesos y widget</h3>
+    <label for="smartDockASelect" class="muted">Acceso rápido 1</label><select class="nameinput" id="smartDockASelect"><option value="map" selected>Mapa</option><option value="route">Buscar destino</option><option value="obdDashboard">Tablero OBD</option><option value="spotify">Spotify</option><option value="autokit">Android Auto / AutoKit</option></select>
+    <label for="smartDockBSelect" class="muted">Acceso rápido 2</label><select class="nameinput" id="smartDockBSelect"><option value="map">Mapa</option><option value="route">Buscar destino</option><option value="obdDashboard" selected>Tablero OBD</option><option value="spotify">Spotify</option><option value="autokit">Android Auto / AutoKit</option></select>
+    <label for="smartWidgetSelect" class="muted">Widget del tablero</label><select class="nameinput" id="smartWidgetSelect"><option value="auto">Automático</option><option value="trip">Viaje</option><option value="vehicle">Vehículo</option><option value="navigation">Navegación</option></select>
+    <div class="tile-buttons"><button id="smartDashboardSave" type="button" class="actionbtn highlight">Guardar tablero</button><button id="smartDashboardReset" type="button" class="actionbtn">Restablecer</button></div>
+    <p id="smartWidgetStatus" class="muted">Widget activo: Viaje</p><p id="smartDashboardStatus" class="muted" role="status">Configura los accesos estando estacionado.</p>
+    <p class="muted">Automático: prioriza ruta activa, luego datos del vehículo cuando el GPS informa movimiento sostenido, y Viaje en otros casos. Conserva Inicio, Apps, Ajustes y acceso al mapa desde el tablero. Sin datos recientes muestra —.</p>
   </div>
   <div class="set-line" id="rushOSPerformance">
     <h3>Rendimiento del Carlinkit</h3>
@@ -2271,4 +2282,5 @@ html.rush-perf-economy .glass,html.rush-perf-economy .dock,html.rush-perf-econom
 <script src="rush_offline_routing.js"></script>
 <script src="rush_backup.js"></script>
 <script src="rush_vehicle_pro.js"></script>
+<script src="rush_smart_dashboard.js"></script>
 </body></html>
