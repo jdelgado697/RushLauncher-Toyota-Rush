@@ -359,13 +359,9 @@ function render(){
     img.onload=function(){if(this.naturalWidth>0){this.dataset.ready='yes';this.style.visibility='visible';queueDraw()}};
     img.onerror=function(){
        this.dataset.ready='no';this.style.visibility='hidden';
-       if(this.dataset.source==='tomtom'&&!offlineMode){
-        this.dataset.source='osm';this.dataset.fallback='osm';
-        this.src='https://tile.openstreetmap.org/'+this.dataset.xyz+'.png';
-       }else if(offlineAvailable&&this.dataset.source!=='offline'){
-        this.dataset.source='offline';this.dataset.fallback='offline';
-        this.src='https://rush-offline.local/'+this.dataset.xyz+'.png';
-       }else {this.dataset.retryAt=String(Date.now()+15000);}
+       var next=window.RushNavGeometry?window.RushNavGeometry.nextTileSource(this.dataset.source,offlineAvailable,offlineMode):(this.dataset.source==='tomtom'&&!offlineMode?'osm':offlineAvailable&&this.dataset.source!=='offline'?'offline':null);
+       if(next){this.dataset.source=next;this.dataset.fallback=next;this.src=(next==='osm'?'https://tile.openstreetmap.org/':'https://rush-offline.local/')+this.dataset.xyz+'.png';}
+       else {this.dataset.retryAt=String(Date.now()+15000);}
        lastMapError=Date.now();queueDraw();
      };
      img.src=baseTileUrl(zoom,wrapped,y);

@@ -446,9 +446,10 @@ window.rushHomeRoute=function(reply){
     '. Comprueba conexión y clave TomTom; reintenta con el vehículo detenido.',false);
   return;
  }
+ if(!freshGps()){showStatus('GPS sin actualizar. Se verificará una nueva ruta al recuperar señal.',false);return}
  var candidates=[reply];
  if(Array.isArray(reply.alternatives))reply.alternatives.forEach(function(a){if(routeResultValid(a))candidates.push(a)});
- if(routeOrigin&&fix&&freshGps()){
+ if(routeOrigin&&fix){
   var heading=speed>=8&&Date.now()-lastBearingAt<5000?lastBearing:-1;
   candidates=candidates.filter(function(candidate){
    var entry=RushNavGeometry.entry(fix,candidate.geometry,heading,routeOrigin,speed,(Date.now()-routeOrigin.at)/1000);

@@ -69,7 +69,8 @@ function entry(point,coords,heading,origin,speed,elapsed){
  var result=match(point,coords,cum,0,hi,heading,null),b=result.best;
  return b&&b.offset<=65&&(heading<0||!Number.isFinite(heading)||b.turn<=85)?b:null;
 }
+function nextTileSource(source,offlineAvailable,offlineMode){if(source==='tomtom'&&!offlineMode)return 'osm';if(source!=='offline'&&offlineAvailable)return 'offline';return null}
 function deviation(accuracy,external){return external?65:Math.max(35,Math.min(85,knownAccuracy(accuracy)*1.5+15))}
-var api={project:project,steps:steps,compatible:compatible,knownAccuracy:knownAccuracy,validRoute:validRoute,cumulative:cumulative,match:match,entry:entry,advanceLimit:advanceLimit,deviation:deviation};
+var api={project:project,steps:steps,compatible:compatible,knownAccuracy:knownAccuracy,validRoute:validRoute,cumulative:cumulative,match:match,entry:entry,advanceLimit:advanceLimit,deviation:deviation,nextTileSource:nextTileSource};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushNavGeometry=api;
 })(typeof window!=='undefined'?window:this);

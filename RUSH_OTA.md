@@ -80,3 +80,5 @@ Favoritos locales y aprendizaje opcional (desactivado por defecto) de destinos c
 
 ## 6.1.0 — Navigation Engine Pro
 Seguimiento por corredor de avance y rumbo con ventana temporal, validación de prefijo desde origen solicitado y posición actual, umbral de desvío adaptativo 35–85 m (65 m NMEA sin precisión), cuatro muestras y enfriamiento 12 s; caducidad GPS 10 s, velocidad desconocida no habilita búsquedas. Validación de geometría y tiempo máximo de solicitud. Teselas prioritarias por centro, retención acotada y fallback TomTom → OSM → local sin bucles; recuperación parcial sostenida, fondo neutro y aviso de cobertura; tráfico solo sobre teselas TomTom cargadas. Sin nueva cartografía ni ETA de tráfico dinámica, sin promesa de eliminar todos los retrocesos o medir FPS. Prueba física pendiente. VersionCode 93, firma y mapa de 6.0.0.
+
+La respuesta de ruta que llega con GPS caducado se descarta y no se anuncia como válida; se reintenta con una lectura reciente respetando límites de solicitudes.

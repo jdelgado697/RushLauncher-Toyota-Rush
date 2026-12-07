@@ -20,3 +20,6 @@ assert(!g.entry({lat:0,lon:0},[ [0,0],[-.004,0],[-.004,.001],[0,.001],[0,0],[.01
 assert(g.entry({lat:0,lon:.0005},[[0,0],[.01,0]],90,{lat:0,lon:0},30,4));
 assert(g.advanceLimit(80,40)>g.advanceLimit(80,1));assert(g.deviation(10,false)<g.deviation(50,false));assert.equal(g.deviation(null,true),65);
 console.log('Navigation Engine Pro regression tests passed');
+
+assert.equal(g.nextTileSource('tomtom',true,false),'osm');assert.equal(g.nextTileSource('osm',true,false),'offline');assert.equal(g.nextTileSource('offline',true,false),null);assert.equal(g.nextTileSource('osm',false,false),null);assert.equal(g.nextTileSource('tomtom',true,true),'offline');
+console.log('Tile fallback regression tests passed');
