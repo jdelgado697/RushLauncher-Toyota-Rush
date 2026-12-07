@@ -435,6 +435,8 @@ public class MainActivity extends Activity implements LocationListener {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService weatherExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService navigationExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService trafficQuoteExecutor = Executors.newSingleThreadExecutor();
+    private volatile long lastTrafficQuoteAt=0L;
     private volatile boolean tlsProviderChecked = false;
     private volatile String tlsProviderStatus = "Sin comprobar";
     private final ExecutorService suggestionsExecutor = Executors.newSingleThreadExecutor();
@@ -1844,6 +1846,9 @@ public class MainActivity extends Activity implements LocationListener {
             step.put("road",instr.optString("street",""));
             step.put("text",instr.optString("message",""));
             step.put("meters",instr.optDouble("routeOffsetInMeters",0));
+            double offset=instr.optDouble("routeOffsetInMeters",Double.NaN),elapsed=instr.optDouble("travelTimeInSeconds",Double.NaN);
+            if(Double.isFinite(offset)&&offset>=0)step.put("routeOffsetMeters",offset);
+            if(Double.isFinite(elapsed)&&elapsed>=0)step.put("elapsedSeconds",elapsed);
             steps.put(step);
         }
         normalized.put("steps",steps);
@@ -1915,6 +1920,8 @@ public class MainActivity extends Activity implements LocationListener {
                 item.put("modifier",turn.optString("modifier","straight"));
                 item.put("road",step.optString("name",""));
                 item.put("meters",step.optDouble("distance",0));
+                double duration=step.optDouble("duration",Double.NaN);
+                if(Double.isFinite(duration)&&duration>=0)item.put("durationSeconds",duration);
                 out.put(item);
             }
         }
@@ -2554,6 +2561,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         weatherExecutor.shutdownNow();
         navigationExecutor.shutdownNow();
+        trafficQuoteExecutor.shutdownNow();
         suggestionsExecutor.shutdownNow();
         iconExecutor.shutdownNow();
         if (obdReader != null) obdReader.disconnect();
@@ -3092,6 +3100,19 @@ public class MainActivity extends Activity implements LocationListener {
                 boolean avoidMotorways,boolean avoidUnpaved,int requestId){
             if(requestId>0)fetchAdvancedHomeRoute(aLat,aLon,bLat,bLon,
                 apiKey,avoidTolls,avoidMotorways,avoidUnpaved,requestId);
+        }
+        @JavascriptInterface public synchronized void quoteHomeTraffic(double aLat,double aLon,double bLat,double bLon,String key,boolean tolls,boolean motorways,boolean unpaved,int requestId,int heading){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(requestId<=0||heading < -1||heading>=360||!validCoord(aLat,aLon)||!validCoord(bLat,bLon)||key==null||!key.matches("[A-Za-z0-9_-]{12,128}")||localRouteRequired()||(lastTrafficQuoteAt>0&&now-lastTrafficQuoteAt<300000L)){
+                navReplyWithRequest("rushHomeTrafficQuote",navError("Consulta no disponible o limitada."),requestId);return;
+            }
+            lastTrafficQuoteAt=now;
+            trafficQuoteExecutor.execute(()->{
+                try{
+                    JSONObject quote=normalizedTomTomRoutes(retrieveTomTomTrafficRoute(aLat,aLon,bLat,bLon,key,tolls,motorways,unpaved,heading));
+                    navReplyWithRequest("rushHomeTrafficQuote",quote,requestId);
+                }catch(Exception ignored){navReplyWithRequest("rushHomeTrafficQuote",navError("Tráfico no actualizado."),requestId);}
+            });
         }
         @JavascriptInterface public void routeHomeDirected(double aLat,double aLon,double bLat,double bLon,String key,boolean tolls,boolean motorways,boolean unpaved,int requestId,int heading){
             if(requestId>0&&heading>=-1&&heading<360)fetchAdvancedHomeRoute(aLat,aLon,bLat,bLon,key,tolls,motorways,unpaved,requestId,heading);

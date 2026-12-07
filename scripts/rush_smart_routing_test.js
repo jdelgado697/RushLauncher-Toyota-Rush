@@ -1,0 +1,14 @@
+const assert=require('assert'),r=require('../app/src/main/assets/rush_smart_routing.js'),g=require('../app/src/main/assets/nav_geometry.js');
+let p=r.profile({provider:'TomTom Traffic',meters:1000,seconds:200,steps:[{routeOffsetMeters:500,elapsedSeconds:150}]},[],1000);
+assert(p.segmented);assert.equal(r.remaining(p,500),50);assert.equal(r.remaining(p,750),25);
+let o=r.profile({provider:'OSRM FOSSGIS',meters:1000,seconds:200,steps:[{durationSeconds:150},{durationSeconds:50}]},[0,500],1000);
+assert(o.segmented);assert.equal(r.remaining(o,500),50);
+assert(!r.profile({provider:'OSRM',seconds:200,steps:[{durationSeconds:2}]},[0],1000).segmented);
+assert(r.voiceThresholds(100).early>r.voiceThresholds(30).early);assert.equal(r.voiceStage(200,80,''),'near');assert.equal(r.voiceStage(20,80,'near'),'short');assert.equal(r.voiceStage(150,80,'short'),null);
+assert.equal(r.rank([{seconds:80,meters:300},{seconds:60,meters:400}])[0].seconds,60);
+let a=[[0,0],[.01,0],[.02,0]],cum=g.cumulative(a),b=[[.01,0],[.02,0]];
+assert(r.agrees(a,cum,cum[1],b,g));assert(!r.agrees(a,cum,cum[1],[[.01,0],[.015,.001],[.02,0]],g));
+assert(!r.agrees(a,cum,cum[1],b.slice().reverse(),g));
+assert.equal(r.quoteRemaining(p,750,{at:1000,from:500,seconds:100},2000),50);
+assert.equal(r.quoteRemaining(p,750,{at:1000,from:500,seconds:100},400000),25);
+console.log('Smart Routing ETA, voice, alternatives and traffic agreement tests passed');
