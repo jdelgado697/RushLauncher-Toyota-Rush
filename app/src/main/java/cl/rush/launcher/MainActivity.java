@@ -160,7 +160,16 @@ public class MainActivity extends Activity implements LocationListener {
     private static final String NMEA_HOST = "host";
     private static final String NMEA_PORT = "port";
     private static final String NMEA_ENABLED = "enabled";
+    private final GpsPrecision gpsPrecision=new GpsPrecision();
     private volatile boolean nmeaFixRecentlyReceived = false;
+    private volatile String precisionReason="Esperando posición";
+    private volatile String precisionSource="Ninguno";
+    private volatile long precisionReportAt=0L;
+    private void precisionReport(String source,GpsPrecision.Decision d){
+        precisionReason=d.reason;precisionSource=source;
+        long now=android.os.SystemClock.elapsedRealtime();if(now-precisionReportAt<1000L)return;precisionReportAt=now;
+        try{JSONObject p=new JSONObject();p.put("source",source);p.put("reason",d.reason);p.put("accepted",gpsPrecision.accepted());p.put("rejected",gpsPrecision.rejected());p.put("valid",d.accepted);javascript("if(window.rushGpsPrecisionState)window.rushGpsPrecisionState("+p.toString()+");");}catch(Exception ignored){}
+    }
     private volatile long lastExternalNmeaFixMs = 0L;
     private long externalNmeaFixCounter = 0L;
 
@@ -192,6 +201,9 @@ public class MainActivity extends Activity implements LocationListener {
     private void acceptExternalNmea(double lat,double lon,Double speed,Double heading) {
         if(!nmeaSettings().getBoolean(NMEA_ENABLED,false))return;
         long now=android.os.SystemClock.elapsedRealtime();
+        GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix("iPhone NMEA",lat,lon,Double.NaN,speed==null?Double.NaN:speed,now));
+        precisionReport("iPhone NMEA",decision);
+        if(!decision.accepted){voiceGps(null);return;}
         lastExternalNmeaFixMs=now;
         nmeaFixRecentlyReceived=true;
         externalNmeaFixCounter++;
@@ -388,6 +400,7 @@ public class MainActivity extends Activity implements LocationListener {
             info.put("provider",lastGpsProvider);
             info.put("rejectReason",gpsRejectReason);
             info.put("registered",gpsRegistered);
+            info.put("precisionReason",precisionReason);info.put("precisionSource",precisionSource);info.put("precisionAccepted",gpsPrecision.accepted());info.put("precisionRejected",gpsPrecision.rejected());
         }catch(Exception ignored){}
         javascript("if(window.rushGpsDiagnostics)window.rushGpsDiagnostics("+info.toString()+");");
     }
@@ -2426,7 +2439,7 @@ public class MainActivity extends Activity implements LocationListener {
         long fixNs=location.getElapsedRealtimeNanos();
         long nowNs=android.os.SystemClock.elapsedRealtimeNanos();
         if(fixNs<=0L||fixNs>nowNs+1000000000L||
-                nowNs-fixNs>15000000000L) {
+                nowNs-fixNs>8000000000L) {
             gpsRejectReason="Lectura GPS antigua o sin fecha válida";
             return;
         }
@@ -2442,8 +2455,7 @@ public class MainActivity extends Activity implements LocationListener {
                 return;
             }
             lastGpsFixNs=fixNs;
-            if(location.hasAccuracy()&&location.getAccuracy()<=100f)
-                lastAccurateGpsNs=fixNs;
+            // Mark accurate GNSS only after the position filter accepts it.
         }else{
             if(fixNs<=lastNetworkFixNs){
                 gpsRejectReason="Red repite una lectura anterior";
@@ -2463,6 +2475,11 @@ public class MainActivity extends Activity implements LocationListener {
             gpsRejectReason="Red con timestamp anterior al GPS";
             return;
         }
+        String source=satellite?"GPS":"Red";
+        GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix(source,location.getLatitude(),location.getLongitude(),location.hasAccuracy()?location.getAccuracy():Double.NaN,location.hasSpeed()?location.getSpeed()*3.6:Double.NaN,fixNs/1000000L));
+        precisionReport(source,decision);
+        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite)voiceGps(null);return;}
+        if(satellite&&location.hasAccuracy()&&location.getAccuracy()>=0&&location.getAccuracy()<=100f)lastAccurateGpsNs=fixNs;
         lastFixElapsedNs=Math.max(lastFixElapsedNs,fixNs);
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
         gpsFixCounter++;

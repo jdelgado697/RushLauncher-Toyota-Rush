@@ -552,8 +552,10 @@ function setPosition(lat,lon,acc){
  position={lat:lat,lon:lon};
  live=true;accuracy=Number.isFinite(acc)&&acc>=0?acc:null;lastGpsAt=Date.now();
  if(following){
-  if(firstFix){centerMotion=null;current={lat:lat,lon:lon};queueDraw()}
-  else followSmoothly(lat,lon);
+  var hint=window.RushHomeNavigation&&window.RushHomeNavigation.visualPosition?window.RushHomeNavigation.visualPosition(lat,lon,acc):null;
+  var target=hint||position;
+  if(firstFix){centerMotion=null;current={lat:target.lat,lon:target.lon};queueDraw()}
+  else followSmoothly(target.lat,target.lon);
  }else if(Date.now()-lastDraw>4500)queueDraw();
  else{drawMarker();setStatus()}
 }

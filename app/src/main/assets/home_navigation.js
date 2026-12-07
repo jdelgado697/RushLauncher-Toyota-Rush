@@ -201,7 +201,7 @@ function progressOnRoute(point){
  var usable=b&&b.offset<=Math.min(65,threshold)&&(heading<0||b.turn<=100);
  if(usable){bestProgressMeters=Math.max(bestProgressMeters,b.along);progressAt=now}
  cachedProgressFix=point;cachedProgressRoute=route;
- cachedProgress={offset:usable?b.offset:Math.max(threshold+1,matched.nearest),along:bestProgressMeters,matched:!!usable};return cachedProgress;
+ cachedProgress={offset:usable?b.offset:Math.max(threshold+1,matched.nearest),along:bestProgressMeters,matched:!!usable,index:usable?b.index:-1,turn:usable?b.turn:Infinity};return cachedProgress;
 }
 function etaForCurrentFix(){
  if(!route||!fix||!(Number(route.seconds)>0)||routeGeometryMeters<1)return null;
@@ -731,8 +731,8 @@ document.addEventListener('click',function(event){
 });
 var originalPos=window.rushPosition;
 window.rushPosition=function(lat,lon,acc){
- if(typeof originalPos==='function')originalPos(lat,lon,acc);
  updateFix(lat,lon,acc);
+ if(typeof originalPos==='function')originalPos(lat,lon,acc);
 };
 var originalSpeed=window.rushGpsData;
 window.rushGpsData=function(kmh,bearing){
@@ -743,6 +743,13 @@ window.RushHomeNavigation={
  showGuide:showGuideBriefly,
  pickCoordinate:pickCoordinate,clearRoute:cancelRoute,
  choose:selectDestination,getDestination:function(){return destination},
+ visualPosition:function(lat,lon,acc){
+  if(!route||!fix||fix.lat!==lat||fix.lon!==lon||!freshGps()||!Number.isFinite(acc)||acc<0||acc>15||!Number.isFinite(speed)||speed<8||Date.now()-speedAt>6000||Date.now()-lastBearingAt>5000)return null;
+  var p=progressOnRoute(fix);if(!p||!p.matched||p.index<1||p.offset>Math.min(12,acc)||p.turn>30)return null;
+  var a=route.geometry[p.index-1],b=route.geometry[p.index],q=RushNavGeometry.project(fix,a,b);
+  if(q.fraction<.03||q.fraction>.97)return null;
+  return {lat:a[1]+(b[1]-a[1])*q.fraction,lon:a[0]+(b[0]-a[0])*q.fraction};
+ },
  isActive:function(){return !!route}
 };
 setInterval(function(){var locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(!route)return;var offline=!internet();if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado',true);}if(!freshGps()){write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(peek,'GPS sin actualizar');}},4000);

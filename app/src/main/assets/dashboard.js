@@ -407,6 +407,7 @@ function updateNavGpsHealth(){
                  'Esperando lectura GPS · '+age+' s';
  }
 }
+window.rushGpsPrecisionState=function(s){if(!s)return;write('rushGpsPrecisionStatus',(s.source||'GPS')+' · '+(s.reason||'')+' · '+(s.accepted||0)+' aceptadas / '+(s.rejected||0)+' rechazadas');};
 window.rushGpsFixMeta=function(source,counter,hasBearing){
  navGpsMeta.source=source==='iPhone NMEA'?'iPhone Wi-Fi':
    source==='GPS'?'Satélite':'Red/Wi-Fi';

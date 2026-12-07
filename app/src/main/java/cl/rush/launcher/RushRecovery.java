@@ -66,7 +66,7 @@ final class RushRecovery {
     void setEnabled(boolean on){enabled=on;writeOk=prefs.edit().putBoolean("enabled",on).commit();event(on?"recovery_enabled":"recovery_disabled",0);emit();}
     void flush(){if(dirty){writeOk=prefs.edit().putString("events",log.toString()).commit();if(writeOk)dirty=false;}}
     String export(){
-        JSONObject o=new JSONObject();try{o.put("schema",1);o.put("version","6.3.0");o.put("exportedAt",System.currentTimeMillis());o.put("events",log);}catch(Exception ignored){}
+        JSONObject o=new JSONObject();try{o.put("schema",1);o.put("version","6.4.0");o.put("exportedAt",System.currentTimeMillis());o.put("events",log);}catch(Exception ignored){}
         return o.toString();
     }
     void clear(){log=new JSONArray();lastEvents.clear();dirty=true;flush();emit();}

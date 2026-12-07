@@ -71,6 +71,7 @@ final class ExternalNmeaGps {
     private boolean current(){return active&&worker==Thread.currentThread()&&!Thread.currentThread().isInterrupted();}
     private void runLoop(String address,int tcpPort) {
         int failures=0;
+        long lastRmcEpoch=-1;
         while(current()) {
             Socket client=new Socket();
             synchronized(this){if(!current()){try{client.close();}catch(Exception ignored){}return;}socket=client;}
@@ -88,7 +89,8 @@ final class ExternalNmeaGps {
                     long lastFix=0,lastValid=android.os.SystemClock.elapsedRealtime();
                     while(current() && (line=input.readLine())!=null && current()) {
                         Fix fix=parseRmc(line);
-                        if(fix!=null) {
+                        if(fix!=null && fix.epoch>lastRmcEpoch) {
+                            lastRmcEpoch=fix.epoch;
                             long now=android.os.SystemClock.elapsedRealtime();
                             lastValid=now;failures=0;
                             // 1+ Hz basta para un mapa en TBox 4 GB.
@@ -124,9 +126,9 @@ final class ExternalNmeaGps {
 
     static final class Fix {
         final double latitude,longitude;
-        final Double speedKmh,bearing;
-        Fix(double lat,double lon,Double speed,Double angle) {
-            latitude=lat;longitude=lon;speedKmh=speed;bearing=angle;
+        final Double speedKmh,bearing;final long epoch;
+        Fix(double lat,double lon,Double speed,Double angle,long epoch) {
+            latitude=lat;longitude=lon;speedKmh=speed;bearing=angle;this.epoch=epoch;
         }
     }
 
@@ -155,7 +157,8 @@ final class ExternalNmeaGps {
         if(speed!=null)speed*=1.852;
         Double course=nonnegative(v[8]);
         if(course!=null)course=course%360.0;
-        return new Fix(latitude,longitude,speed,course);
+        long epoch=GpsPrecision.rmcEpoch(v[1],v[9]);if(epoch<0)return null;
+        return new Fix(latitude,longitude,speed,course,epoch);
     }
 
     private static double decimalDegrees(String position,String hemisphere,boolean latitude) {
