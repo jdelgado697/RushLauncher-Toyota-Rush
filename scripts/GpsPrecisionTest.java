@@ -4,6 +4,7 @@ public final class GpsPrecisionTest {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args){
         GpsPrecision g=new GpsPrecision();
+        check(!g.offer(new GpsPrecision.Fix("Red",-23.65,-70.4,500,0,500)).accepted);
         check(g.offer(f("GPS",-70.4,40,1000)).accepted);
         check(!g.offer(f("GPS",-70.2,40,2000)).accepted);
         check(g.offer(f("GPS",-70.3999,40,3000)).accepted);

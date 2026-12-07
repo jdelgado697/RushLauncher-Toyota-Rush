@@ -44,20 +44,12 @@ final class GpsPrecision {
     synchronized Decision offer(Fix f){
         if(!valid(f))return reject("Coordenadas inválidas");
         if(last!=null&&f.at<=last.at)return reject("Lectura fuera de orden");
+        if(Double.isFinite(f.accuracy)&&f.accuracy>120)return reject("Precisión insuficiente");
         if(last==null){stationaryAnchor=f;return accept(f,"Primera posición");}
         if("Red".equals(f.source)&&!"Red".equals(last.source)&&f.at-last.at<30000)
             return reject("Conservando última posición GPS precisa");
-        if(Double.isFinite(f.accuracy)&&f.accuracy>120)return reject("Precisión insuficiente");
         boolean same=last.source.equals(f.source);
         double movement=distance(last,f);
-        boolean moving=Double.isFinite(speed(f))&&speed(f)>=8;
-        if(!same||!moving){movingSince=-1;stationaryAnchor=f;frozen=false;}
-        else {
-            if(stationaryAnchor==null||distance(stationaryAnchor,f)>4){stationaryAnchor=f;movingSince=-1;frozen=false;}
-            else if(movingSince<0)movingSince=f.at;
-            else if(f.at-movingSince>=12000)frozen=true;
-            if(frozen)return reject("Coordenadas congeladas con velocidad positiva");
-        }
         boolean discontinuity=!same&&movement>60 || f.at-last.at>20000&&movement>100 || !plausible(last,f);
         if(discontinuity){
             if(pending!=null&&pending.source.equals(f.source)&&f.at-pending.at>0&&f.at-pending.at<=6000&&plausible(pending,f)){
@@ -65,6 +57,14 @@ final class GpsPrecision {
                 return accept(f,"Posición recuperada con dos lecturas coherentes");
             }
             pending=f;return reject("Salto de posición pendiente de confirmación");
+        }
+        boolean moving=Double.isFinite(speed(f))&&speed(f)>=8;
+        if(!same||!moving){movingSince=-1;stationaryAnchor=f;frozen=false;}
+        else {
+            if(stationaryAnchor==null||distance(stationaryAnchor,f)>4){stationaryAnchor=f;movingSince=-1;frozen=false;}
+            else if(movingSince<0)movingSince=f.at;
+            else if(f.at-movingSince>=12000)frozen=true;
+            if(frozen)return reject("Coordenadas congeladas con velocidad positiva");
         }
         return accept(f,"Posición aceptada");
     }

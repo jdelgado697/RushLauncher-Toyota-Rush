@@ -203,7 +203,7 @@ public class MainActivity extends Activity implements LocationListener {
         long now=android.os.SystemClock.elapsedRealtime();
         GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix("iPhone NMEA",lat,lon,Double.NaN,speed==null?Double.NaN:speed,now));
         precisionReport("iPhone NMEA",decision);
-        if(!decision.accepted){voiceGps(null);return;}
+        if(!decision.accepted){voiceGps(speed!=null&&Double.isFinite(speed)&&speed>1?speed:null);return;}
         lastExternalNmeaFixMs=now;
         nmeaFixRecentlyReceived=true;
         externalNmeaFixCounter++;
@@ -414,6 +414,9 @@ public class MainActivity extends Activity implements LocationListener {
             long now=android.os.SystemClock.elapsedRealtime();
             // Después de reactivar el receptor, conceder una ventana nueva
             // de adquisición de señal; no usar el timestamp viejo del viaje previo.
+            if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&lastExternalNmeaFixMs>0L&&now-lastExternalNmeaFixMs<10000L){
+                mainHandler.postDelayed(this,4000L);return;
+            }
             long latest=Math.max(lastFixReceivedMs,gpsRegisteredMs);
             long age=latest>0L?Math.max(0L,now-latest):0L;
             sendGpsDiagnostics(age);
@@ -2478,7 +2481,7 @@ public class MainActivity extends Activity implements LocationListener {
         String source=satellite?"GPS":"Red";
         GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix(source,location.getLatitude(),location.getLongitude(),location.hasAccuracy()?location.getAccuracy():Double.NaN,location.hasSpeed()?location.getSpeed()*3.6:Double.NaN,fixNs/1000000L));
         precisionReport(source,decision);
-        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite)voiceGps(null);return;}
+        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite)voiceGps(location.hasSpeed()&&location.getSpeed()*3.6>1?(double)location.getSpeed()*3.6:null);return;}
         if(satellite&&location.hasAccuracy()&&location.getAccuracy()>=0&&location.getAccuracy()<=100f)lastAccurateGpsNs=fixNs;
         lastFixElapsedNs=Math.max(lastFixElapsedNs,fixNs);
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
