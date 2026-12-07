@@ -1783,7 +1783,7 @@ public class MainActivity extends Activity implements LocationListener {
             .append("&routeRepresentation=polyline")
             .append("&computeTravelTimeFor=all")
             .append("&instructionsType=text&language=es-ES")
-            .append("&sectionType=traffic&sectionType=tollRoad");
+            .append("&sectionType=traffic&sectionType=tollRoad&sectionType=speedLimit");
         if(heading>=0&&heading<360)url.append("&vehicleHeading=").append(heading);
         if(avoidTolls)url.append("&avoid=tollRoads");
         if(avoidMotorways)url.append("&avoid=motorways");
@@ -1843,6 +1843,16 @@ public class MainActivity extends Activity implements LocationListener {
         normalized.put("noTrafficSeconds",
             summary.optDouble("noTrafficTravelTimeInSeconds",seconds));
         normalized.put("routeIndex",number);
+        // Section indices refer to original route points; never apply them to a decimated geometry.
+        JSONArray limits=new JSONArray(),sections=tt.optJSONArray("sections");
+        if(legs.length()==1&&stride==1&&index==total&&sections!=null){
+            for(int j=0;j<sections.length()&&limits.length()<2000;j++){
+                JSONObject s=sections.optJSONObject(j);if(s==null||!"SPEED_LIMIT".equals(s.optString("sectionType")))continue;
+                int a=s.optInt("startPointIndex",-1),b=s.optInt("endPointIndex",-1),v=s.optInt("maxSpeedLimitInKmh",-1);
+                if(a>=0&&b>a&&b<total&&v>=5&&v<=160)limits.put(new JSONObject().put("start",a).put("end",b).put("kmh",v));
+            }
+        }
+        normalized.put("speedLimits",limits);
 
         JSONArray steps=new JSONArray();
         JSONObject guidance=tt.optJSONObject("guidance");

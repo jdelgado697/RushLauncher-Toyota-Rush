@@ -47,6 +47,10 @@ final class RushBackup {
         choice(source,dst,"rush_nav_voice_frequency","normal","short");
         choice(source,dst,"rush_nav_voice_duck","yes","no");
         choice(source,dst,"rush_nav_map_theme","auto","day","night");
+        choice(source,dst,"rush_safety_speed","yes","no");
+        choice(source,dst,"rush_safety_tolerance","0","5","10");
+        choice(source,dst,"rush_safety_curve","yes","no");
+        choice(source,dst,"rush_safety_rest","0","60","90","120");
         choice(source,dst,"rush_map_style","classic","drive");
         choice(source,dst,"rush_map_provider_420","tomtom","osm");
         choice(source,dst,"rush_ui_style_v1","premium","sport","modern","cockpit","ultra","carbon","hybrid");
@@ -120,7 +124,7 @@ final class RushBackup {
     }
     JSONObject snapshot(JSONObject ui,JSONObject can,JSONObject trips,boolean includePlaces)throws Exception{
         SharedPreferences gps=prefs("rush_gps_iphone_direct"),obd=prefs("rush_obd_autoconnect"),start=prefs("rush_startup_v1");
-        JSONObject root=new JSONObject().put("schema",1).put("vehicle",VEHICLE).put("createdAt",System.currentTimeMillis()).put("version","6.7.0");
+        JSONObject root=new JSONObject().put("schema",1).put("vehicle",VEHICLE).put("createdAt",System.currentTimeMillis()).put("version","6.8.0");
         root.put("web",web(ui)).put("can",can).put("trips",ledger(trips));
         root.put("gps",new JSONObject().put("host",gps.getString("host","192.168.0.100")).put("port",gps.getInt("port",10110)).put("enabled",gps.getBoolean("enabled",false)));
         root.put("obd",new JSONObject().put("mac",obd.getString("paired_elm327","")).put("enabled",obd.getBoolean("enabled",true)));
