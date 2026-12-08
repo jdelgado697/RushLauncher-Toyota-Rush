@@ -371,22 +371,24 @@ function render(){
     img.referrerPolicy='strict-origin-when-cross-origin';
     img.style.transition='none';
     img.dataset.xyz=key;img.dataset.generation=String(tileGeneration);img.dataset.source=offlineMode?'offline':mapProvider;img.style.visibility='hidden';img.style.zIndex='1';
-    img.onload=function(){if(tiles[this.dataset.xyz]!==this)return;if(!RushOfflinePolicy.tileValid(this.naturalWidth,this.naturalHeight)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('invalidTiles');this.onerror();return}if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile(this.dataset.source==='offline'?'localTiles':'onlineTiles');this.dataset.ready='yes';delete this.dataset.attempt;this.style.visibility='visible';queueDraw()};
+    img.onload=function(){if(tiles[this.dataset.xyz]!==this)return;delete this.dataset.loadAt;if(!RushOfflinePolicy.tileValid(this.naturalWidth,this.naturalHeight)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('invalidTiles');this.onerror();return}if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile(this.dataset.source==='offline'?'localTiles':'onlineTiles');this.dataset.ready='yes';delete this.dataset.attempt;this.style.visibility='visible';queueDraw()};
     img.onerror=function(){
        if(tiles[this.dataset.xyz]!==this)return;
+       delete this.dataset.loadAt;
        if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('tileErrors');
        this.dataset.ready='no';this.style.visibility='hidden';
        var next=window.RushNavGeometry?window.RushNavGeometry.nextTileSource(this.dataset.source,offlineAvailable,offlineMode):(this.dataset.source==='tomtom'&&!offlineMode?'osm':offlineAvailable&&this.dataset.source!=='offline'?'offline':null);
-       if(next){this.dataset.source=next;this.dataset.fallback=next;this.src=(next==='osm'?'https://tile.openstreetmap.org/':'https://rush-offline.local/')+this.dataset.xyz+'.png';}
+       if(next){this.dataset.source=next;this.dataset.fallback=next;this.dataset.loadAt=String(Date.now());this.src=(next==='osm'?'https://tile.openstreetmap.org/':'https://rush-offline.local/')+this.dataset.xyz+'.png';}
        else {var attempt=(Number(this.dataset.attempt)||0)+1;this.dataset.attempt=String(attempt);this.dataset.retryAt=String(Date.now()+RushOfflinePolicy.tileDelay(attempt));}
        lastMapError=Date.now();queueDraw();
      };
      tiles[key]=img;layer.appendChild(img);
-    img.src=baseTileUrl(zoom,wrapped,y);
+    img.dataset.loadAt=String(Date.now());img.src=baseTileUrl(zoom,wrapped,y);
    }else{
     img.style.transition='none';
    }
-   if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('tileRetries');delete img.dataset.retryAt;delete img.dataset.fallback;img.dataset.source=offlineMode?'offline':mapProvider;img.src=baseTileUrl(zoom,wrapped,y);}
+   if(img.dataset.ready!=='yes'&&img.dataset.loadAt&&Date.now()-Number(img.dataset.loadAt)>=12000){img.onerror();}
+   if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('tileRetries');delete img.dataset.retryAt;delete img.dataset.fallback;img.dataset.source=offlineMode?'offline':mapProvider;img.dataset.loadAt=String(Date.now());img.src=baseTileUrl(zoom,wrapped,y);}
    var px=Math.round(x*tile-center.x+w/2)+'px',py=Math.round(y*tile-center.y+h/2)+'px';
    if(img.style.left!==px)img.style.left=px;if(img.style.top!==py)img.style.top=py;
    if(trafficVisible&&img.dataset.ready==='yes'&&img.dataset.source==='tomtom'){
@@ -510,7 +512,7 @@ function setRoute(points){
  queueDraw();
 }
 function setRouteProgress(cum,along){
- if(!Array.isArray(cum)||cum.length!==routeCoords.length||!Number.isFinite(along)||along<routeCutMeters||along-routeCutMeters<2&&along<cum[cum.length-1])return;
+ if(!Array.isArray(cum)||cum.length!==routeCoords.length||!Number.isFinite(along)||along<=routeCutMeters||along-routeCutMeters<2&&along<cum[cum.length-1])return;
  routeCutMeters=Math.min(along,cum[cum.length-1]);routeCut=fluid.cut(cum,routeCutMeters);geometryGeneration++;queueDraw();
 }
 function clearRoute(){geometryGeneration++;routeCut={index:1,fraction:0};routeCutMeters=0;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
@@ -785,7 +787,7 @@ setInterval(function(){
   if(live)setStatus();
   // Repintar cada 30 s solo si hay tráfico visible y el mapa está en pantalla;
   // los mosaicos se actualizan con una ventana temporal de tres minutos.
-  if((retained.length||Object.keys(tiles).some(function(k){return tiles[k].dataset.retryAt&&Date.now()>=Number(tiles[k].dataset.retryAt)})||(trafficReady()&&Date.now()-lastDraw>=30000))&&document.visibilityState!=='hidden')queueDraw();
+  if((retained.length||Object.keys(tiles).some(function(k){var d=tiles[k].dataset,now=Date.now();return (d.retryAt&&now>=Number(d.retryAt))||(d.ready!=='yes'&&d.loadAt&&now-Number(d.loadAt)>=12000)})||(trafficReady()&&Date.now()-lastDraw>=30000))&&document.visibilityState!=='hidden')queueDraw();
   if(currentMapTheme()+':'+(offlineMode?'offline':'online')+':'+offlineReady!==lastThemeOnTiles)queueDraw();
  }
 },5000);
