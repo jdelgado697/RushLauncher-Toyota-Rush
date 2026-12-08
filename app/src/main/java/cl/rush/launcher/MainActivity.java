@@ -95,7 +95,26 @@ public class MainActivity extends Activity implements LocationListener {
     private final RecoveryGate obdRecovery=new RecoveryGate(15000L,60000L,3);
     private static final int RECOVERY_EXPORT=5202;
     private static final int NAV_DIAGNOSTIC_EXPORT=5296;
-    private static final int HUMAN_VOICE_IMPORT=5297;
+    private static final int HUMAN_VOICE_IMPORT=5297,WAZE_VOICE_IMPORT=5298;
+    private boolean wazeImportBusy=false;
+    private File wazeRoot(){return new File(getFilesDir(),"rush-waze-voice");}
+    private String wazeId(){return getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).getString("active","");}
+    private boolean wazeReady(){return RushWazePack.ready(wazeRoot(),wazeId());}
+    private void wazeStatus(String text){javascript("if(window.rushWazeVoiceState)window.rushWazeVoiceState("+JSONObject.quote(text)+","+wazeReady()+");");}
+    private void selectWazePack(String key){
+        if(!voiceStopped()||wazeImportBusy)return;
+        String uuid=RushWazePack.catalog(key);if(uuid==null&&!"local".equals(key))return;
+        new android.app.AlertDialog.Builder(this).setTitle("Importar audio de Waze").setMessage("Usa solo audio que tengas autorización para utilizar fuera de Waze. No se redistribuye en el APK. Verifica idioma, distancias y giros antes de conducir. Algunos enlaces dejaron de funcionar.").setNegativeButton("Cancelar",null).setPositiveButton("Tengo autorización",(d,w)->{if(!voiceStopped()||wazeImportBusy)return;if(uuid!=null){receiveWazePack(null,uuid);return;}try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,WAZE_VOICE_IMPORT);}catch(Exception e){wazeStatus("Selector de archivos no disponible");}}).show();
+    }
+    private void receiveWazePack(Uri uri,String uuid){
+        if(!voiceStopped()||wazeImportBusy)return;wazeImportBusy=true;wazeStatus("Descargando o validando paquete…");
+        humanVoiceExecutor.execute(()->{String id=null;HttpURLConnection connection=null;try{
+            InputStream input;if(uuid!=null){connection=(HttpURLConnection)new URL("https://voice-prompts-ipv6.waze.com/"+uuid+".tar.gz").openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(10000);connection.setReadTimeout(10000);if(connection.getResponseCode()!=200||connection.getContentLengthLong()>RushWazePack.MAX)throw new IOException("Servidor Waze no entregó el paquete");input=connection.getInputStream();}else input=getContentResolver().openInputStream(uri);
+            try(InputStream in=input){id=RushWazePack.extract(in,wazeRoot());}
+            File dir=RushHumanVoicePack.folder(wazeRoot(),id);for(File f:dir.listFiles()){android.media.MediaMetadataRetriever mm=new android.media.MediaMetadataRetriever();try{mm.setDataSource(f.getAbsolutePath());String duration=mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);long ms=Long.parseLong(duration);if(ms<150||ms>10000)throw new IOException("Duración MP3 inválida");}finally{try{mm.release();}catch(Exception ignored){}}}
+        }catch(Exception e){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),id));runUi(()->{wazeImportBusy=false;wazeStatus("No se pudo importar: enlace no disponible o audio incompatible. Prueba un archivo local autorizado.");});return;}finally{if(connection!=null)connection.disconnect();}
+        final String next=id;runUi(()->{wazeImportBusy=false;if(isDestroyed()||!voiceStopped()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),next));return;}String old=wazeId();stopNavigationSpeechInternal();if(!getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).edit().putString("active",next).commit()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),next));wazeStatus("No se pudo guardar el paquete");return;}RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),old));wazeStatus("Paquete instalado localmente. Elige Waze MP3 y prueba cada giro antes de usarlo.");});});
+    }
     private boolean humanImportBusy=false;
     private final ExecutorService humanVoiceExecutor=Executors.newSingleThreadExecutor();
     private File humanVoiceRoot(){return new File(getFilesDir(),"rush-human-voice");}
@@ -2279,6 +2298,7 @@ public class MainActivity extends Activity implements LocationListener {
             (state,text)->reportNavigationSpeech(state,text));
         offlineVoice.setVolume(navVoiceVolume);
         offlineVoice.setHumanPack("human".equals(navVoiceMode),humanVoiceRoot(),humanVoiceId());
+        offlineVoice.setWazePack("waze".equals(navVoiceMode),wazeRoot(),wazeId());
         return offlineVoice;
     }
     private void speakNavigationInternal(String message) {
@@ -2289,7 +2309,7 @@ public class MainActivity extends Activity implements LocationListener {
         stopNavigationSpeechInternal();offlineNavigationVoice().playManeuver(type,modifier,meters);
     }
     private void configureNavigationVoiceInternal(String mode,int volume,boolean duck){
-        if(!"human".equals(mode)&&!"piper".equals(mode)&&!"android".equals(mode))return;
+        if(!"human".equals(mode)&&!"waze".equals(mode)&&!"piper".equals(mode)&&!"android".equals(mode))return;
         if(volume!=50&&volume!=75&&volume!=100)return;
         if(!mode.equals(navVoiceMode)||navVoiceDuck!=duck||navVoiceVolume!=volume/100f)stopNavigationSpeechInternal();
         navVoiceMode=mode;navVoiceVolume=volume/100f;navVoiceDuck=duck;
@@ -2832,6 +2852,7 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==SMART_EXPORT||requestCode==SMART_IMPORT){handleSmartBackup(requestCode,resultCode,data);return;}
+        if(requestCode==WAZE_VOICE_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)receiveWazePack(data.getData(),null);return;}
         if(requestCode==HUMAN_VOICE_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importHumanVoice(data.getData());return;}
         if(requestCode==NAV_DIAGNOSTIC_EXPORT){
             String report=navDiagnosticPending;navDiagnosticPending=null;
@@ -2906,7 +2927,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.1.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.2.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3180,6 +3201,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void speakRushManeuver(String type,String modifier,double meters){
             runUi(()->speakNavigationManeuver(type,modifier,meters));
         }
+        @JavascriptInterface public void importWazeVoicePack(String key){runUi(()->selectWazePack(key));}
+        @JavascriptInterface public boolean wazeVoicePackReady(){return wazeReady();}
         @JavascriptInterface public void importHumanVoicePack(){runUi(()->openHumanVoiceImport());}
         @JavascriptInterface public boolean humanVoicePackReady(){return humanVoiceReady();}
         @JavascriptInterface public void configureNavigationVoice(String mode,int volume,boolean duck){runUi(()->configureNavigationVoiceInternal(mode,volume,duck));}
