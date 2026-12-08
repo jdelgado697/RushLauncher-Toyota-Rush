@@ -35,7 +35,7 @@ final class RushOfflineVoice {
     }
     void playManeuver(String type,String modifier,double distance){
         String t=norm(type),m=norm(modifier),action;
-        if(wazeOnly){String clip=RushWazePack.action(t,m);if(clip==null)return;if(t.equals("depart"))return;if(!Double.isFinite(distance)||distance<0||distance>85)return;playWaze(clip);return;}
+        if(wazeOnly){String clip=RushWazePack.action(t,m);if(clip==null)return;if(t.equals("depart")||t.equals("arrive"))return;if(!Double.isFinite(distance)||distance<0||distance>85)return;playWaze(clip);return;}
         if(t.equals("arrive"))action="approach";
         else if(t.equals("depart"))action="start";
         else if(t.equals("roundabout")||t.equals("rotary")||t.equals("roundabout turn"))action="roundabout";

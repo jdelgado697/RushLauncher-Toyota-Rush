@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 /** Reads public custom voice archives, never writes archive paths. */
 final class RushWazePack {
  static final long MAX=24L*1024*1024;static final int CLIP=1024*1024;
- static final String[] REQUIRED={"TurnLeft.mp3","TurnRight.mp3","KeepLeft.mp3","KeepRight.mp3","Straight.mp3","Arrive.mp3","200meters.mp3","400meters.mp3"};
+ static final String[] REQUIRED={"TurnLeft.mp3","TurnRight.mp3","KeepLeft.mp3","KeepRight.mp3","Straight.mp3","Arrive.mp3"};
  static final Set<String> ALLOWED=new HashSet<>(Arrays.asList("200meters.mp3","400meters.mp3","800meters.mp3","1000meters.mp3","1500meters.mp3","TurnLeft.mp3","TurnRight.mp3","KeepLeft.mp3","KeepRight.mp3","Straight.mp3","Arrive.mp3","uturn.mp3","ExitLeft.mp3","ExitRight.mp3","StartDrive1.mp3"));
  static String catalog(String key){
   if("pamela".equals(key))return "16a785e7-6944-4a11-bb2b-4f98de329ce1";
@@ -20,7 +20,7 @@ final class RushWazePack {
   return parts.length==0?"":parts[parts.length-1];
  }
  static void readFully(InputStream in,byte[] b,int n)throws IOException{int off=0;while(off<n){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();int r=in.read(b,off,n-off);if(r<0)throw new EOFException("Archivo truncado");off+=r;}}
- static long octal(byte[] b,int at,int len)throws IOException{String s=new String(b,at,len,StandardCharsets.US_ASCII).replace("\u0000","").trim();if(s.isEmpty())return 0;if(!s.matches("[0-7]+"))throw new IOException("Tar inválido");try{return Long.parseLong(s,8);}catch(NumberFormatException e){throw new IOException("Tar inválido");}}
+ static long octal(byte[] b,int at,int len)throws IOException{String s=new String(b,at,len,StandardCharsets.US_ASCII).replace(String.valueOf((char)0),"").trim();if(s.isEmpty())return 0;if(!s.matches("[0-7]+"))throw new IOException("Tar inválido");try{return Long.parseLong(s,8);}catch(NumberFormatException e){throw new IOException("Tar inválido");}}
  static String string(byte[] b,int at,int n){int end=at;while(end<at+n&&b[end]!=0)end++;return new String(b,at,end-at,StandardCharsets.UTF_8);}
  static void copy(InputStream in,File dest,long size)throws IOException{
   byte[] b=new byte[8192];try(OutputStream out=dest==null?null:new FileOutputStream(dest)){while(size>0){int n=(int)Math.min(b.length,size);readFully(in,b,n);if(out!=null)out.write(b,0,n);size-=n;}}

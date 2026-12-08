@@ -3203,6 +3203,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void importWazeVoicePack(String key){runUi(()->selectWazePack(key));}
         @JavascriptInterface public boolean wazeVoicePackReady(){return wazeReady();}
+        @JavascriptInterface public void previewWazeVoice(String name){runUi(()->{if(!voiceStopped()||!wazeReady()||!RushWazePack.ALLOWED.contains(name))return;stopNavigationSpeechInternal();RushOfflineVoice voice=offlineNavigationVoice();voice.setWazePack(true,wazeRoot(),wazeId());voice.playWaze(name);});}
         @JavascriptInterface public void importHumanVoicePack(){runUi(()->openHumanVoiceImport());}
         @JavascriptInterface public boolean humanVoicePackReady(){return humanVoiceReady();}
         @JavascriptInterface public void configureNavigationVoice(String mode,int volume,boolean duck){runUi(()->configureNavigationVoiceInternal(mode,volume,duck));}
