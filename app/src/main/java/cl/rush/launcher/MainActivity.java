@@ -93,6 +93,24 @@ public class MainActivity extends Activity implements LocationListener {
     private final RecoveryGate obdRecovery=new RecoveryGate(15000L,60000L,3);
     private static final int RECOVERY_EXPORT=5202;
     private static final int NAV_DIAGNOSTIC_EXPORT=5296;
+    private static final int HUMAN_VOICE_IMPORT=5297;
+    private boolean humanImportBusy=false;
+    private final ExecutorService humanVoiceExecutor=Executors.newSingleThreadExecutor();
+    private File humanVoiceRoot(){return new File(getFilesDir(),"rush-human-voice");}
+    private String humanVoiceId(){return getSharedPreferences("rush_human_voice_v1",MODE_PRIVATE).getString("active","");}
+    private boolean humanVoiceReady(){return RushHumanVoicePack.ready(humanVoiceRoot(),humanVoiceId());}
+    private void reportHumanVoice(String status){javascript("if(window.rushHumanVoiceState)window.rushHumanVoiceState("+JSONObject.quote(status)+","+humanVoiceReady()+");");}
+    private void openHumanVoiceImport(){
+        if(humanImportBusy||!voiceStopped()){message("Estaciona con velocidad confirmada para importar voz.");return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Importar locuciones humanas").setMessage("Usa grabaciones reales de una persona que haya autorizado su uso. El ZIP debe contener los 57 WAV del guion Rush; no se comprueba la autenticidad de la voz automáticamente.").setNegativeButton("Cancelar",null).setPositiveButton("Tengo autorización",(d,w)->{if(!voiceStopped()||humanImportBusy)return;try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");startActivityForResult(i,HUMAN_VOICE_IMPORT);}catch(Exception e){message("Selector ZIP no disponible.");}}).show();
+    }
+    private void importHumanVoice(android.net.Uri uri){
+        if(humanImportBusy||!voiceStopped())return;humanImportBusy=true;reportHumanVoice("Validando 57 locuciones…");
+        humanVoiceExecutor.execute(()->{String id=null;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){id=RushHumanVoicePack.extract(in,humanVoiceRoot());}catch(Exception e){final String error=e instanceof IOException?e.getMessage():"No se pudo leer el ZIP";runUi(()->{humanImportBusy=false;reportHumanVoice("Importación rechazada: "+error);});return;}
+        final String next=id;runUi(()->{humanImportBusy=false;if(isDestroyed()||!voiceStopped()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(humanVoiceRoot(),next));reportHumanVoice("Importación cancelada: vuelve a intentar estacionado.");return;}
+        String old=humanVoiceId();stopNavigationSpeechInternal();if(!getSharedPreferences("rush_human_voice_v1",MODE_PRIVATE).edit().putString("active",next).commit()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(humanVoiceRoot(),next));reportHumanVoice("No se pudo activar el paquete.");return;}
+        RushHumanVoicePack.remove(RushHumanVoicePack.folder(humanVoiceRoot(),old));reportHumanVoice("57 locuciones instaladas. Selecciona Voz humana y prueba el audio.");});});
+    }
     private String navDiagnosticPending;
     private String recoveryExportPending;
     private RushVoiceAssistant voiceAssistant;
@@ -370,7 +388,7 @@ public class MainActivity extends Activity implements LocationListener {
     private RushOfflineVoice offlineVoice;
     private boolean navSpeechReady = false;
     private final AudioManager.OnAudioFocusChangeListener navAudioFocusListener = change -> { if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)runUi(()->stopNavigationSpeechInternal()); };
-    private String navVoiceMode="piper",activeUtterance=null;
+    private String navVoiceMode="human",activeUtterance=null;
     private boolean navVoiceDuck=true,navSpeechLocal=false;
     private float navVoiceVolume=1f;
     private long navSpeechSequence=0L,navSpeechInitGeneration=0L;
@@ -2258,6 +2276,7 @@ public class MainActivity extends Activity implements LocationListener {
             ()->acquireNavigationAudioFocus(),()->releaseNavigationAudioFocus(),
             (state,text)->reportNavigationSpeech(state,text));
         offlineVoice.setVolume(navVoiceVolume);
+        offlineVoice.setHumanPack("human".equals(navVoiceMode),humanVoiceRoot(),humanVoiceId());
         return offlineVoice;
     }
     private void speakNavigationInternal(String message) {
@@ -2268,7 +2287,7 @@ public class MainActivity extends Activity implements LocationListener {
         stopNavigationSpeechInternal();offlineNavigationVoice().playManeuver(type,modifier,meters);
     }
     private void configureNavigationVoiceInternal(String mode,int volume,boolean duck){
-        if(!"piper".equals(mode)&&!"android".equals(mode))return;
+        if(!"human".equals(mode)&&!"piper".equals(mode)&&!"android".equals(mode))return;
         if(volume!=50&&volume!=75&&volume!=100)return;
         if(!mode.equals(navVoiceMode)||navVoiceDuck!=duck||navVoiceVolume!=volume/100f)stopNavigationSpeechInternal();
         navVoiceMode=mode;navVoiceVolume=volume/100f;navVoiceDuck=duck;
@@ -2640,6 +2659,7 @@ public class MainActivity extends Activity implements LocationListener {
             try { unregisterReceiver(spotifyReceiver); } catch (RuntimeException ignored) { }
             spotifyReceiverRegistered = false;
         }
+        humanVoiceExecutor.shutdownNow();
         weatherExecutor.shutdownNow();
         navigationExecutor.shutdownNow();
         trafficQuoteExecutor.shutdownNow();
@@ -2810,6 +2830,7 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==SMART_EXPORT||requestCode==SMART_IMPORT){handleSmartBackup(requestCode,resultCode,data);return;}
+        if(requestCode==HUMAN_VOICE_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importHumanVoice(data.getData());return;}
         if(requestCode==NAV_DIAGNOSTIC_EXPORT){
             String report=navDiagnosticPending;navDiagnosticPending=null;
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&report!=null){
@@ -2883,7 +2904,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.0.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.1.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3157,6 +3178,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void speakRushManeuver(String type,String modifier,double meters){
             runUi(()->speakNavigationManeuver(type,modifier,meters));
         }
+        @JavascriptInterface public void importHumanVoicePack(){runUi(()->openHumanVoiceImport());}
+        @JavascriptInterface public boolean humanVoicePackReady(){return humanVoiceReady();}
         @JavascriptInterface public void configureNavigationVoice(String mode,int volume,boolean duck){runUi(()->configureNavigationVoiceInternal(mode,volume,duck));}
         @JavascriptInterface public void speakRushPro(String type,String modifier,double meters,String phrase){runUi(()->speakRushProInternal(type,modifier,meters,phrase));}
         @JavascriptInterface public void testNavigationVoicePro(){runUi(()->{if(!voiceStopped())return;stopNavigationSpeechInternal();if("android".equals(navVoiceMode)&&navSpeechReady&&navSpeechLocal)playNavigationSpeech("Prueba de voz de Rush. En doscientos metros, gira a la derecha hacia Avenida Colón.");else offlineNavigationVoice().playLegacy("prueba de voz");});}

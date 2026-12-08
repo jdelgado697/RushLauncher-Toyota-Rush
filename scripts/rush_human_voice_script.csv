@@ -1,0 +1,58 @@
+archivo;locución
+rushvoice_soon_left.wav;Dentro de poco, gira a la izquierda.
+rushvoice_soon_right.wav;Dentro de poco, gira a la derecha.
+rushvoice_soon_keep_left.wav;Dentro de poco, mantente a la izquierda.
+rushvoice_soon_keep_right.wav;Dentro de poco, mantente a la derecha.
+rushvoice_soon_straight.wav;Dentro de poco, continúa recto.
+rushvoice_soon_roundabout.wav;Dentro de poco, entra a la rotonda.
+rushvoice_soon_uturn.wav;Dentro de poco, realiza un retorno donde esté permitido.
+rushvoice_soon_approach.wav;Dentro de poco, llegarás a tu destino.
+rushvoice_soon_follow.wav;Dentro de poco, sigue la ruta indicada.
+rushvoice_d100_left.wav;A unos cien metros, gira a la izquierda.
+rushvoice_d100_right.wav;A unos cien metros, gira a la derecha.
+rushvoice_d100_keep_left.wav;A unos cien metros, mantente a la izquierda.
+rushvoice_d100_keep_right.wav;A unos cien metros, mantente a la derecha.
+rushvoice_d100_straight.wav;A unos cien metros, continúa recto.
+rushvoice_d100_roundabout.wav;A unos cien metros, entra a la rotonda.
+rushvoice_d100_uturn.wav;A unos cien metros, realiza un retorno donde esté permitido.
+rushvoice_d100_approach.wav;A unos cien metros, llegarás a tu destino.
+rushvoice_d100_follow.wav;A unos cien metros, sigue la ruta indicada.
+rushvoice_d200_left.wav;A unos doscientos metros, gira a la izquierda.
+rushvoice_d200_right.wav;A unos doscientos metros, gira a la derecha.
+rushvoice_d200_keep_left.wav;A unos doscientos metros, mantente a la izquierda.
+rushvoice_d200_keep_right.wav;A unos doscientos metros, mantente a la derecha.
+rushvoice_d200_straight.wav;A unos doscientos metros, continúa recto.
+rushvoice_d200_roundabout.wav;A unos doscientos metros, entra a la rotonda.
+rushvoice_d200_uturn.wav;A unos doscientos metros, realiza un retorno donde esté permitido.
+rushvoice_d200_approach.wav;A unos doscientos metros, llegarás a tu destino.
+rushvoice_d200_follow.wav;A unos doscientos metros, sigue la ruta indicada.
+rushvoice_d300_left.wav;A unos trescientos metros, gira a la izquierda.
+rushvoice_d300_right.wav;A unos trescientos metros, gira a la derecha.
+rushvoice_d300_keep_left.wav;A unos trescientos metros, mantente a la izquierda.
+rushvoice_d300_keep_right.wav;A unos trescientos metros, mantente a la derecha.
+rushvoice_d300_straight.wav;A unos trescientos metros, continúa recto.
+rushvoice_d300_roundabout.wav;A unos trescientos metros, entra a la rotonda.
+rushvoice_d300_uturn.wav;A unos trescientos metros, realiza un retorno donde esté permitido.
+rushvoice_d300_approach.wav;A unos trescientos metros, llegarás a tu destino.
+rushvoice_d300_follow.wav;A unos trescientos metros, sigue la ruta indicada.
+rushvoice_d400_left.wav;A unos cuatrocientos metros, gira a la izquierda.
+rushvoice_d400_right.wav;A unos cuatrocientos metros, gira a la derecha.
+rushvoice_d400_keep_left.wav;A unos cuatrocientos metros, mantente a la izquierda.
+rushvoice_d400_keep_right.wav;A unos cuatrocientos metros, mantente a la derecha.
+rushvoice_d400_straight.wav;A unos cuatrocientos metros, continúa recto.
+rushvoice_d400_roundabout.wav;A unos cuatrocientos metros, entra a la rotonda.
+rushvoice_d400_uturn.wav;A unos cuatrocientos metros, realiza un retorno donde esté permitido.
+rushvoice_d400_approach.wav;A unos cuatrocientos metros, llegarás a tu destino.
+rushvoice_d400_follow.wav;A unos cuatrocientos metros, sigue la ruta indicada.
+rushvoice_d500_left.wav;A unos quinientos metros, gira a la izquierda.
+rushvoice_d500_right.wav;A unos quinientos metros, gira a la derecha.
+rushvoice_d500_keep_left.wav;A unos quinientos metros, mantente a la izquierda.
+rushvoice_d500_keep_right.wav;A unos quinientos metros, mantente a la derecha.
+rushvoice_d500_straight.wav;A unos quinientos metros, continúa recto.
+rushvoice_d500_roundabout.wav;A unos quinientos metros, entra a la rotonda.
+rushvoice_d500_uturn.wav;A unos quinientos metros, realiza un retorno donde esté permitido.
+rushvoice_d500_approach.wav;A unos quinientos metros, llegarás a tu destino.
+rushvoice_d500_follow.wav;A unos quinientos metros, sigue la ruta indicada.
+rushvoice_start.wav;Todo listo. Sigue la ruta.
+rushvoice_arrived.wav;Llegaste a tu destino.
+rushvoice_test.wav;Hola, soy la voz de Rush. A unos doscientos metros, gira a la derecha.
