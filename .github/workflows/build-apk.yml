@@ -133,7 +133,8 @@ jobs:
           assert 'document.body.appendChild(homeMapHost)' in js
           assert 'closeFullMap()' in js and 'id="homeMapExpandLabel"' in html
           assert 'rush-map-fullscreen' in html and 'rush-map-fullscreen' in js
-          assert 'tileLimit=host.classList.contains' in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
+          assert 'tileLimit=perspective?' in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
+          assert 'setRouteProgress:setRouteProgress' in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert '<script src="rush_3d.js"></script>' in html
           assert html.index('rush_3d.js') < html.index('home_map.js')
           assert 'id="homeMap3d"' in html and 'rush-map-3d' in html
