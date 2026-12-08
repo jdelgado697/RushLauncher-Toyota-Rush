@@ -92,6 +92,8 @@ public class MainActivity extends Activity implements LocationListener {
     private final RecoveryGate nmeaRecovery=new RecoveryGate(30000L,60000L,3);
     private final RecoveryGate obdRecovery=new RecoveryGate(15000L,60000L,3);
     private static final int RECOVERY_EXPORT=5202;
+    private static final int NAV_DIAGNOSTIC_EXPORT=5296;
+    private String navDiagnosticPending;
     private String recoveryExportPending;
     private RushVoiceAssistant voiceAssistant;
     private static final int VOICE_PERMISSION_REQUEST=1103;
@@ -216,7 +218,8 @@ public class MainActivity extends Activity implements LocationListener {
         String js="window.rushGpsData("+s+","+h+");"
              +"window.rushPosition("+lat+","+lon+",null);"
              +"if(window.rushGpsFixMeta)window.rushGpsFixMeta('iPhone NMEA',"
-             +externalNmeaFixCounter+","+(heading!=null?"true":"false")+");";
+             +externalNmeaFixCounter+","+(heading!=null?"true":"false")+");"
+             +"if(window.rushNavDiagnosticGps)window.rushNavDiagnosticGps('iPhone NMEA',null,"+gpsPrecision.accepted()+","+gpsPrecision.rejected()+");";
         javascript(js);
         if(externalNmeaFixCounter%8==1)nmeaInfoToWeb("GPS iPhone activo · lecturas "+externalNmeaFixCounter);
     }
@@ -2559,7 +2562,8 @@ public class MainActivity extends Activity implements LocationListener {
                 +location.getLongitude()+","+acc+");"
                 +"if(window.rushGpsFixMeta)window.rushGpsFixMeta("
                 +JSONObject.quote(provider)+","+gpsFixCounter+","+
-                (location.hasBearing()?"true":"false")+");");
+                (location.hasBearing()?"true":"false")+");"
+                +"if(window.rushNavDiagnosticGps)window.rushNavDiagnosticGps("+JSONObject.quote(provider)+","+Math.max(0L,(nowNs-fixNs)/1000000L)+","+gpsPrecision.accepted()+","+gpsPrecision.rejected()+");");
     }
 
     @Override public void onProviderEnabled(String provider) { sendGpsStatus("Buscando señal GPS…"); }
@@ -2806,6 +2810,12 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==SMART_EXPORT||requestCode==SMART_IMPORT){handleSmartBackup(requestCode,resultCode,data);return;}
+        if(requestCode==NAV_DIAGNOSTIC_EXPORT){
+            String report=navDiagnosticPending;navDiagnosticPending=null;
+            if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&report!=null){
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new java.io.IOException();out.write(report.getBytes(StandardCharsets.UTF_8));out.flush();message("Diagnóstico de navegación exportado.");}catch(Exception e){message("No se pudo exportar diagnóstico de navegación.");}
+            }return;
+        }
         if(requestCode==RECOVERY_EXPORT){
             String report=recoveryExportPending;recoveryExportPending=null;
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&report!=null){
@@ -2869,6 +2879,17 @@ public class MainActivity extends Activity implements LocationListener {
             mainHandler.postDelayed(()->tone.release(),500);
         }catch(Exception ignored){}
     }
+    private void exportNavigationDiagnostic(String raw){
+        if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
+        if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
+        try{
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","6.9.0");
+            String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
+            for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
+            for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
+            navDiagnosticPending=out.toString(2);Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"Rush-Navigation-Diagnostic-"+java.time.LocalDate.now()+".json");startActivityForResult(i,NAV_DIAGNOSTIC_EXPORT);
+        }catch(Exception e){navDiagnosticPending=null;message("No se pudo preparar diagnóstico de navegación.");}
+    }
     private void exportRecovery(){
         if(recovery==null)return;
         recoveryExportPending=recovery.export();
@@ -2902,6 +2923,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void recoveryRefresh(){runUi(()->{if(recovery!=null)recovery.emit();});}
         @JavascriptInterface public void recoveryEnable(boolean on){runUi(()->{if(recovery!=null)recovery.setEnabled(on);});}
         @JavascriptInterface public void recoveryExport(){runUi(()->exportRecovery());}
+        @JavascriptInterface public void exportNavigationDiagnostic(String raw){runUi(()->MainActivity.this.exportNavigationDiagnostic(raw));}
         @JavascriptInterface public void recoveryClear(){runUi(()->{if(recovery!=null)recovery.clear();});}
         @JavascriptInterface public void recoverySpotify(){runUi(()->{if(recovery!=null)recovery.event("spotify_check",0);if(spotifyConnect!=null)spotifyConnect.refreshPlayback(true);});}
         @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}

@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 6.8.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 6.9.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 6.8.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 6.9.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1505,7 +1505,7 @@ html body .home-map.rush-nav-night #homeRouteLine{stroke:#50e4c4!important}
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">6.8.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">6.9.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1683,7 +1683,7 @@ html body .home-map.rush-nav-night #homeRouteLine{stroke:#50e4c4!important}
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 6.8.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 6.9.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1728,6 +1728,12 @@ html body .home-map.rush-nav-night #homeRouteLine{stroke:#50e4c4!important}
       <button type="button" id="rushStyleReset" class="actionbtn">Restaurar Premium y color original</button>
     </div>
     <p class="muted">Los esquemas de las tarjetas son referencias de distribución, no lecturas reales ni capturas. El tema Día/Noche/Auto sigue siendo independiente. El modo ligero mantiene sus restricciones gráficas.</p>
+  </div>
+  <div class="set-line" id="rushNavDiagnostic">
+    <h3>Navigation Diagnostic Pro · sesión actual</h3>
+    <p class="muted">Métricas técnicas en memoria, sin ubicaciones, rutas, nombres de destinos ni credenciales. P95 es una cota por intervalos; las esperas de cuadros no miden FPS de GPU ni prueban congelamiento físico.</p>
+    <p class="muted" id="rushNavDiagRender">Esperando cuadros del mapa.</p><p class="muted" id="rushNavDiagGps">Esperando GPS.</p><p class="muted" id="rushNavDiagRoute">Sin solicitudes.</p><p class="muted" id="rushNavDiagTiles">Esperando teselas.</p>
+    <div class="tile-buttons"><button type="button" id="rushNavDiagExport" class="actionbtn highlight">Exportar diagnóstico de navegación</button><button type="button" id="rushNavDiagReset" class="actionbtn">Reiniciar contadores</button></div><p class="muted" id="rushNavDiagStatus" role="status">Exportación manual JSON con vehículo estacionado.</p>
   </div>
   <div class="set-line" id="rushRecoverySettings">
     <h3>Smart Recovery · estabilidad y diagnóstico</h3>
@@ -2369,6 +2375,7 @@ html body .home-map.rush-nav-night #homeRouteLine{stroke:#50e4c4!important}
 <script src="rush_fluid_map.js"></script>
 <script src="rush_offline_policy.js"></script>
 <script src="rush_navigation_interface.js"></script>
+<script src="rush_navigation_diagnostic.js"></script>
 <script src="home_map.js"></script>
 <script src="dashboard.js"></script>
 <script src="rush_diagnostic.js"></script>
