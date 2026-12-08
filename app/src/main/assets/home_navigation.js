@@ -176,8 +176,9 @@ function chooseAlternative(index){
  saveRoute();
  if(window.RushHomeMap){
   window.RushHomeMap.setRoute(route.geometry);
-  if(window.RushHomeMap.setAlternates)
-   window.RushHomeMap.setAlternates(routeOptions.filter(function(x,i){return i!==index}));
+  // Options remain selectable from the panel; do not leave unselected
+  // overlapping polylines on the driving map.
+  if(window.RushHomeMap.setAlternates)window.RushHomeMap.setAlternates([]);
   if(!window.RushHomeMap.isFollowing())window.RushHomeMap.follow();
  }
  renderAltButtons();
@@ -627,8 +628,11 @@ function updateGuidance(){
   return;
  }
  if(voiceStage==='offroute'||voiceStage==='gps-stale')voiceStage='';
+ if(prog&&prog.matched&&prog.offset<=35&&Number.isFinite(prog.actualAlong)&&window.RushHomeMap&&window.RushHomeMap.setRouteProgress)
+  window.RushHomeMap.setRouteProgress(routeCumulative,Math.min(prog.along,prog.actualAlong));
  var destDistance=meters(fix,destination);
  if(destDistance<35&&prog&&routeGeometryMeters-prog.along<100){
+  if(window.RushHomeMap&&window.RushHomeMap.setRouteProgress)window.RushHomeMap.setRouteProgress(routeCumulative,routeGeometryMeters);
   hud(null,'arrived');if(peek)write(compact,'● Llegada');
   if(lastGuideStage!=='arrived'){lastGuideStage='arrived';showGuideBriefly()}
   write(arrow,'●');write(title,'Llegaste al destino');

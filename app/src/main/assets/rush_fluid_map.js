@@ -24,6 +24,24 @@ function priority(x,y,cx,cy,heading){
 function reusable(tile,key,generation,source,now){
  return !!(tile&&tile.key===key&&tile.generation===generation&&tile.source===source&&tile.ready&&Number.isFinite(tile.at)&&now>=tile.at&&now-tile.at<=30000);
 }
-var api={interval:interval,shortest:shortest,transform:transform,canReuse:canReuse,priority:priority,reusable:reusable};
+// Inverse rotate the viewport around the translated camera. Cover every
+// possible angle, plus the maximum 64 px camera-only movement and a seam guard.
+function coverage(w,h,offset,rotating){
+ if(rotating){var r=Math.ceil(Math.hypot(w/2,h/2+Math.abs(offset))+68);return {width:2*r,height:2*r,halfW:r,halfH:r}}
+ return {width:Math.ceil(w+8),height:Math.ceil(h+8),halfW:w/2+4,halfH:h/2+4};
+}
+function cells(center,n,tile,halfW,halfH){
+ var out=[],minX=Math.floor((center.x-halfW)/tile),maxX=Math.floor((center.x+halfW)/tile),minY=Math.floor((center.y-halfH)/tile),maxY=Math.floor((center.y+halfH)/tile);
+ for(var y=minY;y<=maxY;y++){if(y<0||y>=n)continue;for(var x=minX;x<=maxX;x++)out.push({x:x,y:y})}return out;
+}
+// Cut in the interior of a segment instead of deleting the entire segment.
+// Cumulative metres belong to the original unmodified navigation geometry.
+function cut(cum,along){
+ if(!Array.isArray(cum)||cum.length<2||!Number.isFinite(along)||along<=0)return {index:1,fraction:0};
+ var end=cum[cum.length-1];if(along>=end)return {index:cum.length-1,fraction:1};
+ var lo=1,hi=cum.length-1;while(lo<hi){var mid=(lo+hi)>>1;if(cum[mid]<along)lo=mid+1;else hi=mid}
+ return {index:lo,fraction:Math.max(0,Math.min(1,(along-cum[lo-1])/Math.max(.000001,cum[lo]-cum[lo-1])))};
+}
+var api={interval:interval,shortest:shortest,transform:transform,canReuse:canReuse,priority:priority,reusable:reusable,coverage:coverage,cells:cells,cut:cut};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushFluidMap=api;
 })(typeof window!=='undefined'?window:this);

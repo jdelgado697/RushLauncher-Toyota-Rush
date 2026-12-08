@@ -112,9 +112,9 @@ function positionRetained(center,w,h){retained.forEach(function(img){var a=img.d
  x+=Math.round((center.x-x)/(n*tile))*n*tile;
  var left=x-center.x+w/2,top=a[2]*size-center.y+h/2;
  if(left+size<0||top+size<0||left>w||top>h){img.style.visibility='hidden';return}img.style.visibility='visible';
- img.style.left=Math.round(left)+'px';img.style.top=Math.round(top)+'px';img.style.width=Math.ceil(size)+'px';img.style.height=Math.ceil(size)+'px';});}
+ img.style.left=Math.round(left)+'px';img.style.top=Math.round(top)+'px';img.style.width=(Math.ceil(size)+1)+'px';img.style.height=(Math.ceil(size)+1)+'px';});}
 function dropRetained(){var now=Date.now();retained=retained.filter(function(img){if(Number(img.dataset.generation)!==tileGeneration||now-Number(img.dataset.retainedAt)>30000){img.remove();return false}img.style.visibility='hidden';return true})}
-function takeRetained(key,source){if(!fluid)return null;var now=Date.now();for(var i=retained.length-1;i>=0;i--){var img=retained[i],meta={key:img.dataset.xyz,generation:Number(img.dataset.generation),source:img.dataset.source,ready:img.dataset.ready==='yes'&&img.naturalWidth>0,at:Number(img.dataset.retainedAt)};if(fluid.reusable(meta,key,tileGeneration,source,now)){retained.splice(i,1);img.style.width=tile+'px';img.style.height=tile+'px';img.style.zIndex='1';img.style.visibility='visible';tileReuses++;return img}}return null}
+function takeRetained(key,source){if(!fluid)return null;var now=Date.now();for(var i=retained.length-1;i>=0;i--){var img=retained[i],meta={key:img.dataset.xyz,generation:Number(img.dataset.generation),source:img.dataset.source,ready:img.dataset.ready==='yes'&&img.naturalWidth>0,at:Number(img.dataset.retainedAt)};if(fluid.reusable(meta,key,tileGeneration,source,now)){retained.splice(i,1);img.style.width=(tile+1)+'px';img.style.height=(tile+1)+'px';img.style.zIndex='1';img.style.visibility='visible';tileReuses++;return img}}return null}
 function syncPanelZoom(){
  // 4.20.4: layout clasico y conduccion comparten zoom, color y rumbo.
  // No modificar zoom al redimensionar ni al alternar paneles.
@@ -208,7 +208,7 @@ function getCartography(){return {
  error:!lastTrafficSuccess&&lastTrafficError>0
 }}
 
-var routeProjectionZoom=-1,routeProjection=[],routeChunks=[];
+var routeProjectionZoom=-1,routeProjection=[],routeChunks=[],routeCut={index:1,fraction:0},routeCutMeters=0;
 function projectedRoute(){
  if(routeProjectionZoom===zoom)return;
  routeProjectionZoom=zoom;routeProjection=routeCoords.map(function(p){return project(p.lat,p.lon)});routeChunks=[];
@@ -329,18 +329,25 @@ function render(){
  // En conducción mantener la cartografía cercana de seguimiento.
  syncPanelZoom();
  checkNetwork();
+ var viewW=host.clientWidth,viewH=host.clientHeight,perspective=isPerspective();
+ var area=fluid.coverage(viewW,viewH,driveOffset(),following&&live);
+ // A fixed percentage inset clips the rotated short side on wide displays.
+ // Size the 2D plane to the entire inverse-rotated viewport.
+ if(!perspective){
+  var ww=area.width+'px',hh=area.height+'px',ll=((viewW-area.width)/2)+'px',tt=((viewH-area.height)/2)+'px';
+  if(layer.style.width!==ww)layer.style.width=ww;if(layer.style.height!==hh)layer.style.height=hh;
+  if(layer.style.left!==ll)layer.style.left=ll;if(layer.style.top!==tt)layer.style.top=tt;
+  layer.style.right='auto';layer.style.bottom='auto';
+ }else{['width','height','left','top','right','bottom'].forEach(function(k){layer.style[k]=''})}
  var w=layer.clientWidth,h=layer.clientHeight;
  if(w<15||h<15)return;
  var center=project(current.lat,current.lon),n=numZoom();
- var viewW=host.clientWidth,viewH=host.clientHeight;
- var perspective=isPerspective();
- var extent=following&&live?Math.ceil(Math.hypot(viewW,viewH)/2+Math.abs(driveOffset())+tile/2):0;
- var halfW=perspective?Math.max(w/2,extent):Math.max(viewW/2+tile/2,extent),halfH=perspective?Math.max(h/2,extent):Math.max(viewH/2+tile/2,extent);
+ var halfW=perspective?Math.max(w/2,area.halfW):area.halfW,halfH=perspective?Math.max(h/2,area.halfH):area.halfH;
  var minX=Math.floor((center.x-halfW)/tile),maxX=Math.floor((center.x+halfW)/tile);
  var minY=Math.floor((center.y-halfH)/tile),maxY=Math.floor((center.y+halfH)/tile);
  var names=Object.create(null),tNames=Object.create(null),count=0;
  // Pantalla completa: presupuesto adaptativo para evitar zonas vacias.
- var tileLimit=host.classList.contains('rush-map-fullscreen')?64:36;
+ var tileLimit=perspective?(host.classList.contains('rush-map-fullscreen')?64:36):Infinity;
  var theme=currentMapTheme()+':'+(offlineMode?'offline':'online')+':'+offlineReady;
  if(renderZoom!==zoom){keepLoaded();renderZoom=zoom;}
  if(lastThemeOnTiles!==theme){
@@ -349,7 +356,7 @@ function render(){
  }
  var trafficEpoch=Math.floor(Date.now()/trafficCachePeriod),trafficVisible=trafficReady();
  var cx=Math.floor(center.x/tile),cy=Math.floor(center.y/tile),ahead=following&&live&&motionSpeed>=5?Math.round(bearing/45)*45:NaN,sig=[zoom,minX,maxX,minY,maxY,cx,cy,tileLimit,ahead].join('/');
- if(sig!==gridSignature){gridSignature=sig;gridCells=[];for(var gy=minY;gy<=maxY;gy++){if(gy<0||gy>=n)continue;for(var gx=minX;gx<=maxX;gx++)gridCells.push({x:gx,y:gy,d:fluid?fluid.priority(gx,gy,cx,cy,ahead):(gx-cx)*(gx-cx)+(gy-cy)*(gy-cy)})}gridCells.sort(function(a,b){return a.d-b.d});gridCells=gridCells.slice(0,tileLimit);}
+ if(sig!==gridSignature){gridSignature=sig;gridCells=fluid.cells(center,n,tile,halfW,halfH);gridCells.forEach(function(c){c.d=fluid.priority(c.x,c.y,cx,cy,ahead)});gridCells.sort(function(a,b){return a.d-b.d});if(perspective)gridCells=gridCells.slice(0,tileLimit);}
  for(var cell=0;cell<gridCells.length;cell++){
    var x=gridCells[cell].x,y=gridCells[cell].y;
    var wrapped=((x%n)+n)%n,key=zoom+'/'+wrapped+'/'+y;
@@ -463,10 +470,12 @@ function drawRoute(center,w,h){
  var left=center.x-w/2-margin,right=center.x+w/2+margin,top=center.y-h/2-margin,bottom=center.y+h/2+margin;
  for(var ch=0;ch<routeChunks.length;ch++){
   var chunk=routeChunks[ch];
+  if(chunk.last<routeCut.index)continue;
   if(chunk.maxX<left||chunk.minX>right||chunk.maxY<top||chunk.minY>bottom){lastVisible=false;continue;}
-  var before=routeProjection[chunk.first-1];
+  var first=Math.max(chunk.first,routeCut.index),before=routeProjection[first-1];
+  if(first===routeCut.index&&routeCut.fraction>0){var after=routeProjection[first],t=routeCut.fraction;before={x:before.x+(after.x-before.x)*t,y:before.y+(after.y-before.y)*t}}
   previous={x:before.x-center.x+w/2,y:before.y-center.y+h/2};
- for(var i=chunk.first;i<=chunk.last;i++){
+ for(var i=first;i<=chunk.last;i++){
   var pt=routeProjection[i];
   var cur={x:pt.x-center.x+w/2,y:pt.y-center.y+h/2};
   if(previous){
@@ -474,11 +483,11 @@ function drawRoute(center,w,h){
        Math.min(previous.x,cur.x)<=w+margin &&
        Math.max(previous.y,cur.y)>=-margin &&
        Math.min(previous.y,cur.y)<=h+margin;
-   if(intersects){
+   if(intersects&&!(i===routeCut.index&&routeCut.fraction===1)){
     if(!lastVisible)path+='M'+previous.x.toFixed(1)+' '+previous.y.toFixed(1);
     path+='L'+cur.x.toFixed(1)+' '+cur.y.toFixed(1);
    }
-   lastVisible=intersects;
+   lastVisible=intersects&&!(i===routeCut.index&&routeCut.fraction===1);
   }
   previous=cur;
  }
@@ -492,7 +501,7 @@ function drawRoute(center,w,h){
  routeDestination.setAttribute('cy',(end.y-center.y+h/2).toFixed(1));
 }
 function setRoute(points){
- geometryGeneration++;routeProjectionZoom=-1;routeCoords=[];
+ geometryGeneration++;routeProjectionZoom=-1;routeCoords=[];routeCut={index:1,fraction:0};routeCutMeters=0;
  if(Array.isArray(points))points.forEach(function(c){
   if(!Array.isArray(c)||c.length<2)return;
   var lon=Number(c[0]),lat=Number(c[1]);
@@ -500,7 +509,11 @@ function setRoute(points){
  });
  queueDraw();
 }
-function clearRoute(){geometryGeneration++;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
+function setRouteProgress(cum,along){
+ if(!Array.isArray(cum)||cum.length!==routeCoords.length||!Number.isFinite(along)||along<routeCutMeters||along-routeCutMeters<2&&along<cum[cum.length-1])return;
+ routeCutMeters=Math.min(along,cum[cum.length-1]);routeCut=fluid.cut(cum,routeCutMeters);geometryGeneration++;queueDraw();
+}
+function clearRoute(){geometryGeneration++;routeCut={index:1,fraction:0};routeCutMeters=0;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
 function drawMarker(){
  if(!live||!position){marker.hidden=true;return;}
  var p=project(position.lat,position.lon),c=project(current.lat,current.lon);
@@ -745,7 +758,7 @@ if(typeof ResizeObserver==='function')new ResizeObserver(queueDraw).observe(host
 
 window.RushHomeMap={
  setPosition:setPosition,setHeading:setHeading,follow:activateFollow,
- setRoute:setRoute,setAlternates:setAlternates,clearRoute:clearRoute,setManeuverDistance:setManeuverDistance,
+ setRoute:setRoute,setRouteProgress:setRouteProgress,setAlternates:setAlternates,clearRoute:clearRoute,setManeuverDistance:setManeuverDistance,
  setDiagnostics:setDiagnostics,setExternalActive:setExternalActive,
  zoomIn:function(){scaleZoom(1)},zoomOut:function(){scaleZoom(-1)},
  refresh:queueDraw,
