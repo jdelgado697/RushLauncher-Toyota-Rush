@@ -1895,6 +1895,19 @@ public class MainActivity extends Activity implements LocationListener {
             }
         }
         normalized.put("speedLimits",limits);
+        JSONArray trafficSections=new JSONArray();
+        // Keep indices only when the geometry is unchanged; never project decimated indices.
+        if(legs.length()==1&&stride==1&&index==total&&sections!=null){
+            for(int j=0;j<sections.length()&&trafficSections.length()<500;j++){
+                JSONObject s=sections.optJSONObject(j);if(s==null||!"TRAFFIC".equals(s.optString("sectionType")))continue;
+                int a=s.optInt("startPointIndex",-1),b=s.optInt("endPointIndex",-1);String category=s.optString("simpleCategory","");
+                if(a<0||b<=a||b>=total||!category.matches("JAM|ROAD_WORK|ROAD_CLOSURE|OTHER"))continue;
+                JSONObject item=new JSONObject().put("start",a).put("end",b).put("category",category);
+                Object delay=s.opt("delayInSeconds");if(delay instanceof Number){double v=((Number)delay).doubleValue();if(Double.isFinite(v)&&v>=0&&v<=86400)item.put("delay",v);}
+                trafficSections.put(item);
+            }
+        }
+        normalized.put("trafficSections",trafficSections);
 
         JSONArray steps=new JSONArray();
         JSONObject guidance=tt.optJSONObject("guidance");
@@ -2943,7 +2956,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.4.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.5.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
