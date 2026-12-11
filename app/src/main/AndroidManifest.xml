@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Bluetooth Classic: solo adaptadores OBD-II ya vinculados. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -42,6 +44,7 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rush_update_paths" />
         </provider>
+        <service android:name="cl.rush.launcher.RushNavigationService" android:exported="false" android:foregroundServiceType="location" android:stopWithTask="true" />
         <activity
             android:name="cl.rush.launcher.NavigationActivity"
             android:exported="false"

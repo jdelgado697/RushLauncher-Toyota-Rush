@@ -71,6 +71,24 @@ public class MainActivity extends Activity implements LocationListener {
     private static final int TOMTOM_IMPORT_REQUEST = 7194;
     private ObdReader obdReader;
     private ExternalNmeaGps externalNmea;
+    private boolean navBackgroundRequested=false;
+    private void backgroundNavState(String text){javascript("if(window.rushBackgroundNavState)window.rushBackgroundNavState("+JSONObject.quote(text)+");");}
+    private void setNavigationSessionActive(boolean active){
+        if(!active){navBackgroundRequested=false;RushNavigationService.stop(this);if(!startupForeground)pauseNavigationSensors();backgroundNavState("GPS en segundo plano detenido.");return;}
+        if(navBackgroundRequested)return;
+        if(!startupForeground||isFinishing()||isDestroyed()){backgroundNavState("Abre Rush para activar continuidad GPS.");return;}
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){backgroundNavState("Permiso de ubicación requerido para continuidad GPS.");return;}
+        navBackgroundRequested=true;
+        try{RushNavigationService.start(this);startGps();connectSavedNmea();backgroundNavState("Iniciando continuidad GPS…");}
+        catch(Exception e){navBackgroundRequested=false;RushNavigationService.stop(this);backgroundNavState("Android no permitió GPS en segundo plano.");}
+    }
+    boolean navigationSessionRequested(){return navBackgroundRequested&&!isFinishing()&&!isDestroyed();}
+    void navigationServiceStarted(){if(navBackgroundRequested)backgroundNavState("Servicio GPS activo · guiado sujeto a WebView y Android.");}
+    void navigationServiceStopped(){navBackgroundRequested=false;if(!startupForeground)pauseNavigationSensors();backgroundNavState("Continuidad GPS detenida por Android o usuario.");}
+    private void pauseNavigationSensors(){
+        if(locationManager!=null){try{locationManager.removeUpdates(this);}catch(SecurityException ignored){}}
+        gpsRegistered=false;stopGpsWatchdog();if(externalNmea!=null)externalNmea.disconnect();stopNavigationSpeechInternal();
+    }
     private RushUpdater rushUpdater;
     private RushGuardian guardian;
     private RushTripHistory tripHistory;
@@ -449,7 +467,7 @@ public class MainActivity extends Activity implements LocationListener {
     private String gpsRejectReason = "";
     // No suponer que el receptor avanza si Android devuelve siempre la misma posición.
     private boolean gpsTrackingEnabled() {
-        return gpsRequested || mapGpsActive || weatherGpsActive;
+        return gpsRequested || mapGpsActive || weatherGpsActive || navBackgroundRequested;
     }
     private void sendGpsDiagnostics(long ageMs) {
         JSONObject info = new JSONObject();
@@ -745,7 +763,7 @@ public class MainActivity extends Activity implements LocationListener {
             @Override
             public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
                 if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
-                pageLoaded=false;mainHandler.removeCallbacks(coreTick);
+                pageLoaded=false;mainHandler.removeCallbacks(coreTick);setNavigationSessionActive(false);
                 // Renderer is unusable. Do not reload the active route silently.
                 if(view==webView){
                     android.widget.LinearLayout safe=new android.widget.LinearLayout(MainActivity.this);
@@ -2358,6 +2376,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void speakRushProInternal(String type,String modifier,double meters,String phrase){
         if(!Double.isFinite(meters)||meters<0||phrase==null||phrase.trim().isEmpty())return;
+        if(!startupForeground){long now=android.os.SystemClock.elapsedRealtime(),last=Math.max(lastFixReceivedMs,lastExternalNmeaFixMs);if(!navBackgroundRequested||last<=0||now-last>=10000L)return;}
         stopNavigationSpeechInternal();
         if("android".equals(navVoiceMode)&&navSpeechReady&&navSpeechLocal){
             navFallbackType=type;navFallbackModifier=modifier;navFallbackMeters=meters;
@@ -2667,12 +2686,7 @@ public class MainActivity extends Activity implements LocationListener {
         mainHandler.removeCallbacks(obdAutoPoll);
         if (spotifyConnect != null) spotifyConnect.pause();
         super.onPause();
-        if (locationManager != null) {
-            try { locationManager.removeUpdates(this); } catch (SecurityException ignored) { }
-        }
-        gpsRegistered=false;
-        stopGpsWatchdog();
-        if(externalNmea!=null)externalNmea.disconnect();
+        if(!navBackgroundRequested)pauseNavigationSensors();
     }
 
     @Override
@@ -2688,7 +2702,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         if (spotifyConnect != null) spotifyConnect.resume();
         if (pageLoaded) {
-            if (gpsRequested || mapGpsActive || weatherGpsActive) startGps();
+            if (gpsTrackingEnabled()) startGps();
             sendSpotifyState(); sendDockIcons(); sendHomeState(); 
             dispatchExternalNavigation();
             sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();
@@ -2697,6 +2711,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        navBackgroundRequested=false;RushNavigationService.stop(this);
         if(offlineRouter!=null){offlineRouter.close();offlineRouter=null;}
         if(recovery!=null)recovery.flush();
         if(voiceAssistant!=null){voiceAssistant.close();voiceAssistant=null;}
@@ -2968,7 +2983,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.9.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.0.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3013,6 +3028,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void recoverySpotify(){runUi(()->{if(recovery!=null)recovery.event("spotify_check",0);if(spotifyConnect!=null)spotifyConnect.refreshPlayback(true);});}
         @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}
         @JavascriptInterface public void voiceCancel(){runUi(()->{if(voiceAssistant!=null)voiceAssistant.cancel();});}
+        @JavascriptInterface public void setNavigationSessionActive(boolean active){runUi(()->MainActivity.this.setNavigationSessionActive(active));}
         @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}
         @JavascriptInterface public void voiceRead(String text){runUi(()->{
             if(startupForeground&&text!=null&&!text.isEmpty()&&text.length()<=180&&(voiceAssistant==null||!voiceAssistant.isListening()))speakAndroidSpeechInternal(text);

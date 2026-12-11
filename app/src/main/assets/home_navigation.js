@@ -69,6 +69,9 @@ var routeRetry=new RushOfflinePolicy.Retry(),retryStatus=$('rushOfflineRetryStat
 function retryKey(){var mode=0;try{mode=Number(window.Rush.offlineRouteMode())||0}catch(e){}return (internet()?'online':'offline')+':'+mode+':'+offlineAvailable()}
 function routeFailure(){routeRetry.fail(Date.now());write(retryStatus,'Cálculo no confirmado. Reintento limitado para proteger conexión y batería.')}
 function routeSuccess(){routeRetry.reset();write(retryStatus,'Ruta confirmada. Sin reintento pendiente.')}
+var coreSession=window.RushCoreSession,lastSavedAt=0,lastSavedProgress=0;
+function backgroundSession(active){try{if(nativeApp&&window.Rush.setNavigationSessionActive)window.Rush.setNavigationSessionActive(active)}catch(e){}}
+window.rushBackgroundNavState=function(text){write($('rushBackgroundNavStatus'),String(text||''))};
 var savedKey='rush_active_osm_route_424',saveToggle=$('rushSaveOfflineRoute'),resumeButton=$('rushResumeOfflineRoute'),routeState=$('rushOfflineRouteState');
 function internet(){
  if(Date.now()-networkChecked<3000)return lastNet;
@@ -88,9 +91,9 @@ function saveRoute(){
  if(!saveToggle||!saveToggle.checked||!route||!destination)return;
  if(!/^(OSRM|Valhalla|BRouter offline)/.test(route.provider||'')){clearSaved();if(routeState)write(routeState,'TomTom: guiado offline durante la sesión, sin respaldo persistente.');return}
  try{
-  var data={at:Date.now(),destination:destination,route:{ok:true,provider:route.provider,meters:route.meters,seconds:route.seconds,geometry:route.geometry,steps:route.steps,traffic:false}};
+  var data={at:Date.now(),progress:Number.isFinite(bestProgressMeters)?Math.max(0,bestProgressMeters):0,destination:destination,route:{ok:true,provider:route.provider,meters:route.meters,seconds:route.seconds,geometry:route.geometry,steps:route.steps,traffic:false}};
   var encoded=JSON.stringify(data);if(encoded.length>500000)throw Error('size');
-  localStorage.setItem(savedKey,encoded);
+  localStorage.setItem(savedKey,encoded);lastSavedAt=data.at;lastSavedProgress=data.progress;
   if(resumeButton)resumeButton.hidden=false;if(routeState)write(routeState,'Ruta OSM guardada localmente por hasta 24 horas.');
  }catch(e){if(routeState)write(routeState,'No se pudo guardar la ruta local.')}
 }
@@ -107,9 +110,9 @@ if(resumeButton){
   if(!stopped()||!freshGps()){if(routeState)write(routeState,'Detente y espera GPS reciente.');return}
   var saved=readSaved();if(!saved){if(routeState)write(routeState,'No hay respaldo válido.');return}
   // Check proximity before offering restored guidance, not a new route.
-  var geometry=saved.route.geometry,nearest=Infinity;
-  for(var i=1;i<geometry.length;i++){var q=RushNavGeometry.project(fix,geometry[i-1],geometry[i]);nearest=Math.min(nearest,q.offset)}
-  if(nearest>65){if(routeState)write(routeState,'Estás fuera de la ruta guardada. Se requiere calcular una nueva.');return}
+  var entry=coreSession.resumeMatch(fix,saved.route.geometry,saved.progress,RushNavGeometry);
+  if(!entry){if(routeState)write(routeState,'No se pudo confirmar el tramo guardado. Calcula una nueva ruta desde tu posición.');return}
+  saved.route._rushEntry=entry;
   if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'cancelled');++routeRequest;clearRequestTimer();routeBusy=false;destination=saved.destination;routeOptions=[saved.route];selectedOption=0;
   optionsAt=Date.now();routeOptions[0].restored=true;routeOrigin=null;query.value=destination.name;
   chooseAlternative(0);host.classList.add('has-active-route');if(peek)showing(peek,true);
@@ -210,7 +213,7 @@ function chooseAlternative(index){
    route.steps.length>1)?1:0;
  lastStepDistance=Infinity;voiceStage='';offRouteCount=0;
  indexRoute();
- saveRoute();
+ saveRoute();backgroundSession(true);
  if(window.RushHomeMap){
   window.RushHomeMap.setRoute(route.geometry);
   // Options remain selectable from the panel; do not leave unselected
@@ -491,7 +494,7 @@ function selectDestination(lat,lon,name){
  if(!valid(lat,lon))return;
  // Ignorar cualquier respuesta antigua cuando cambia el destino.
  if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'cancelled');++routeRequest;clearRequestTimer();clearSaved();
- clearDriving();routeBusy=false;route=null;offRouteCount=0;currentStep=0;voiceStage='';
+ backgroundSession(false);clearDriving();routeBusy=false;route=null;offRouteCount=0;currentStep=0;voiceStage='';
  lastGuideStage='';lastGuideStep=-1;closeGuide();
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
  routeOptions=[];selectedOption=0;lastTrafficRefresh=0;
@@ -681,6 +684,7 @@ function updateGuidance(){
  if(voiceStage==='offroute'||voiceStage==='gps-stale'||voiceStage==='ambiguous')voiceStage='';
  if(prog&&prog.matched&&prog.offset<=35&&Number.isFinite(prog.actualAlong)&&window.RushHomeMap&&window.RushHomeMap.setRouteProgress)
   window.RushHomeMap.setRouteProgress(routeCumulative,Math.min(prog.along,prog.actualAlong));
+ if(saveToggle&&saveToggle.checked&&prog&&prog.matched&&prog.offset<=35&&coreSession.shouldSave(Date.now(),lastSavedAt,Math.min(prog.along,prog.actualAlong),lastSavedProgress))saveRoute();
  var destDistance=meters(fix,destination);
  if(destDistance<35&&prog&&routeGeometryMeters-prog.along<100){
   if(window.RushHomeMap&&window.RushHomeMap.setRouteProgress)window.RushHomeMap.setRouteProgress(routeCumulative,routeGeometryMeters);
@@ -689,7 +693,7 @@ function updateGuidance(){
   write(arrow,'●');write(title,'Llegaste al destino');
   write(nextDistance,'Destino alcanzado');
   write(summary,'Finaliza la ruta para continuar sin destino');
-  if(voiceStage!=='arrived'){voiceStage='arrived';speak('Llegaste a tu destino')}
+  if(voiceStage!=='arrived'){voiceStage='arrived';speak('Llegaste a tu destino');clearSaved();backgroundSession(false)}
   return;
  }
  updateTrafficDetail(prog,online);
@@ -803,7 +807,7 @@ function updateSpeed(kmh,bearing){
  if(locked){query.blur();clearResults()}
 }
 function cancelRoute(){
- clearDriving(); if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
+ backgroundSession(false);clearDriving(); if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
  if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'cancelled');++routeRequest;voiceGate=new voicePro.Gate();invalidateQuote();optionsAt=0;routeRetry.reset();write(retryStatus,'Sin cálculo pendiente.');clearRequestTimer();clearSaved();destination=null;route=null;routeBusy=false;
  currentStep=0;voiceStage='';offRouteCount=0;
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
