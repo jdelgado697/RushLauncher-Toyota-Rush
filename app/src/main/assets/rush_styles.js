@@ -10,7 +10,19 @@ if(typeof module!=='undefined'&&module.exports){module.exports=model;return}
 var $=function(id){return document.getElementById(id)},screen=$('rushScreen'),grid=$('rushStyleGrid'),palette=$('rushStyleColors');
 if(!screen||!grid||!palette)return;
 var main=screen.querySelector('.main'),sizeSignature='';
-function measure(){if(!main||document.hidden||!screen.classList.contains('drive-ui'))return;var w=main.clientWidth,h=main.clientHeight,layout=root.RushCockpit.layout(current,w,h);if(!layout)return;var key=[current,choice,layout.tier,layout.mapSide,w,h].join('/');if(key===sizeSignature)return;sizeSignature=key;screen.setAttribute('data-cockpit-size',layout.tier);screen.setAttribute('data-cockpit-side',layout.mapSide);var status=$('rushCockpitSize');if(status)status.textContent='Tablero '+w+' × '+h+' px · '+(layout.tier==='wide'?'amplio':layout.tier==='compact'?'compacto':'mínimo')+(layout.car?' · Toyota visible':' · indicadores CAN compactos');if(root.RushHomeMap)root.RushHomeMap.refresh();}
+function measure(){
+ if(!main||document.hidden||!screen.classList.contains('drive-ui'))return;
+ var w=main.clientWidth,h=main.clientHeight,layout=root.RushCockpit.layout(current,w,h);if(!layout)return;
+ var key=[current,choice,w,h].join('/');if(key===sizeSignature)return;sizeSignature=key;
+ screen.setAttribute('data-cockpit-size',layout.tier);screen.setAttribute('data-cockpit-side',layout.mapSide);
+ screen.setAttribute('data-cockpit-car',layout.car?'yes':'no');screen.setAttribute('data-cockpit-gauge',layout.gaugeLevel);screen.setAttribute('data-cockpit-music',layout.musicLevel);
+ main.style.setProperty('--cockpit-columns',layout.columns.map(function(n){return 'minmax(0,'+n+'px)'}).join(' '));
+ main.style.setProperty('--cockpit-rows',layout.rows.map(function(n){return 'minmax(0,'+n+'px)'}).join(' '));
+ main.style.setProperty('--cockpit-areas',layout.areas.map(function(n){return '"'+n+'"'}).join(' '));
+ main.style.setProperty('--cockpit-gap',layout.gap+'px');
+ var status=$('rushCockpitSize');if(status)status.textContent='Tablero '+w+' × '+h+' px · '+(layout.tier==='wide'?'amplio':layout.tier==='compact'?'compacto':'mínimo')+(layout.car?' · Toyota visible':' · indicadores CAN compactos')+' · instrumentos '+layout.gaugeLevel+' · música '+layout.musicLevel;
+ if(root.RushHomeMap)root.RushHomeMap.refresh();
+}
 var styleKey='rush_ui_style_v1',colorKey='rush_ui_accent_v1',current='premium',choice='default';
 try{current=normalizeStyle(localStorage.getItem(styleKey));choice=normalizeColor(localStorage.getItem(colorKey))}catch(e){}
 function node(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n}

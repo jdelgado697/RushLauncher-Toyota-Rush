@@ -1,7 +1,17 @@
 const assert=require('assert'),c=require('../app/src/main/assets/rush_cockpit.js'),s=require('../app/src/main/assets/rush_smart_dashboard.js');
 for(const name of ['premium','sport','modern','cockpit','ultra','carbon','hybrid']){
- for(const [w,h,tier] of [[1240,570,'wide'],[776,350,'wide'],[775,300,'compact'],[480,180,'tiny']]){
-  let x=c.layout(name,w,h);assert.equal(x.tier,tier);assert.equal(x.car,tier==='wide'&&!['premium','hybrid'].includes(name));assert.equal(x.mapSide,['premium','carbon'].includes(name)?'left':'right');
+ for(const [w,h,tier] of [[1240,570,'wide'],[800,420,'wide'],[776,350,'wide'],[775,300,'compact'],[480,180,'tiny'],[320,120,'tiny'],[1024,400,'wide'],[1920,960,'wide']]){
+  let x=c.layout(name,w,h);assert.equal(x.tier,tier);
+  assert.equal(x.car,tier==='wide'&&w>=800&&h>=420&&!['premium','hybrid'].includes(name));
+  assert.equal(x.mapSide,['premium','carbon'].includes(name)?'left':'right');
+  assert.equal(x.columns.reduce((a,b)=>a+b,0)+x.gap,w);
+  assert.equal(x.rows.reduce((a,b)=>a+b,0)+x.gap*(x.rows.length-1),h);
+  assert(x.rows.every(n=>n>=0));assert(x.columns.every(n=>n>=0));
+  assert(x.areas.join(' ').includes('map'));assert(x.areas.join(' ').includes('gauge'));assert(x.areas.join(' ').includes('music'));
+  assert.equal(x.areas.join(' ').includes('car'),x.car);
+  if(x.car)assert(x.carH>=88);
+  if(x.musicLevel==='full')assert(x.musicH>=105&&x.musicW>=300);
+  if(x.gaugeLevel==='full')assert(x.gaugeH>=225);
  }
 }
 assert.equal(c.tier(0,0),null);
