@@ -12,7 +12,7 @@ window.rushUpdateState=function(s){
  $('rushUpdateProgress').value=Number(s.progress)||0;
  $('rushUpdateDownload').disabled=!s.canDownload;
  $('rushUpdateInstall').disabled=!s.canInstall;
- var badge=$('rushUpdateHomeBadge');if(badge){badge.textContent=s.canInstall?'OTA lista':s.downloading?'OTA '+(Number(s.progress)||0)+'%':s.canDownload?'OTA disponible':'7.3.0';badge.title=String(s.message||'');}
+ var badge=$('rushUpdateHomeBadge');if(badge){badge.textContent=s.canInstall?'OTA lista':s.downloading?'OTA '+(Number(s.progress)||0)+'%':s.canDownload?'OTA disponible':'7.4.0';badge.title=String(s.message||'');}
 };
 $('rushUpdateCheck').onclick=function(){if(native&&native.checkRushUpdate)native.checkRushUpdate()};
 $('rushUpdateAuto').onchange=function(){if(native&&native.setRushAutoUpdate)native.setRushAutoUpdate(this.checked)};

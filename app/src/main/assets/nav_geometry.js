@@ -49,7 +49,7 @@ function lowerBound(a,value){var lo=0,hi=a.length;while(lo<hi){var mid=(lo+hi)>>
 // Search only the physically plausible corridor along the route. Never jump
 // to a distant crossing simply because its perpendicular distance is smaller.
 function match(point,coords,cum,lo,hi,heading,expected){
- var best=null,nearest=Infinity;
+ var best=null,nearest=Infinity,candidates=[];
  for(var i=Math.max(1,lowerBound(cum,lo));i<coords.length&&cum[i-1]<=hi;i++){
   if(cum[i]-cum[i-1]<.01)continue;
   var q=project(point,coords[i-1],coords[i]),along=cum[i-1]+q.fraction*(cum[i]-cum[i-1]);
@@ -57,8 +57,10 @@ function match(point,coords,cum,lo,hi,heading,expected){
   nearest=Math.min(nearest,q.offset);
   var turn=Number.isFinite(heading)&&heading>=0?difference(angle(coords[i-1],coords[i],point.lat),heading):0;
   var score=q.offset+Math.max(0,turn-35)*.40+(Number.isFinite(expected)?Math.min(35,Math.abs(along-expected)*.035):0);
-  if(!best||score<best.score)best={along:along,offset:q.offset,index:i,turn:turn,score:score};
- }return {best:best,nearest:nearest};
+  var candidate={along:along,offset:q.offset,index:i,turn:turn,score:score};
+  if(Number.isFinite(heading)&&heading>=0&&q.offset<=20&&turn<=55)candidates.push(candidate);
+  if(!best||score<best.score)best=candidate;
+ }return {best:best,nearest:nearest,ambiguous:!!(root.RushSmartDriving&&root.RushSmartDriving.ambiguous(best,candidates))};
 }
 function advanceLimit(speed,seconds){return Math.min(1600,Math.max(110,Math.max(0,Number.isFinite(speed)?speed:0)/3.6*Math.max(1,Math.min(90,seconds))*1.8+85))}
 function entry(point,coords,heading,origin,speed,elapsed){

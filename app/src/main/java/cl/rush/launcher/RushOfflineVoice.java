@@ -40,6 +40,9 @@ final class RushOfflineVoice {
         else if(t.equals("depart"))action="start";
         else if(t.equals("roundabout")||t.equals("rotary")||t.equals("roundabout turn"))action="roundabout";
         else if(t.contains("exit roundabout")||t.contains("exit rotary"))action="follow";
+        else if(t.equals("off ramp")||t.equals("on ramp")||t.equals("exit")||t.equals("merge"))action="follow";
+        else if(t.equals("fork")&&m.contains("left"))action="keep_left";
+        else if(t.equals("fork")&&m.contains("right"))action="keep_right";
         else if(t.equals("uturn")||m.contains("uturn")||m.contains("u-turn"))action="uturn";
         else if(m.contains("left"))action=m.contains("slight")?"keep_left":"left";
         else if(m.contains("right"))action=m.contains("slight")?"keep_right":"right";

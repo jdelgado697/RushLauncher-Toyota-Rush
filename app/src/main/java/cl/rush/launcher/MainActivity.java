@@ -1913,10 +1913,16 @@ public class MainActivity extends Activity implements LocationListener {
             String type=maneuver.contains("ROUNDABOUT")?"roundabout":
                 maneuver.contains("ARRIVE")?"arrive":
                 maneuver.contains("DEPART")?"depart":
-                maneuver.contains("U_TURN")||maneuver.contains("UTURN")?"uturn":"turn";
+                maneuver.contains("U_TURN")||maneuver.contains("UTURN")?"uturn":
+                maneuver.equals("TAKE_EXIT")||maneuver.startsWith("MOTORWAY_EXIT_")?"off ramp":
+                maneuver.startsWith("ENTER_")||maneuver.equals("ENTRANCE_RAMP")?"on ramp":
+                maneuver.startsWith("KEEP_")||maneuver.startsWith("BEAR_")?"fork":maneuver.equals("STRAIGHT")||maneuver.equals("FOLLOW")?"continue":"turn";
             String modifier=maneuver.contains("LEFT")?"left":
                 maneuver.contains("RIGHT")?"right":"straight";
+            if(type.equals("fork")&&!modifier.equals("straight"))modifier="slight "+modifier;
             step.put("type",type);step.put("modifier",modifier);
+            if(type.equals("roundabout")){int exit=instr.optInt("roundaboutExitNumber",0);if(exit>=1&&exit<=20)step.put("exit",exit);}
+            if(type.equals("off ramp")){String exit=instr.optString("exitNumber","").trim();if(exit.matches("[0-9A-Za-z, -]{1,24}"))step.put("highwayExit",exit);}
             step.put("road",instr.optString("street",""));
             step.put("text",instr.optString("message",""));
             step.put("meters",instr.optDouble("routeOffsetInMeters",0));
@@ -1995,6 +2001,16 @@ public class MainActivity extends Activity implements LocationListener {
                 item.put("road",step.optString("name",""));
                 item.put("meters",step.optDouble("distance",0));
                 int exit=turn.optInt("exit",0);if(exit>=1&&exit<=20)item.put("exit",exit);
+                // OSRM first intersection is the maneuver itself; never use lanes from a later intersection.
+                JSONArray intersections=step.optJSONArray("intersections");JSONObject first=intersections==null?null:intersections.optJSONObject(0);
+                JSONArray lanes=first==null?null:first.optJSONArray("lanes");
+                if(lanes!=null&&lanes.length()>0&&lanes.length()<=10){JSONArray safe=new JSONArray();boolean good=true;
+                    for(int li=0;li<lanes.length();li++){JSONObject lane=lanes.optJSONObject(li);JSONArray dirs=lane==null?null:lane.optJSONArray("indications");
+                        if(lane==null||!(lane.opt("valid") instanceof Boolean)||dirs==null||dirs.length()<1||dirs.length()>5){good=false;break;}
+                        JSONArray clean=new JSONArray();for(int di=0;di<dirs.length();di++){String direction=dirs.optString(di,"");if(!direction.matches("left|right|straight|slight left|slight right|sharp left|sharp right|uturn")){good=false;break;}clean.put(direction);}
+                        if(!good)break;safe.put(new JSONObject().put("valid",lane.optBoolean("valid")).put("indications",clean));}
+                    if(good)item.put("lanes",safe);
+                }
                 double duration=step.optDouble("duration",Double.NaN);
                 if(Double.isFinite(duration)&&duration>=0)item.put("durationSeconds",duration);
                 out.put(item);
@@ -2927,7 +2943,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.3.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.4.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

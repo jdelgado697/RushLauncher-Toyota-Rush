@@ -1,0 +1,7 @@
+const assert=require('assert'),d=require('../app/src/main/assets/rush_smart_driving.js');
+const lanes=[{valid:false,indications:['left']},{valid:true,indications:['straight','right']}];
+assert.equal(d.lanes(lanes)[1].arrows,'↑ ↱');assert.equal(d.lanes([{valid:true,indications:['fake']}]).length,0);assert.equal(d.lanes([{valid:'true',indications:['left']}]).length,0);assert.equal(d.lanes([{valid:false,indications:['left']}]).length,0);
+assert.equal(d.details({type:'roundabout',exit:3},100,60,true).label,'Rotonda · salida 3');assert.equal(d.details({type:'roundabout',exit:0},100,60,true).label,'Rotonda próxima');assert.equal(d.details({type:'off ramp',highwayExit:'12B'},220,100,true).label,'Salida de autopista 12B');assert.equal(d.details({type:'turn',lanes},100,50,false).lanes.length,0);assert.equal(d.details({type:'turn',lanes},100,50,true).lanes.length,2);
+assert.equal(d.zoomFor(350,100,'off ramp',16,false),17);assert.equal(d.zoomFor(100,100,'off ramp',17,true),18);assert.equal(d.zoomFor(800,100,'off ramp',18,true),null);assert.equal(d.zoomFor(30,40,'arrive',17,false),null);
+let a={along:100,offset:5,turn:12,score:8};assert(d.ambiguous(a,[a,{along:200,offset:7,turn:10,score:10}]));assert(!d.ambiguous(a,[a,{along:120,offset:7,turn:10,score:10}]));assert(!d.ambiguous(a,[a,{along:200,offset:7,turn:100,score:10}]));
+console.log('Smart Driving: validated lanes, exit labels, staged zoom and ambiguous junction tests passed');

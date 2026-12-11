@@ -591,13 +591,13 @@ function setPosition(lat,lon,acc){
  }else if(Date.now()-lastDraw>4500)queueDraw();
  else{drawMarker();setStatus()}
 }
-function setManeuverDistance(distance){
+function setManeuverDistance(distance,type){
  if(!autoZoom||!following||mapStyle!=='drive')return;
- var near=Number.isFinite(distance)&&distance<=Math.max(120,Math.min(320,motionSpeed*3));
- if(near&&!turnNear){turnNear=true;if(zoom<18){zoom=18;lastAutoZoomAt=Date.now();queueDraw()}}
- else if(turnNear&&(!Number.isFinite(distance)||distance>380)){
+ var target=window.RushSmartDriving.zoomFor(distance,motionSpeed,type,zoom,turnNear),now=Date.now();
+ if(target!==null){turnNear=true;if(target>zoom&&(now-lastAutoZoomAt>=3500||distance<75)){zoom=target;lastAutoZoomAt=now;queueDraw()}}
+ else if(turnNear&&(!Number.isFinite(distance)||now-lastAutoZoomAt>=6000)){
   turnNear=false;var next=motionSpeed>=85?16:motionSpeed>=50?17:18;
-  if(next!==zoom){zoom=next;lastAutoZoomAt=Date.now();queueDraw()}
+  if(next!==zoom){zoom=next;lastAutoZoomAt=now;queueDraw()}
  }
 }
 function setHeading(heading,speed){
