@@ -200,10 +200,9 @@ final class LightCanMonitor {
         Stats stats=capture.frames.get(profile.id);
         if(stats==null||profile.index<0||profile.index>=8||stats.samples[profile.index]<1)return null;
         if(profile.pulse){
-            // El registro ON se permite inestable: la propia luz parpadea.
-            // El último bit de la ventana es la fase vista en el bus.
-            return ((stats.last[profile.index]&profile.mask)!=0)==
-                   (profile.onBit==1);
+            // A single frame or a mixed window is not a confirmed pulse phase.
+            if(!stats.stableBit(profile.index,profile.mask,2))return null;
+            return stats.value(profile.index,profile.mask)==profile.onBit;
         }
         // Calibration still requires four samples. A short live window needs two matching samples.
         if(!stats.stableBit(profile.index,profile.mask,2))return null;

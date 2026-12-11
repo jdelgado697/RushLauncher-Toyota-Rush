@@ -748,7 +748,7 @@ public class MainActivity extends Activity implements LocationListener {
                 javascript("window.rushObdData(" + snapshot.toString() + ");");
             }
             @Override public void onLightCan(JSONObject info) {
-                if("readings".equals(info.optString("kind"))){JSONObject v=info.optJSONObject("valid");if(v!=null)for(String t:LIGHT_TARGETS)if(v.optBoolean(t))lastCoreCan=android.os.SystemClock.elapsedRealtime();}
+                if("readings".equals(info.optString("kind"))){long now=android.os.SystemClock.elapsedRealtime(),sample=info.optLong("sampleElapsedMs",0);if(sample<=0||now<sample||now-sample>1200)return;JSONObject v=info.optJSONObject("valid");if(v!=null)for(String t:LIGHT_TARGETS)if(v.optBoolean(t))lastCoreCan=sample;}
                 else if("offline".equals(info.optString("kind")))lastCoreCan=0;
                 javascript("if(window.rushLightCanEvent)window.rushLightCanEvent("+
                     info.toString()+");");
@@ -3044,7 +3044,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.1");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

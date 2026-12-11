@@ -186,6 +186,7 @@ public final class ObdReader {
                 lightMessage(result);
                 return false;
             }
+            if(stage!=0){reportLight("unavailable",target,"Calibración: lectura visual suspendida.");return true;}
             JSONObject readings=new JSONObject(),valid=new JSONObject();
             for(java.util.Map.Entry<String,LightCanMonitor.Profile> e:
                     lightProfiles.entrySet()){
@@ -194,7 +195,7 @@ public final class ObdReader {
                 if(active!=null)readings.put(e.getKey(),active);
             }
             JSONObject reading=new JSONObject();
-            reading.put("kind","readings");
+            reading.put("kind","readings");reading.put("sampleElapsedMs",android.os.SystemClock.elapsedRealtime());
             reading.put("values",readings);reading.put("valid",valid);
             reading.put("at",System.currentTimeMillis());
             reading.put("message","CAN rápido · "+cap.messages+" tramas");
