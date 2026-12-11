@@ -255,7 +255,7 @@ jobs:
           assert 'routeCumulative=' in nav and 'indexRoute()' in nav
           assert "(online?'ETA ':'aprox. ')+eta.time" in nav
           assert "(!online?' · OFFLINE':'')" in nav
-          assert "route.traffic&&online&&Date.now()-lastTrafficRefresh<=360000" in nav
+          assert "quoteUsable" in nav and "initialUsable" in nav
           assert 'routeHomeDirected' in native and 'vehicleHeading' in native and 'bearings=' in native
           assert 'RushNavGeometry.entry' in nav and 'RushNavGeometry.match' in nav and 'positionRetained' in hm
           assert 'setManeuverDistance' in hm and 'RushNavGeometry.steps' in nav
