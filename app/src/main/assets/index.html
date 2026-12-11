@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 7.7.0 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 7.8.0 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 7.7.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 7.8.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1527,7 +1527,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">7.7.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">7.8.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1556,11 +1556,12 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
   <small class="dial-source">Sin lectura</small>
  </div>
   </div>
+  <div id="rushCockpitLights" class="rush-cockpit-lights" role="group" aria-label="Estado real de iluminación CAN"><span data-can-light="left" title="Direccional izquierda">◀</span><span data-can-light="low" title="Luces bajas">BAJ</span><span data-can-light="high" title="Luces altas">ALT</span><span data-can-light="hazard" title="Balizas">⚠</span><span data-can-light="right" title="Direccional derecha">▶</span><small id="rushCockpitLightSource">CAN sin lectura</small></div>
   <div class="drive-obd-extra" aria-label="Más información de motor">
    <span>Motor <strong id="driveCoolantTemp">— °C</strong></span>
    <span>Batería <strong id="driveBattery">— V</strong></span>
   </div>
-  <button type="button" id="rushSmartWidget" class="rush-trip-mini" data-smart-widget="trip" data-action="obdDashboard" aria-label="Ver consumo y recorrido"><span data-smart-group="trip">Viaje <strong id="tripHomeKm">—</strong></span><span data-smart-group="trip">Rend. <strong id="tripHomeEconomy">—</strong></span><span data-smart-group="trip">Cabina <strong id="tripHomeCabin">—</strong></span><span data-smart-group="vehicle">Motor <strong id="smartCoolant">—</strong></span><span data-smart-group="vehicle">Comb. <strong id="smartFuel">—</strong></span><span data-smart-group="vehicle">Batería <strong id="smartVoltage">—</strong></span><span data-smart-group="navigation">Navegación <strong id="smartRoute">Sin ruta</strong></span><span data-smart-group="navigation">Señal <strong id="smartGps">—</strong></span></button>
+  <button type="button" id="rushSmartWidget" class="rush-trip-mini" data-smart-widget="trip" data-action="obdDashboard" aria-label="Ver consumo y recorrido"><span data-smart-group="trip">Viaje <strong id="tripHomeKm">—</strong></span><span data-smart-group="trip">Rend. <strong id="tripHomeEconomy">—</strong></span><span data-smart-group="trip">Cabina <strong id="tripHomeCabin">—</strong></span><span data-smart-group="vehicle">Motor <strong id="smartCoolant">—</strong></span><span data-smart-group="vehicle">Comb. <strong id="smartFuel">—</strong></span><span data-smart-group="vehicle">Batería <strong id="smartVoltage">—</strong></span><span data-smart-group="navigation">Navegación <strong id="smartRoute">Sin ruta</strong></span><span data-smart-group="navigation">Señal <strong id="smartGps">—</strong></span><span data-smart-group="music">Spotify <strong id="smartMusicTrack">—</strong></span></button>
   <section class="home-climate glass" aria-label="Clima local" id="homeClimate">
    <div class="home-weather-head"><span class="wicon" id="weatherIcon">⛅</span><div class="home-weather-reading"><strong id="weatherTemp">—°</strong><span id="weatherDescription">Clima no activado</span></div></div>
    <div class="home-weather-bottom"><span id="weatherRange">Autoriza la ubicación para ver el tiempo</span><button type="button" id="weatherConsent" class="weather-activate" title="Activar o desactivar clima">Activar clima</button></div>
@@ -1707,7 +1708,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 7.7.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 7.8.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1746,7 +1747,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <div id="rushStyleGrid" class="rush-style-grid" role="group" aria-label="Diseños de interfaz"></div>
     <h3>Color de acento</h3>
     <div id="rushStyleColors" class="rush-style-colors" role="group" aria-label="Colores de interfaz"></div>
-    <p id="rushStyleStatus" class="muted" role="status"></p>
+    <p id="rushStyleStatus" class="muted" role="status"></p><p id="rushCockpitSize" class="muted">Tamaño del tablero: pendiente.</p><p class="muted">Smart Cockpit adapta los siete diseños al espacio real disponible. En paneles pequeños conserva mapa, instrumentos, música y los indicadores CAN, sin superponer la fotografía.</p>
     <div class="tile-buttons">
       <button type="button" id="rushStylePreview" class="actionbtn highlight">Ver en Inicio</button>
       <button type="button" id="rushStyleReset" class="actionbtn">Restaurar Premium y color original</button>
@@ -1831,10 +1832,10 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <h3>Smart Dashboard · accesos y widget</h3>
     <label for="smartDockASelect" class="muted">Acceso rápido 1</label><select class="nameinput" id="smartDockASelect"><option value="map" selected>Mapa</option><option value="route">Buscar destino</option><option value="obdDashboard">Tablero OBD</option><option value="spotify">Spotify</option><option value="autokit">Android Auto / AutoKit</option></select>
     <label for="smartDockBSelect" class="muted">Acceso rápido 2</label><select class="nameinput" id="smartDockBSelect"><option value="map">Mapa</option><option value="route">Buscar destino</option><option value="obdDashboard" selected>Tablero OBD</option><option value="spotify">Spotify</option><option value="autokit">Android Auto / AutoKit</option></select>
-    <label for="smartWidgetSelect" class="muted">Widget del tablero</label><select class="nameinput" id="smartWidgetSelect"><option value="auto">Automático</option><option value="trip">Viaje</option><option value="vehicle">Vehículo</option><option value="navigation">Navegación</option></select>
+    <label for="smartWidgetSelect" class="muted">Widget del tablero</label><select class="nameinput" id="smartWidgetSelect"><option value="auto">Automático</option><option value="trip">Viaje</option><option value="vehicle">Vehículo</option><option value="navigation">Navegación</option><option value="music">Música</option></select>
     <div class="tile-buttons"><button id="smartDashboardSave" type="button" class="actionbtn highlight">Guardar tablero</button><button id="smartDashboardReset" type="button" class="actionbtn">Restablecer</button></div>
     <p id="smartWidgetStatus" class="muted">Widget activo: Viaje</p><p id="smartDashboardStatus" class="muted" role="status">Configura los accesos estando estacionado.</p>
-    <p class="muted">Automático: prioriza ruta activa, luego datos del vehículo cuando el GPS informa movimiento sostenido, y Viaje en otros casos. Conserva Inicio, Apps, Ajustes y acceso al mapa desde el tablero. Sin datos recientes muestra —.</p>
+    <p class="muted">Automático: prioriza ruta activa, luego vehículo con movimiento sostenido, música con reproducción reciente cuando hay velocidad confirmada y está detenido, y Viaje en otros casos. Conserva Inicio, Apps, Ajustes y acceso al mapa desde el tablero. Sin datos recientes muestra —.</p>
   </div>
   <div class="set-line" id="rushOSPerformance">
     <h3>Rendimiento del Carlinkit</h3>
@@ -2416,6 +2417,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 <script src="home_map.js"></script>
 <script src="dashboard.js"></script>
 <script src="rush_diagnostic.js"></script>
+<script src="rush_cockpit.js"></script>
 <script src="vehicle_lights.js"></script>
 <script src="nav_autocomplete.js"></script>
 <script src="navigation_mode.js"></script>

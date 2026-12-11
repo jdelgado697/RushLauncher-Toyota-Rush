@@ -98,3 +98,44 @@ html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
  #rushScreen[data-rush-style].drive-ui .cararea{display:none!important}
 }
 @media(max-height:390px){#rushScreen[data-rush-style].drive-ui .mapcard>.home-climate{display:none}#rushScreen[data-rush-style].drive-ui .mapcard>.home-gauges{min-height:0!important}}
+
+/* 7.8 Smart Cockpit: use measured dashboard dimensions, not physical screen size. */
+#rushScreen[data-rush-style].drive-ui .main{min-width:0;min-height:0;overflow:hidden}
+#rushScreen[data-rush-style][data-cockpit-size="wide"].drive-ui .main{gap:6px}
+#rushScreen[data-rush-style="sport"][data-cockpit-size="wide"].drive-ui .main{grid-template-rows:minmax(0,57fr) minmax(0,18fr) minmax(0,25fr)}
+#rushScreen[data-rush-style="ultra"][data-cockpit-size="wide"].drive-ui .main{grid-template-rows:minmax(0,18fr) minmax(0,57fr) minmax(0,25fr)}
+#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .main,#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .main{grid-template-columns:minmax(0,42fr) minmax(0,58fr)!important;grid-template-rows:minmax(0,70fr) minmax(0,30fr)!important;grid-template-areas:"gauge map" "music map"!important;gap:4px}
+#rushScreen[data-rush-style="premium"][data-cockpit-size].drive-ui[data-cockpit-side="left"] .main,#rushScreen[data-rush-style="carbon"][data-cockpit-size].drive-ui[data-cockpit-side="left"] .main{--cockpit-left:1}
+#rushScreen[data-rush-style][data-cockpit-size="compact"][data-cockpit-side="left"].drive-ui .main,#rushScreen[data-rush-style][data-cockpit-size="tiny"][data-cockpit-side="left"].drive-ui .main{grid-template-columns:minmax(0,58fr) minmax(0,42fr)!important;grid-template-areas:"map gauge" "map music"!important}
+#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .cararea,#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .cararea{display:none!important}
+#rushScreen[data-rush-style].drive-ui .mapcard{min-width:0;min-height:0;overflow:hidden}
+#rushScreen[data-rush-style].drive-ui .home-gauges .dial-number{font-variant-numeric:tabular-nums;max-width:100%;font-size:clamp(14px,3vw,30px);font-size:clamp(14px,30cqh,36px)}
+#rushScreen[data-rush-style].drive-ui .rush-cockpit-lights{display:flex;align-items:center;justify-content:space-between;gap:2px;flex:0 0 auto;min-width:0;min-height:18px;padding:1px 2px;border:1px solid var(--ms-border);border-radius:5px;overflow:hidden}
+.rush-cockpit-lights{display:none}
+.rush-cockpit-lights span{flex:0 0 auto;min-width:15px;text-align:center;font-size:9px;line-height:1.1;color:var(--ms-sub);font-weight:800}
+.rush-cockpit-lights span[data-state="on"]{color:#128568;background:#d5f8ea;border-radius:3px}
+:root[data-theme=dark] .rush-cockpit-lights span[data-state="on"]{color:#b8ffe6;background:#165948}
+.rush-cockpit-lights span[data-can-light="high"][data-state="on"]{color:#1266b7;background:#d9eaff}
+.rush-cockpit-lights span[data-can-light="hazard"][data-state="on"],.rush-cockpit-lights span[data-can-light="left"][data-state="on"],.rush-cockpit-lights span[data-can-light="right"][data-state="on"]{color:#704600;background:#ffd584}
+.rush-cockpit-lights span[data-state="unknown"]{opacity:.65}
+.rush-cockpit-lights small{min-width:0;font-size:9px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ms-sub)}
+#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .mapcard>.maptitle,#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .mapcard>.maptitle,#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .mapcard>.drive-obd-extra,#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .mapcard>.drive-obd-extra{display:none!important}
+#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .mapcard>.home-climate{min-height:30px;max-height:34px;padding:2px 5px;gap:0}
+#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .home-weather-head{height:22px}
+#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .home-weather-bottom{display:none}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .mapcard>.home-climate{display:none!important}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .rush-trip-mini{min-height:20px;max-height:24px;padding:1px 2px;font-size:8px}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .rush-trip-mini strong{font-size:10px}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .music .album,#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .music .album,#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .music-seek,#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .music-seek{display:none!important}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .music,#rushScreen[data-rush-style][data-cockpit-size="compact"].drive-ui .music{grid-template-columns:minmax(0,1fr);padding:2px 4px;gap:2px}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .musicbrand,#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .musicbase{display:none!important}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .musicctrl button{width:28px;height:28px}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .musicctrl button.primary{width:32px;height:32px}
+#rushScreen[data-rush-style].drive-ui .cararea{padding:0;isolation:isolate}
+#rushScreen[data-rush-style].drive-ui .cararea .carphoto{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+#rushScreen[data-rush-style].drive-ui .cararea .rush-car-light-layer{left:0;top:0;width:100%;height:100%;z-index:2}
+#rushScreen[data-rush-style].drive-ui .cararea .car-label{z-index:4;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rushScreen[data-rush-style].drive-ui .cararea .rush-light-badge{max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis}
+#rushSmartWidget[data-smart-widget="music"] [data-smart-group]:not([data-smart-group="music"]),#rushSmartWidget:not([data-smart-widget="music"]) [data-smart-group="music"]{display:none!important}
+#smartMusicTrack{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.cararea.rush-turn-left-active .rush-car-light-layer .rush-indicator-left,.cararea.rush-turn-right-active .rush-car-light-layer .rush-indicator-right{animation:none!important;opacity:1!important}}

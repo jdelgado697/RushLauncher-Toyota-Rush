@@ -16,7 +16,7 @@ try{
         drive:localStorage.getItem('rush_drive_ui')!=='no'};
 }catch(e){saved={name:'',theme:'auto',weather:true,drive:true}};
 var state={gps:null,gpsStatus:'Esperando señal GPS',location:null,obdConnected:false,obdSpeed:null,rpm:null,coolant:null,obd:null,weather:null,weatherLoading:false,spotify:null,spotifyConnected:false,spotifyConfigured:false,apps:[],appIcons:{},dockApps:{},weatherAsked:0};
-function write(id,value){var el=$(id);if(el)el.textContent=value}
+function write(id,value){var el=$(id),next=String(value==null?'':value);if(el&&el.textContent!==next)el.textContent=next}
 function show(el,visible){if(el)el.hidden=!visible}
 function app(action){if(nativeApp)window.Rush.open(action);else notice('Disponible al instalar en Android')}
 function notice(message){var e=$('toast');e.textContent=message;show(e,true);clearTimeout(notice.timer);notice.timer=setTimeout(function(){show(e,false)},2800)}
@@ -771,6 +771,7 @@ function renderMusic(info){
   }
  }
  state.currentPlayback=s;
+ if(window.rushCockpitMusic)window.rushCockpitMusic(s);
  if(s&&s.package&&validAppIcon(s.icon))state.appIcons[s.package]=s.icon;
  setMusicIcon(s);
  write('songTitle',s?(s.track||'Reproducción activa'):'Sin datos de música');

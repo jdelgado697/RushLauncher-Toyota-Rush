@@ -9,6 +9,8 @@ var model={styles:STYLES,colors:COLORS,normalizeStyle:normalizeStyle,normalizeCo
 if(typeof module!=='undefined'&&module.exports){module.exports=model;return}
 var $=function(id){return document.getElementById(id)},screen=$('rushScreen'),grid=$('rushStyleGrid'),palette=$('rushStyleColors');
 if(!screen||!grid||!palette)return;
+var main=screen.querySelector('.main'),sizeSignature='';
+function measure(){if(!main||document.hidden||!screen.classList.contains('drive-ui'))return;var w=main.clientWidth,h=main.clientHeight,layout=root.RushCockpit.layout(current,w,h);if(!layout)return;var key=[layout.tier,layout.mapSide,w,h].join('/');if(key===sizeSignature)return;sizeSignature=key;screen.setAttribute('data-cockpit-size',layout.tier);screen.setAttribute('data-cockpit-side',layout.mapSide);var status=$('rushCockpitSize');if(status)status.textContent='Tablero '+w+' × '+h+' px · '+(layout.tier==='wide'?'amplio':layout.tier==='compact'?'compacto':'mínimo')+(layout.car?' · Toyota visible':' · indicadores CAN compactos');if(root.RushHomeMap)root.RushHomeMap.refresh();}
 var styleKey='rush_ui_style_v1',colorKey='rush_ui_accent_v1',current='premium',choice='default';
 try{current=normalizeStyle(localStorage.getItem(styleKey));choice=normalizeColor(localStorage.getItem(colorKey))}catch(e){}
 function node(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n}
@@ -21,7 +23,7 @@ function apply(persist){
  var status='Diseño activo: '+style.name+' · color '+(choice==='default'?'original':color.name)+'.';
  if(persist){try{localStorage.setItem(styleKey,current);localStorage.setItem(colorKey,choice)}catch(e){status+=' No se pudo confirmar el guardado.'}}
  $('rushStyleStatus').textContent=status;
- if(root.RushHomeMap)requestAnimationFrame(function(){root.RushHomeMap.refresh();requestAnimationFrame(function(){root.RushHomeMap.refresh()})});
+ requestAnimationFrame(measure);
 }
 STYLES.forEach(function(s){
  var b=node('button','rush-style-option');b.type='button';b.dataset.style=s.id;b.setAttribute('aria-pressed','false');
@@ -47,4 +49,7 @@ $('rushStylePreview').onclick=function(){
  if(!screen.classList.contains('drive-ui'))$('driveModeToggle').click();
 };
 apply(false);
+if(main&&typeof ResizeObserver==='function')new ResizeObserver(measure).observe(main);else root.addEventListener('resize',measure);
+if(typeof MutationObserver==='function')new MutationObserver(measure).observe(screen,{attributes:true,attributeFilter:['class']});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)measure()});
 })(typeof window!=='undefined'?window:this);

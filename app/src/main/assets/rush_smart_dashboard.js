@@ -3,7 +3,7 @@
 var actions={map:['Mapa','pin'],route:['Destino','pin'],obdDashboard:['Tablero OBD','locate'],spotify:['Spotify','music'],autokit:['Android Auto','auto']};
 function action(v,fallback){return Object.prototype.hasOwnProperty.call(actions,v)?v:fallback}
 function slots(a,b){a=action(a,'map');b=action(b,'obdDashboard');if(a===b)b=a==='obdDashboard'?'map':'obdDashboard';return [a,b]}
-function widget(v){return ['auto','trip','vehicle','navigation'].indexOf(v)>=0?v:'auto'}
+function widget(v){return ['auto','trip','vehicle','navigation','music'].indexOf(v)>=0?v:'auto'}
 function speed(v){return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=250?v:null}
 function Motion(){this.value=null;this.at=null;this.started=null;this.pending=null;this.moving=false}
 Motion.prototype.sample=function(v,now){
@@ -17,7 +17,7 @@ Motion.prototype.sample=function(v,now){
 };
 Motion.prototype.fresh=function(now){return this.at!==null&&now>=this.at&&now-this.at<=10000};
 Motion.prototype.active=function(now){return this.fresh(now)&&this.moving};
-function choose(mode,route,moving){mode=widget(mode);return mode==='auto'?(route?'navigation':moving?'vehicle':'trip'):mode}
+function choose(mode,route,moving,music){mode=widget(mode);return mode==='auto'?(route?'navigation':moving?'vehicle':music?'music':'trip'):mode}
 function recent(frame,key,now,at,ttl,lo,hi){
  var v=frame&&frame[key];return typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi&&at!==null&&now>=at&&now-at<=ttl?v:null;
 }
@@ -26,7 +26,8 @@ var $=function(id){return document.getElementById(id)},strip=$('rushSmartWidget'
 if(!strip||!$('smartDockA')||!$('smartDockB'))return;
 var config={a:'rush_smart_dock_a',b:'rush_smart_dock_b',w:'rush_smart_widget'},motion=new Motion(),frame=null,frameAt=null;
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
-var pair=slots(get(config.a),get(config.b)),mode=widget(get(config.w));
+var pair=slots(get(config.a),get(config.b)),mode=widget(get(config.w)),playback=null,playbackAt=null;
+root.rushCockpitMusic=function(info){playback=info&&info.hasData===true?{hasData:true,playing:info.playing===true,track:String(info.track||'Reproducción activa').slice(0,100)}:null;playbackAt=performance.now();render()};
 var selectA=$('smartDockASelect'),selectB=$('smartDockBSelect'),selectW=$('smartWidgetSelect');
 function text(id,v){var el=$(id);if(el&&el.textContent!==v)el.textContent=v}
 function stopped(){try{return !!(R&&R.voiceIsStopped&&R.voiceIsStopped())}catch(e){return false}}
@@ -44,10 +45,8 @@ function apply(){
 function render(){
  if(document.hidden)return;
  var now=performance.now(),map=document.querySelector('.home-map'),route=!!(map&&map.classList.contains('has-active-route'));
- var type=choose(mode,route,motion.active(now));
- strip.setAttribute('data-smart-widget',type);
- strip.setAttribute('data-action',type==='navigation'?'map':'obdDashboard');
- strip.setAttribute('aria-label',type==='navigation'?'Abrir mapa':type==='vehicle'?'Ver datos del vehículo':'Ver consumo y recorrido');
+ var playing=root.RushCockpit.musicFresh(playback,now,playbackAt),type=choose(mode,route,motion.active(now),playing&&motion.fresh(now)&&motion.value<=1);
+ if(strip.getAttribute('data-smart-widget')!==type){strip.setAttribute('data-smart-widget',type);strip.setAttribute('data-action',type==='navigation'?'map':type==='music'?'spotify':'obdDashboard');strip.setAttribute('aria-label',type==='navigation'?'Abrir mapa':type==='music'?'Abrir Spotify':type==='vehicle'?'Ver datos del vehículo':'Ver consumo y recorrido');}
  if(type==='vehicle'){
   var cool=recent(frame,'coolant',now,frameAt,15000,-40,150);
   var fuel=recent(frame,'fuelLevelPct',now,frameAt,65000,0,100);
@@ -55,11 +54,13 @@ function render(){
   var volt=recent(frame,'voltage',now,frameAt,30000,0,20);
   if(volt!==null&&(!Number.isFinite(frame.voltageAgeMs)||frame.voltageAgeMs<0||frame.voltageAgeMs+now-frameAt>30000))volt=null;
   text('smartCoolant',cool===null?'—':Math.round(cool)+' °C');text('smartFuel',fuel===null?'—':Math.round(fuel)+' %');text('smartVoltage',volt===null?'—':volt.toFixed(1)+' V');
+ }else if(type==='music'){
+  text('smartMusicTrack',playing?playback.track:'Sin reproducción reciente');
  }else if(type==='navigation'){
   text('smartRoute',route?'Ruta activa':'Sin ruta');
   text('smartGps',motion.fresh(now)?'GPS reciente':'Sin velocidad reciente');
  }
- text('smartWidgetStatus','Widget activo: '+({trip:'Viaje',vehicle:'Vehículo',navigation:'Navegación'}[type])+(mode==='auto'?' · automático':''));
+ text('smartWidgetStatus','Widget activo: '+({trip:'Viaje',vehicle:'Vehículo',navigation:'Navegación',music:'Música'}[type])+(mode==='auto'?' · automático':''));
 }
 function wrap(name,fn){var old=root[name];root[name]=function(){if(typeof old==='function')old.apply(this,arguments);fn.apply(this,arguments)}}
 wrap('rushGpsData',function(v){motion.sample(v,performance.now());render()});

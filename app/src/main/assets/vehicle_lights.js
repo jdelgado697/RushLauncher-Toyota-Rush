@@ -28,8 +28,7 @@ try{
 function store(key,val){try{localStorage.setItem(key,val)}catch(e){}}
 function night(){return document.documentElement.getAttribute('data-theme')==='dark'}
 function recent(type,ms){
- return typeof readings[type]==='boolean'&&
-        Date.now()-(lastValidAt[type]||0)<ms;
+ return typeof readings[type]==='boolean'&&Number.isFinite(lastValidAt[type])&&Date.now()>=lastValidAt[type]&&Date.now()-lastValidAt[type]<ms;
 }
 function real(type){return recent(type,8000)?readings[type]:null}
 function primary(){
@@ -50,7 +49,7 @@ function indicatorActive(type){
  // En indicadores intermitentes, mantener el estado visual entre pulsos
  // CAN separados hasta 1.5 s y destellar con CSS. Nunca activar con GPS.
  // Timestamp comes from a real received pulse, never a render tick.
- return Date.now()-(indicatorHighAt[type]||0)<1550;
+ return indicatorHighAt[type]>0&&Date.now()>=indicatorHighAt[type]&&Date.now()-indicatorHighAt[type]<1550;
 }
 function render(){
  var chosen=primary(),high=mode!=='off'&&
@@ -58,17 +57,19 @@ function render(){
  var h=mode!=='off'&&indicatorActive('hazard');
  var left=mode!=='off'&&(h||indicatorActive('left'));
  var right=mode!=='off'&&(h||indicatorActive('right'));
- var low=chosen.on||high;
+ var low=chosen.on||high||busyPreview('low');
+ var testing=!!(preview&&Date.now()<previewUntil),cockpit=window.RushCockpit.lightState(mode,readings,lastValidAt,indicatorHighAt,Date.now(),testing);
+ var strip=el('rushCockpitLights');if(strip){Array.prototype.forEach.call(strip.querySelectorAll('[data-can-light]'),function(item){var key=item.getAttribute('data-can-light'),state=cockpit.states[key];if(item.getAttribute('data-state')!==state){item.setAttribute('data-state',state);item.setAttribute('aria-label',TYPES[key]+': '+(state==='on'?'encendida':state==='off'?'apagada':'sin lectura'));}});var source=el('rushCockpitLightSource');if(source&&source.textContent!==cockpit.source)source.textContent=cockpit.source;}
  car.classList.toggle('rush-lights-on',!!low);
  car.classList.toggle('rush-lights-high',!!high);
  car.classList.toggle('rush-turn-left-active',!!left);
  car.classList.toggle('rush-turn-right-active',!!right);
  car.classList.toggle('rush-hazard-active',!!(h||(left&&right)));
  car.setAttribute('data-lights-mode',mode);
- car.setAttribute('data-lights-source',chosen.source);
- status.textContent='Luces: '+chosen.source+(high?' · ALTAS':'')+
+ if(car.getAttribute('data-lights-source')!==(testing?'Prueba visual':chosen.source))car.setAttribute('data-lights-source',testing?'Prueba visual':chosen.source);
+ status.textContent='Luces: '+(testing?'Prueba visual':chosen.source)+(high?' · ALTAS':'')+
      (h?' · BALIZAS':left?' · IZQUIERDA':right?' · DERECHA':'');
- if(badge)badge.textContent=h?'⚠ BALIZAS':left&&right?'↔ DIRECCIONALES':
+ if(badge)badge.textContent=testing?'PRUEBA VISUAL':h?'⚠ BALIZAS':left&&right?'↔ DIRECCIONALES':
    left?'◀ GIRO':right?'▶ GIRO':high?'✦ ALTAS':low?'✦ BAJAS':chosen.unknown?'Luces ?':'Luces OFF';
  if(detail)detail.textContent=chosen.note+(lastMessage?' · '+lastMessage:'');
  if(latency)latency.textContent=observedDelay===null?
@@ -160,7 +161,8 @@ window.rushLightSaveResult=function(type,ok,msg){
 window.rushLightCanProfiles=function(saved){
  if(!saved||typeof saved!=='object')return;
  SIGNALS.forEach(function(type){
-  profiles[type]=saved[type]&&typeof saved[type].id==='string'?saved[type]:null;
+  var next=saved[type]&&typeof saved[type].id==='string'?saved[type]:null;
+  if(JSON.stringify(next)!==JSON.stringify(profiles[type])){readings[type]=null;lastValidAt[type]=0;if(type in indicatorHighAt)indicatorHighAt[type]=0;}profiles[type]=next;
  });
  syncCalibration();render();
 };
@@ -223,5 +225,6 @@ syncCalibration();render();
 if(native&&typeof window.Rush.getObdSignals==='function')window.Rush.getObdSignals();
 // La recepción CAN actualiza inmediatamente; este timer solo caduca datos.
 // Evitar refrescos DOM innecesarios que reduzcan fluidez del mapa TBox.
-setInterval(render,500);
+setInterval(function(){if(!document.hidden)render()},500);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
 })();
