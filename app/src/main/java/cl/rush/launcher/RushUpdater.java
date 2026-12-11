@@ -90,7 +90,7 @@ final class RushUpdater {
             long now=SystemClock.elapsedRealtime();
             Double v=kmh!=null&&Double.isFinite(kmh)&&kmh>=0&&kmh<300?kmh:null;
             if(ecu){ecuSpeed=v;ecuAt=v==null||at<=0||at>now?0:at;}
-            else{gpsSpeed=v;gpsAt=v==null?0:now;}
+            else{gpsSpeed=v;gpsAt=v==null||at<=0||at>now?0:at;}
         });
     }
     private boolean stopped(){
@@ -105,31 +105,48 @@ final class RushUpdater {
         if(!stable()){message="Edición de prueba: configura la firma permanente para recibir OTA.";emit();return;}
         checking=true;lastCheck=SystemClock.elapsedRealtime();message="Consultando GitHub…";emit();
         worker.execute(()->{
-            JSONObject found=null;String error=null;
+            JSONObject found=null;String error=null;int manifestErrors=0;
             try{
                 JSONArray releases=new JSONArray(read(API,3_000_000));
+                java.util.ArrayList<String> tags=new java.util.ArrayList<>();
+                java.util.HashMap<String,String> manifests=new java.util.HashMap<>();
                 for(int i=0;i<releases.length();i++){
                     JSONObject release=releases.optJSONObject(i);
                     if(release==null||release.optBoolean("draft")||release.optBoolean("prerelease"))continue;
                     String tag=release.optString("tag_name");
-                    if(!tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+-ota"))continue;
+                    if(!RushReleasePolicy.validTag(tag))continue;
                     JSONArray assets=release.optJSONArray("assets");if(assets==null)continue;
                     for(int j=0;j<assets.length();j++){
                         JSONObject a=assets.optJSONObject(j);if(a==null||!"rush-ota.json".equals(a.optString("name")))continue;
                         String url=a.optString("browser_download_url");
                         if(!url.equals(ROOT+tag+"/rush-ota.json"))continue;
-                        JSONObject m=new JSONObject(read(url,20000));
-                        if(valid(m)&&m.optString("apkUrl").startsWith(ROOT+tag+"/")&&m.optLong("versionCode")>installed
-                          &&(found==null||m.optLong("versionCode")>found.optLong("versionCode")))found=m;
+                        if(!manifests.containsKey(tag)){tags.add(tag);manifests.put(tag,url);}
                     }
                 }
+                tags.sort((a,b)->RushReleasePolicy.compare(b,a));
+                String currentVersion="";try{currentVersion=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName;}catch(Exception ignored){}
+                int queries=0;
+                for(String tag:tags){
+                    if(closed||Thread.currentThread().isInterrupted())return;
+                    if(RushReleasePolicy.validTag("v"+currentVersion+"-ota")&&RushReleasePolicy.compare(tag,"v"+currentVersion+"-ota")<=0)continue;
+                    if(queries++>=5){manifestErrors++;break;}
+                    try{
+                        JSONObject m=new JSONObject(read(manifests.get(tag),20000));
+                        if(!valid(m)||!m.optString("apkUrl").startsWith(ROOT+tag+"/")){manifestErrors++;continue;}
+                        if(m.optLong("versionCode")>installed&&(found==null||m.optLong("versionCode")>found.optLong("versionCode")))found=m;
+                    }catch(Exception e){manifestErrors++;}
+                    // Descending semantic version, all later tags are older. Never let one
+                    // inaccessible historical manifest invalidate a confirmed newer release.
+                    if(found!=null)break;
+                }
             }catch(Exception e){error="No se pudo consultar GitHub; se reintentará al iniciar o en 5 min.";}
-            final JSONObject result=found;final String problem=error;
+            final JSONObject result=found;final String problem=error;final boolean incomplete=manifestErrors>0;
             ui.post(()->{
                 checking=false;if(closed)return;
                 if(problem!=null){message=problem;emit();return;}
+                if(result==null&&incomplete){message="Consulta OTA parcial; no se pudo confirmar una versión nueva. Se conserva la anterior.";emit();return;}
                 candidate=result;persist();
-                message=candidate==null?"Rush Launcher está actualizado.":"Nueva versión "+candidate.optString("versionName")+" disponible";
+                message=candidate==null?"Rush Launcher está actualizado.":"Nueva versión "+candidate.optString("versionName")+" disponible"+(incomplete?" · consulta parcial":"");
                 emit();if(auto&&candidate!=null&&active)download();
             });
         });
@@ -176,7 +193,7 @@ final class RushUpdater {
             android.net.ConnectivityManager cm=(android.net.ConnectivityManager)activity.getSystemService(Context.CONNECTIVITY_SERVICE);
             android.net.Network n=cm==null?null:cm.getActiveNetwork();
             android.net.NetworkCapabilities caps=n==null?null:cm.getNetworkCapabilities(n);
-            return caps!=null&&caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+            return caps!=null&&caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         }catch(Exception e){return false;}
     }
     private void switchDirect(){

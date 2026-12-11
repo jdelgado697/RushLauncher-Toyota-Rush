@@ -71,12 +71,15 @@ public class MainActivity extends Activity implements LocationListener {
     private static final int TOMTOM_IMPORT_REQUEST = 7194;
     private ObdReader obdReader;
     private ExternalNmeaGps externalNmea;
-    private boolean navBackgroundRequested=false;
+    private boolean navBackgroundRequested=false,navBackgroundDeferred=false;
+    private volatile boolean activityClosing=false;
     private void backgroundNavState(String text){javascript("if(window.rushBackgroundNavState)window.rushBackgroundNavState("+JSONObject.quote(text)+");");}
     private void setNavigationSessionActive(boolean active){
-        if(!active){navBackgroundRequested=false;RushNavigationService.stop(this);if(!startupForeground)pauseNavigationSensors();backgroundNavState("GPS en segundo plano detenido.");return;}
+        if(!active){navBackgroundDeferred=false;navBackgroundRequested=false;RushNavigationService.stop(this);if(!startupForeground)pauseNavigationSensors();backgroundNavState("GPS en segundo plano detenido.");return;}
         if(navBackgroundRequested)return;
-        if(!startupForeground||isFinishing()||isDestroyed()){backgroundNavState("Abre Rush para activar continuidad GPS.");return;}
+        if(activityClosing||isFinishing()||isDestroyed())return;
+        if(!startupForeground){navBackgroundDeferred=true;backgroundNavState("Continuidad GPS pendiente hasta volver a Rush.");return;}
+        navBackgroundDeferred=false;
         if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){backgroundNavState("Permiso de ubicación requerido para continuidad GPS.");return;}
         navBackgroundRequested=true;
         try{RushNavigationService.start(this);startGps();connectSavedNmea();backgroundNavState("Iniciando continuidad GPS…");}
@@ -84,7 +87,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     boolean navigationSessionRequested(){return navBackgroundRequested&&!isFinishing()&&!isDestroyed();}
     void navigationServiceStarted(){if(navBackgroundRequested)backgroundNavState("Servicio GPS activo · guiado sujeto a WebView y Android.");}
-    void navigationServiceStopped(){navBackgroundRequested=false;if(!startupForeground)pauseNavigationSensors();backgroundNavState("Continuidad GPS detenida por Android o usuario.");}
+    void navigationServiceStopped(){navBackgroundDeferred=false;navBackgroundRequested=false;if(!startupForeground)pauseNavigationSensors();backgroundNavState("Continuidad GPS detenida por Android o usuario.");}
     private void pauseNavigationSensors(){
         if(locationManager!=null){try{locationManager.removeUpdates(this);}catch(SecurityException ignored){}}
         gpsRegistered=false;stopGpsWatchdog();if(externalNmea!=null)externalNmea.disconnect();stopNavigationSpeechInternal();
@@ -797,7 +800,8 @@ public class MainActivity extends Activity implements LocationListener {
             @Override
             public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
                 if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
-                pageLoaded=false;mainHandler.removeCallbacks(coreTick);setNavigationSessionActive(false);
+                pageLoaded=false;mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+                setNavigationSessionActive(false);pauseNavigationSensors();if(rushUpdater!=null)rushUpdater.pause();if(spotifyConnect!=null){spotifyConnect.cancelStartup();spotifyConnect.pause();}
                 // Renderer is unusable. Do not reload the active route silently.
                 if(view==webView){
                     android.widget.LinearLayout safe=new android.widget.LinearLayout(MainActivity.this);
@@ -830,13 +834,13 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private void runUi(Runnable task) {
-        mainHandler.post(task);
+        if(!activityClosing)mainHandler.post(()->{if(!activityClosing&&!isDestroyed())task.run();});
     }
 
     private void javascript(String expression) {
         runUi(() -> {
-            if (webView != null && pageLoaded) {
-                webView.evaluateJavascript(expression, null);
+            if (webView != null && pageLoaded && !activityClosing) {
+                try{webView.evaluateJavascript(expression, null);}catch(IllegalStateException ignored){}
             }
         });
     }
@@ -2731,6 +2735,7 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onResume() {
         super.onResume();
         startupForeground=true;
+        if(navBackgroundDeferred&&pageLoaded)setNavigationSessionActive(true);
         if(pageLoaded){startCabinSensor();if(rushUpdater!=null)rushUpdater.resume();}
         obdInForeground = true;
         if (pageLoaded) {
@@ -2738,7 +2743,7 @@ public class MainActivity extends Activity implements LocationListener {
             scheduleObdAuto(true);
             connectSavedNmea();
         }
-        if (spotifyConnect != null) spotifyConnect.resume();
+        if (spotifyConnect != null && webView!=null) spotifyConnect.resume();
         if (pageLoaded) {
             if (gpsTrackingEnabled()) startGps();
             sendSpotifyState(); sendDockIcons(); sendHomeState(); 
@@ -2749,6 +2754,8 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        activityClosing=true;navBackgroundDeferred=false;pageLoaded=false;
+        mainHandler.removeCallbacksAndMessages(null);
         navBackgroundRequested=false;RushNavigationService.stop(this);
         if(offlineRouter!=null){offlineRouter.close();offlineRouter=null;}
         if(recovery!=null)recovery.flush();
@@ -3021,7 +3028,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.8.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.9.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

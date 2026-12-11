@@ -2,8 +2,11 @@
 'use strict';
 // Deterministic limit: three layer retries per sustained incident, 45 s apart.
 function Gate(grace,cooldown,limit){this.grace=grace;this.cooldown=cooldown;this.limit=limit;this.reset()}
-Gate.prototype.reset=function(){this.badSince=null;this.goodSince=null;this.last=null;this.attempts=0};
+Gate.prototype.reset=function(){this.badSince=null;this.goodSince=null;this.last=null;this.attempts=0;this.clock=null};
 Gate.prototype.update=function(now,bad){
+ if(!Number.isFinite(now))return false;
+ if(this.clock!==null&&now<this.clock){this.badSince=null;this.goodSince=null;this.last=now}
+ this.clock=now;
  if(!bad){this.badSince=null;if(this.goodSince===null)this.goodSince=now;if(now-this.goodSince>=this.cooldown){this.attempts=0;this.last=null}return false}
  this.goodSince=null;if(this.badSince===null)this.badSince=now;
  if(now-this.badSince<this.grace||this.attempts>=this.limit||(this.last!==null&&now-this.last<this.cooldown))return false;
@@ -34,7 +37,7 @@ function monitor(){
  var bad=stats.fault||(stats.total>0&&covered/stats.total<.55);
  var state=covered===0?'map_no_tiles':stats.ready<stats.total?'map_partial':'map_recovered';
  if(state!==lastMap){event(state,Math.max(0,stats.total-stats.ready));lastMap=state}
- if(hasState&&enabled&&gate.update(Date.now(),bad)&&m&&m.recoverLayer){event('map_retry',gate.attempts);m.recoverLayer()}
+ if(hasState&&enabled&&gate.update(performance.now(),bad)&&m&&m.recoverLayer){event('map_retry',gate.attempts);m.recoverLayer()}
 }
 root.addEventListener('error',function(e){if(e&&typeof e.message==='string')event('js_error',0)});
 root.addEventListener('unhandledrejection',function(){event('js_error',0)});

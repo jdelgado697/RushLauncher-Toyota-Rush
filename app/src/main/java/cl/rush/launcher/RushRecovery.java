@@ -21,7 +21,7 @@ final class RushRecovery {
     private final HashMap<String,Boolean> states=new HashMap<>();
     private final HashMap<String,Long> lastEvents=new HashMap<>();
     private JSONArray log=new JSONArray();
-    private long heartbeat=0,started=SystemClock.elapsedRealtime();
+    private long heartbeat=0,started=SystemClock.elapsedRealtime(),lastFlush=0;
     private boolean enabled,dirty=false,writeOk=true;
     private int mapReady=-1,mapTotal=-1;
     RushRecovery(Context c,Output output){
@@ -39,7 +39,7 @@ final class RushRecovery {
             JSONObject item=new JSONObject();item.put("at",System.currentTimeMillis());item.put("code",code);item.put("value",Math.max(-1,Math.min(1000000,metric)));
             JSONArray next=new JSONArray();next.put(item);
             for(int i=0;i<Math.min(log.length(),MAX-1);i++)next.put(log.get(i));
-            log=next;dirty=true;flush();
+            log=next;dirty=true;if(now-lastFlush>=5000L)flush();
         }catch(Exception ignored){}
     }
     void webEvent(String code,int metric){if(WEB.contains(code))event(code,metric);}
@@ -64,9 +64,9 @@ final class RushRecovery {
     void pageReady(){started=SystemClock.elapsedRealtime();heartbeat=0;event("page_ready",0);}
     boolean enabled(){return enabled;}
     void setEnabled(boolean on){enabled=on;writeOk=prefs.edit().putBoolean("enabled",on).commit();event(on?"recovery_enabled":"recovery_disabled",0);emit();}
-    void flush(){if(dirty){writeOk=prefs.edit().putString("events",log.toString()).commit();if(writeOk)dirty=false;}}
+    void flush(){if(dirty){writeOk=prefs.edit().putString("events",log.toString()).commit();if(writeOk){dirty=false;lastFlush=SystemClock.elapsedRealtime();}}}
     String export(){
-        JSONObject o=new JSONObject();try{o.put("schema",1);o.put("version","7.8.0");o.put("exportedAt",System.currentTimeMillis());o.put("events",log);}catch(Exception ignored){}
+        JSONObject o=new JSONObject();try{o.put("schema",1);o.put("version","8.9.0");o.put("exportedAt",System.currentTimeMillis());o.put("events",log);}catch(Exception ignored){}
         return o.toString();
     }
     void clear(){log=new JSONArray();lastEvents.clear();dirty=true;flush();emit();}
