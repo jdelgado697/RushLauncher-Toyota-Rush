@@ -28,10 +28,10 @@ var zoom=mapStyle==='drive'?18:15,following=true,bearing=0,visualBearing=0,
     autoZoom=mapStyle==='drive',lastAutoZoomAt=0,turnNear=false;
 host.classList.toggle('rush-map-drive',mapStyle==='drive');
 var lastDirectionAt=0;
-var lastDraw=0,drawQueued=false,drawFrame=0,activePointer=null,lastTouch=0,mapRenderFault=false;
+var lastFaultRetryAt=0,lastDraw=0,drawQueued=false,drawFrame=0,activePointer=null,lastTouch=0,mapRenderFault=false;
 var fluid=window.RushFluidMap,anchor=null,forcePending=false,heavyFrames=0,visualFrames=0,heavyMs=0,tileReuses=0,geometryGeneration=0;
 function isPerspective(){return !!(window.Rush3D&&window.Rush3D.isEnabled()&&routeCoords.length<2)}
-var ultra=window.RushNavigationUltra,frameBudget=new ultra.FrameBudget();
+var ultra=window.RushNavigationUltra,frameBudget=new ultra.FrameBudget(),stability=window.RushNavigationStability,rasterAudit=new stability.RasterAudit();
 function frameMs(){var p=window.RushPerformance,base=p?p.frameMs():50,interval=fluid?fluid.interval(base,isPerspective()):base;return frameBudget.interval(p?p.getMode():'auto',interval,isPerspective())}
 var maxTiles=25, tile=256, minLat=-85.05112878, maxLat=85.05112878;
 function driveOffset(){return following&&live&&mapStyle==='drive'?
@@ -101,6 +101,7 @@ var attribution=document.getElementById('homeMapAttribution');
 var trafficCachePeriod=180000; // 3 min para limitar consumo y costos.
 var lastThemeOnTiles='',retained=[],renderZoom=-1,gridSignature='',gridCells=[],coverageReady=0,coverageTotal=0,tileGeneration=0;
 var parents=Object.create(null),parentReady=0;
+function auditRaster(){var orphan=stability.orphaned(layer.children,tiles,trafficTiles,retained,parents);rasterAudit.sample(Object.keys(tiles).length+Object.keys(trafficTiles).length+retained.length+Object.keys(parents).length+orphan.length,orphan.length);orphan.forEach(function(el){el.onload=null;el.onerror=null;el.remove()});setText(document.getElementById('rushStabilityRaster'),'Raster · máximo '+rasterAudit.peak+' nodos · '+rasterAudit.orphans+' huérfanos retirados · '+rasterAudit.samples+' muestras');}
 function clearParents(){Object.keys(parents).forEach(function(k){parents[k].remove();delete parents[k]});parentReady=0}
 function drawParents(center,w,h){
  var wanted=Object.create(null),now=Date.now(),n=numZoom();parentReady=0;
@@ -320,7 +321,7 @@ function setStatus(){
   return;
  }
  var age=(Date.now()-lastGpsAt)/1000;
- var fresh=age<=10;
+ var fresh=stability.recent(Date.now(),lastGpsAt,10000);
  if(!following) {
   setText(label,'Mapa desplazado · toca Seguir'+suffix);
   setText(info,'El mapa está en exploración, no seguirá al vehículo');
@@ -786,7 +787,10 @@ window.RushHomeMap={
   var keys=Object.keys(tiles),ready=keys.filter(function(k){return tiles[k].dataset.ready==='yes'&&tiles[k].naturalWidth>0}).length;
   return {ready:ready,total:keys.length,retained:parentReady+retained.filter(function(img){return img.naturalWidth>0&&img.style.visibility!=='hidden'}).length,visible:true,fault:mapRenderFault};
  },
- recoverLayer:function(){resetMapTiles();queueDraw();},
+ recoverLayer:function(){
+  // Preserve successful base rasters; replace failed/pending requests only.
+  anchor=null;gridSignature='';clearParents();Object.keys(tiles).forEach(function(k){var el=tiles[k];if(el.dataset.ready!=='yes'||!el.naturalWidth){el.onload=null;el.onerror=null;el.remove();delete tiles[k]}});Object.keys(trafficTiles).forEach(function(k){var el=trafficTiles[k];el.onload=null;el.onerror=null;el.remove();delete trafficTiles[k]});auditRaster();queueDraw();
+ },
  isFollowing:function(){return following},
  getBearing:getBearing,
  getZoom:function(){return zoom},
@@ -801,7 +805,8 @@ queueDraw();
 setInterval(function(){
  if(!document.hidden&&host.offsetWidth){
   if(live)setStatus();
-  frameBudget.sample();expireRetained();
+  frameBudget.sample();expireRetained();auditRaster();
+  if(mapRenderFault&&Date.now()-lastFaultRetryAt>=15000){lastFaultRetryAt=Date.now();queueDraw();}
   // Repintar cada 30 s solo si hay tráfico visible y el mapa está en pantalla;
   // los mosaicos se actualizan con una ventana temporal de tres minutos.
   if((Object.keys(tiles).some(function(k){var d=tiles[k].dataset,now=Date.now();return (d.retryAt&&now>=Number(d.retryAt))||(d.ready!=='yes'&&d.loadAt&&now-Number(d.loadAt)>=1500)})||(trafficReady()&&Date.now()-lastDraw>=30000))&&document.visibilityState!=='hidden')queueDraw();
