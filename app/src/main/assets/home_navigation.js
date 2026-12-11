@@ -18,7 +18,7 @@ var searchSeq=100,searchTimer=null,lastSearchAt=0,lastRouteAt=0,lastReroute=0;
 var fix=null,accuracy=Infinity,speed=NaN,lastBearing=0,lastPositionAt=0,lastBearingAt=0,routeOrigin=null,speedAt=0,progressAt=0,progressSeed=null,requestTimer=null;
 var currentStep=0,lastStepDistance=Infinity,offRouteCount=0,voiceStage='';
 var driving=window.RushSmartDriving,drivingSignature="";
-function drivingDetails(step,d,ok){var detail=driving.details(step,d,speed,ok),box=$('rushDrivingDetail'),row=$('rushDrivingLanes');if(!box||!row)return;var signature=JSON.stringify(detail);if(signature===drivingSignature)return;drivingSignature=signature;box.hidden=!detail.label&&!detail.lanes.length;write($('rushDrivingExit'),detail.label);row.replaceChildren();detail.lanes.forEach(function(l){var el=document.createElement("span");el.className=l.valid?"rush-lane-valid":"";el.textContent=l.arrows;el.setAttribute("aria-label",(l.valid?"Carril válido: ":"Otro carril: ")+l.label);row.appendChild(el)});$('rushDrivingLaneSource').hidden=!detail.lanes.length;row.setAttribute("aria-label",detail.lanes.map(l=>(l.valid?"Válido: ":"Otro: ")+l.label).join("; "));}
+function drivingDetails(step,d,ok){var detail=driving.details(step,d,speed,ok),box=$('rushDrivingDetail'),row=$('rushDrivingLanes');if(!box||!row)return;var signature=JSON.stringify(detail);if(signature===drivingSignature)return;drivingSignature=signature;box.hidden=!detail.label&&!detail.lanes.length;host.classList.toggle("rush-driving-has-detail",!box.hidden);write($('rushDrivingExit'),detail.label);while(row.firstChild)row.removeChild(row.firstChild);detail.lanes.forEach(function(l){var el=document.createElement("span");el.className=l.valid?"rush-lane-valid":"";el.textContent=l.arrows;el.setAttribute("aria-label",(l.valid?"Carril válido: ":"Otro carril: ")+l.label);row.appendChild(el)});$('rushDrivingLaneSource').hidden=!detail.lanes.length;row.setAttribute("aria-label",detail.lanes.map(l=>(l.valid?"Válido: ":"Otro: ")+l.label).join("; "));}
 function clearDriving(){drivingDetails(null,Infinity,false)}
 var voiceEnabled=true,heldStatusTimer=null;
 var voicePro=window.RushNavigationVoice,voiceGate=new voicePro.Gate(),voiceMode=$('rushNavVoiceMode'),voiceVolume=$('rushNavVoiceVolume'),voiceFrequency=$('rushNavVoiceFrequency'),voiceDuck=$('rushNavVoiceDuck');
@@ -453,7 +453,7 @@ function selectDestination(lat,lon,name){
  if(!valid(lat,lon))return;
  // Ignorar cualquier respuesta antigua cuando cambia el destino.
  if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'cancelled');++routeRequest;clearRequestTimer();clearSaved();
- routeBusy=false;route=null;offRouteCount=0;currentStep=0;voiceStage='';
+ clearDriving();routeBusy=false;route=null;offRouteCount=0;currentStep=0;voiceStage='';
  lastGuideStage='';lastGuideStep=-1;closeGuide();
  routeCumulative=[];routeGeometryMeters=0;bestProgressMeters=0;
  routeOptions=[];selectedOption=0;lastTrafficRefresh=0;
@@ -662,6 +662,9 @@ function updateGuidance(){
   var turn=steps[Math.min(currentStep,steps.length-1)];
   var along=prog?prog.along:0;
   while(currentStep<steps.length-1&&Number.isFinite(stepAlong[currentStep])&&along>stepAlong[currentStep]+22){currentStep++;voiceStage='';}
+  // A missing step must not permanently block the remaining instructions.
+  // Advance past it only after a later located maneuver is already passed.
+  if(!Number.isFinite(stepAlong[currentStep])){var nextLocated=currentStep+1;while(nextLocated<steps.length&&!Number.isFinite(stepAlong[nextLocated]))nextLocated++;if(nextLocated<steps.length-1&&along>stepAlong[nextLocated]+22){currentStep=nextLocated+1;voiceStage='';while(currentStep<steps.length-1&&Number.isFinite(stepAlong[currentStep])&&along>stepAlong[currentStep]+22)currentStep++;}}
   // Do not speak or present lane guidance for a maneuver that cannot be located.
   if(!Number.isFinite(stepAlong[currentStep])){clearDriving();write(arrow,'↑');write(title,'Sigue la ruta señalada');write(nextDistance,'Posición de maniobra sin confirmar');if(peek)write(compact,'Sigue la ruta');hud(etaForCurrentFix(),'active',online,local);if(window.RushHomeMap)window.RushHomeMap.setManeuverDistance(Infinity);if(voiceStage!=='unlocated'){voiceStage='unlocated';if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech()}return;}
   turn=steps[currentStep];
