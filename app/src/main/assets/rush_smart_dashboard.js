@@ -24,7 +24,7 @@ function recent(frame,key,now,at,ttl,lo,hi){
 if(typeof module!=='undefined'&&module.exports){module.exports={slots:slots,widget:widget,Motion:Motion,choose:choose,recent:recent};return}
 var $=function(id){return document.getElementById(id)},strip=$('rushSmartWidget'),R=root.Rush;
 if(!strip||!$('smartDockA')||!$('smartDockB'))return;
-var config={a:'rush_smart_dock_a',b:'rush_smart_dock_b',w:'rush_smart_widget'},motion=new Motion(),frame=null,frameAt=null;
+var config={a:'rush_smart_dock_a',b:'rush_smart_dock_b',w:'rush_smart_widget'},motion=new Motion(),frame=null,frameAt=null,positionAt=null;
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
 var pair=slots(get(config.a),get(config.b)),mode=widget(get(config.w)),playback=null,playbackAt=null;
 root.rushCockpitMusic=function(info){playback=info&&info.hasData===true?{hasData:true,playing:info.playing===true,track:String(info.track||'Reproducción activa').slice(0,100)}:null;playbackAt=performance.now();render()};
@@ -58,13 +58,14 @@ function render(){
   text('smartMusicTrack',playing?playback.track:'Sin reproducción reciente');
  }else if(type==='navigation'){
   text('smartRoute',route?'Ruta activa':'Sin ruta');
-  text('smartGps',motion.fresh(now)?'GPS reciente':'Sin velocidad reciente');
+  text('smartGps',positionAt!==null&&now>=positionAt&&now-positionAt<10000?'GPS reciente':'Sin posición reciente');
  }
  text('smartWidgetStatus','Widget activo: '+({trip:'Viaje',vehicle:'Vehículo',navigation:'Navegación',music:'Música'}[type])+(mode==='auto'?' · automático':''));
 }
 function wrap(name,fn){var old=root[name];root[name]=function(){if(typeof old==='function')old.apply(this,arguments);fn.apply(this,arguments)}}
 wrap('rushGpsData',function(v){motion.sample(v,performance.now());render()});
-wrap('rushGpsStatus',function(s){if(/desactivado|sin permiso|no disponible|sin proveedor|requerido/i.test(String(s)))motion.sample(null,performance.now());render()});
+wrap('rushGpsFixMeta',function(){positionAt=performance.now();render()});
+wrap('rushGpsStatus',function(s){if(/desactivado|sin permiso|no disponible|sin proveedor|requerido/i.test(String(s))){motion.sample(null,performance.now());positionAt=null;}render()});
 wrap('rushObdData',function(s){frame=s&&typeof s==='object'?s:null;frameAt=frame?performance.now():null;render()});
 wrap('rushObdStatus',function(s){if(/desconectado|no conectado|sin conexión/i.test(String(s))){frame=null;frameAt=null;render()}});
 $('smartDashboardSave').onclick=function(){

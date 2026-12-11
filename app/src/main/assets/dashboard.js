@@ -343,6 +343,7 @@ $('weatherRefresh').addEventListener('click',function(){
  refreshWeather(true);
 });
 function renderMetrics(){
+ if(document.hidden)return;
  var speed=typeof state.obdSpeed==='number'&&state.obdConnected?state.obdSpeed:state.gps;
  var speedText=typeof speed==='number'&&isFinite(speed)?String(Math.round(Math.max(0,speed))):'—';
  write('speedBadge',speedText+' km/h');
@@ -372,10 +373,11 @@ function renderGauges(){
    var number=box.querySelector('.dial-number');
    var progress=box.querySelector('.dial-progress');
    var detail=box.querySelector('.dial-source');
-   if(number)number.textContent=value===null?'—':kind==='rpm'?(value/1000).toFixed(1):String(Math.round(value));
-   if(progress)progress.setAttribute('stroke-dasharray',
-     value===null?'0 383.3':(Math.max(0,Math.min(1,value/max))*287.5).toFixed(1)+' 383.3');
-   if(detail)detail.textContent=source;
+   var text=value===null?'—':kind==='rpm'?(value/1000).toFixed(1):String(Math.round(value));
+   var dash=value===null?'0 383.3':(Math.max(0,Math.min(1,value/max))*287.5).toFixed(1)+' 383.3';
+   if(number&&number.textContent!==text)number.textContent=text;
+   if(progress&&progress.getAttribute('stroke-dasharray')!==dash)progress.setAttribute('stroke-dasharray',dash);
+   if(detail&&detail.textContent!==source)detail.textContent=source;
   });
  });
  write('homeObdStatus',state.obdConnected?'OBD conectado · datos en vivo':gpsSpeed?'GPS · OBD sin conectar':'Conecta tu ELM327');
@@ -425,7 +427,7 @@ if($('navGpsRestart'))$('navGpsRestart').addEventListener('click',function(){
    window.Rush.restartMapGps();
 });
 setInterval(function(){
- if(!$('mapPanel').hidden)updateNavGpsHealth();
+ if(!document.hidden&&!$('mapPanel').hidden)updateNavGpsHealth();
 },2000);
 /* Rush 4.18: el servidor Socket de GPS2IP alimenta directamente el launcher.
    GPS Connector no interviene; la IP puede cambiar al cambiar de Wi-Fi. */
@@ -610,6 +612,7 @@ var obdMetricFields=[
  ['stft1','06','%',1],['ltft1','07','%',1],['catalyst','3C','°C',1]
 ];
 function renderObdAdvanced(){
+ if(document.hidden||$('obdDashboardPanel').hidden)return;
  var info=state.obd||{},known=info.supportedKnown===true;
  var pids=Array.isArray(info.supported)?info.supported:[];
  obdMetricFields.forEach(function(f){
@@ -1053,7 +1056,7 @@ window.addEventListener('focus',function(){
  if(nativeApp){window.Rush.ready();}
 });
 document.addEventListener('visibilitychange',function(){
- if(!document.hidden){updateTime();updateMusicProgress();}
+ if(!document.hidden){updateTime();updateMusicProgress();renderMetrics();renderObdAdvanced();}
 });
 // La pantalla de conducción se activa por defecto y se puede desactivar
 // sin detener GPS, clima, Spotify ni conexión ELM327.
