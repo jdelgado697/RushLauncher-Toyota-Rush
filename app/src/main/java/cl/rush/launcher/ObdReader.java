@@ -283,6 +283,7 @@ public final class ObdReader {
                 status(known ? "OBD-II conectado · sensores detectados" :
                         "OBD-II conectado · sondeo de sensores");
                 int cycle=0;
+                ObdPollSchedule schedule=new ObdPollSchedule();
                 long lastEnginePoll=0;
                 boolean monitorConfigured=false;
                 while(running && Thread.currentThread()==worker) {
@@ -323,7 +324,7 @@ public final class ObdReader {
                         }finally{
                             diagnosticInProgress=false;
                             monitorConfigured=false;
-                            lastEnginePoll=0;
+                            lastEnginePoll=0;schedule.reset();
                         }
                         continue;
                     }
@@ -334,34 +335,22 @@ public final class ObdReader {
                             restoreElmForEngine(out,in);monitorConfigured=false;
                         }
                         Double stationary=readPid(out,in,"0D",1000);
-                        if(stationary==null)values.remove("0D");
-                        else values.put("0D",stationary);
+                        recordPid(values,"0D",stationary);
                         monitorLights(out,in,values,true,true);
                         continue;
                     }
                     if(canMonitorUnavailable&&android.os.SystemClock.elapsedRealtime()>=canRetryAt){canMonitorUnavailable=false;monitorConfigured=false;}
                     boolean fastLights=hasLightingProfiles()&&!canMonitorUnavailable;
                     if(fastLights){
-                        // Priorizar seguimiento de CAN. Una captura dura 260ms;
-                        // el render en JS es inmediato al recibir el evento.
-                        // Cada 5s se interrumpe CAN para refrescar RPM, motor.
-                        if(System.currentTimeMillis()-lastEnginePoll>5200){
-                            if(monitorConfigured){
-                                restoreElmForEngine(out,in);monitorConfigured=false;
-                            }
-                            for(String pid:new String[]{"0D","0C","05"}){
-                                if(known&&!supported.contains(pid)){
-                                    values.remove(pid);continue;
-                                }
-                                Double v=readPid(out,in,pid,900);
-                                if(v==null)values.remove(pid);else values.put(pid,v);
-                            }
-                            guardianPoll.poll(out,in,values,supported,known);
-                            guardianPoll.poll(out,in,values,supported,known);
-                        fuelPoll.poll(out,in,values,supported,known);
-                        vehiclePoll.poll(out,in,values,supported,known);
-                        data(snapshot(values,supported,known));
-                            lastEnginePoll=System.currentTimeMillis();
+                        // One ECU command per slot, then return to passive CAN.
+                        long now=android.os.SystemClock.elapsedRealtime();
+                        String task=schedule.next(now,supported,known);
+                        if(task!=null&&(lastEnginePoll==0||now-lastEnginePoll>=900)){
+                            if(monitorConfigured){restoreElmForEngine(out,in);monitorConfigured=false;}
+                            pollFast(task,out,in,values);
+                            lastEnginePoll=android.os.SystemClock.elapsedRealtime();
+                            schedule.completed(task,lastEnginePoll);
+                            data(snapshot(values,supported,known));
                         }
                         monitorConfigured=monitorLights(out,in,values,
                             !monitorConfigured,false);
@@ -377,10 +366,10 @@ public final class ObdReader {
                     for(String pid:new String[]{"0D","0C","05"}){
                         if(!running)break;
                         if(known&&!supported.contains(pid)){
-                            values.remove(pid);continue;
+                            recordPid(values,pid,null);continue;
                         }
                         Double v=readPid(out,in,pid,1500);
-                        if(v==null)values.remove(pid);else values.put(pid,v);
+                        recordPid(values,pid,v);
                     }
                     String extra=EXTRA[cycle%EXTRA.length];
                     if(running){
@@ -388,6 +377,7 @@ public final class ObdReader {
                             Double v=readPid(out,in,extra,1500);
                             if(v==null)values.remove(extra);else values.put(extra,v);
                         }
+                        guardianPoll.poll(out,in,values,supported,known);
                         fuelPoll.poll(out,in,values,supported,known);
                         vehiclePoll.poll(out,in,values,supported,known);
                             data(snapshot(values,supported,known));
@@ -401,7 +391,7 @@ public final class ObdReader {
             } finally {
                 closeSocket(local);
                 if(socket==local)socket=null;
-                if(Thread.currentThread()==worker){running=false;worker=null;}
+                if(Thread.currentThread()==worker){running=false;worker=null;data(new JSONObject());reportLight("offline","OBD sin conexión: lecturas no disponibles.");}
             }
         },"Rush-OBD-ReadOnly");
         worker.start();
@@ -421,6 +411,23 @@ public final class ObdReader {
         reportLight("offline","OBD desconectado: sin estado real de los faros.");
     }
 
+    private static void recordPid(Map<String,Double> values,String pid,Double value){
+        if(value==null){values.remove(pid);values.remove(pid+"At");}
+        else{values.put(pid,value);values.put(pid+"At",(double)android.os.SystemClock.elapsedRealtime());}
+    }
+    private static void pollFast(String task,OutputStream out,InputStream in,Map<String,Double> values)throws Exception{
+        if("RV".equals(task)){Double v=readVoltage(send(out,in,"ATRV",900));if(v==null){values.remove("RV");values.remove("rvAt");}else{values.put("RV",v);values.put("rvAt",(double)android.os.SystemClock.elapsedRealtime());}return;}
+        if("01".equals(task)){int[] a=responseBytes(send(out,in,"0101",1100),"01",4);if(a==null){values.remove("mil");values.remove("milCount");values.remove("milAt");}else{values.put("mil",(a[0]&128)!=0?1.0:0.0);values.put("milCount",(double)(a[0]&127));values.put("milAt",(double)android.os.SystemClock.elapsedRealtime());}return;}
+        Double v=readPid(out,in,task,900);
+        if("5E".equals(task)||"10".equals(task)){
+            // Keep the last valid direct sample until it expires; never mix it with MAF.
+            if(v!=null){values.remove("5E");values.remove("10");values.put(task,v);values.put("fuelAt",(double)System.currentTimeMillis());values.put("fuelElapsed",(double)android.os.SystemClock.elapsedRealtime());}
+            else if(values.containsKey(task)){values.remove(task);values.remove("fuelAt");values.remove("fuelElapsed");}
+            return;
+        }
+        recordPid(values,task,v);
+        if("A6".equals(task)){if(v==null)values.remove("odoAt");else values.put("odoAt",values.get("A6At"));}
+    }
     private static JSONObject snapshot(Map<String,Double> values,Set<String> supported,
                                        boolean known) {
         JSONObject obj=new JSONObject();
@@ -428,11 +435,15 @@ public final class ObdReader {
                 "throttle","stft1","ltft1","catalyst","voltage","fuelRate","maf","odometer","fuelSampleAt"};
         String[] pids={"0D","0C","05","04","0B","0F","11","06","07","3C","RV","5E","10","A6","fuelAt"};
         try{
+            long now=android.os.SystemClock.elapsedRealtime();
             for(int i=0;i<keys.length;i++) {
                 Double value=values.get(pids[i]);
+                if(i<3&&!ObdPollSchedule.fresh(values.get(pids[i]+"At"),now,i==2?15000:8000))value=null;
                 obj.put(keys[i],value==null?JSONObject.NULL:value);
             }
-            long now=android.os.SystemClock.elapsedRealtime();
+            obj.put("speedSampleElapsedMs",obj.isNull("speed")?JSONObject.NULL:values.get("0DAt"));
+            obj.put("rpmSampleElapsedMs",obj.isNull("rpm")?JSONObject.NULL:values.get("0CAt"));
+            obj.put("coolantSampleElapsedMs",obj.isNull("coolant")?JSONObject.NULL:values.get("05At"));
             obj.put("fuelLevelPct",values.containsKey("2F")?values.get("2F"):JSONObject.NULL);
             obj.put("ambientC",values.containsKey("46")?values.get("46"):JSONObject.NULL);
             obj.put("fuelLevelAgeMs",values.containsKey("2FAt")?now-values.get("2FAt"):JSONObject.NULL);

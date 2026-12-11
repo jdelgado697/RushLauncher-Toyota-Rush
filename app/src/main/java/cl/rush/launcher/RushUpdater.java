@@ -84,11 +84,12 @@ final class RushUpdater {
     }
     void pause(){active=false;ui.removeCallbacks(pulse);if(dialog!=null){dialog.dismiss();dialog=null;}}
     void close(){pause();closed=true;worker.shutdownNow();}
-    void speed(boolean ecu,Double kmh){
+    void speed(boolean ecu,Double kmh){speedAt(ecu,kmh,SystemClock.elapsedRealtime());}
+    void speedAt(boolean ecu,Double kmh,long at){
         ui.post(()->{
             long now=SystemClock.elapsedRealtime();
             Double v=kmh!=null&&Double.isFinite(kmh)&&kmh>=0&&kmh<300?kmh:null;
-            if(ecu){ecuSpeed=v;ecuAt=v==null?0:now;}
+            if(ecu){ecuSpeed=v;ecuAt=v==null||at<=0||at>now?0:at;}
             else{gpsSpeed=v;gpsAt=v==null?0:now;}
         });
     }

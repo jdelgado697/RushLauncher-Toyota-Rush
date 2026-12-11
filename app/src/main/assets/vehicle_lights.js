@@ -72,7 +72,7 @@ function render(){
    left?'◀ GIRO':right?'▶ GIRO':high?'✦ ALTAS':low?'✦ BAJAS':chosen.unknown?'Luces ?':'Luces OFF';
  if(detail)detail.textContent=chosen.note+(lastMessage?' · '+lastMessage:'');
  if(latency)latency.textContent=observedDelay===null?
-    'CAN rápido: ventana de 260 ms; latencia real depende del ELM327':
+    'CAN adaptativo: ventana de 260 ms; latencia real depende del ELM327':
     'Tiempo observado última transición CAN: '+observedDelay+' ms';
  document.querySelectorAll('[data-vehicle-light-mode]').forEach(function(btn){
   var active=btn.getAttribute('data-vehicle-light-mode')===mode;

@@ -76,7 +76,7 @@ final class RushTripHistory {
     void obd(JSONObject frame){
         if(frame==null||frame.length()==0){fuel.reset();fuelDistance.reset();lastFuelAt=0;return;}
         long now=SystemClock.elapsedRealtime();double ecu=frame.optDouble("speed",Double.NaN);
-        speed(valid(ecu)?ecu:null,"ECU",now);
+        speed(valid(ecu)?ecu:null,"ECU",frame.optLong("speedSampleElapsedMs",0));
         if(current==null)return;
         double age=frame.optDouble("fuelAgeMs",Double.NaN);
         if(!Double.isFinite(age)||age<0||age>15000){fuel.reset();fuelDistance.reset();lastFuelAt=0;return;}
