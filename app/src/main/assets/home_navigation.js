@@ -684,7 +684,7 @@ function updateGuidance(){
  if(voiceStage==='offroute'||voiceStage==='gps-stale'||voiceStage==='ambiguous')voiceStage='';
  if(prog&&prog.matched&&prog.offset<=35&&Number.isFinite(prog.actualAlong)&&window.RushHomeMap&&window.RushHomeMap.setRouteProgress)
   window.RushHomeMap.setRouteProgress(routeCumulative,Math.min(prog.along,prog.actualAlong));
- if(saveToggle&&saveToggle.checked&&prog&&prog.matched&&prog.offset<=35&&coreSession.shouldSave(Date.now(),lastSavedAt,Math.min(prog.along,prog.actualAlong),lastSavedProgress))saveRoute();
+ if(voiceStage!=='arrived'&&saveToggle&&saveToggle.checked&&prog&&prog.matched&&prog.offset<=35&&coreSession.shouldSave(Date.now(),lastSavedAt,Math.min(prog.along,prog.actualAlong),lastSavedProgress))saveRoute();
  var destDistance=meters(fix,destination);
  if(destDistance<35&&prog&&routeGeometryMeters-prog.along<100){
   if(window.RushHomeMap&&window.RushHomeMap.setRouteProgress)window.RushHomeMap.setRouteProgress(routeCumulative,routeGeometryMeters);
