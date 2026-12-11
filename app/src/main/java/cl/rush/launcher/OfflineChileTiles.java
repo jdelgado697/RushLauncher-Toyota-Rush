@@ -79,26 +79,24 @@ final class OfflineChileTiles {
         org.json.JSONArray items=new org.json.JSONArray();
         if(query==null||query.trim().length()<3||query.length()>100)return items;
         open();if(db==null)return items;
-        String needle=java.text.Normalizer.normalize(query.trim(),java.text.Normalizer.Form.NFD)
-            .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
-        java.util.ArrayList<org.json.JSONObject> matches=new java.util.ArrayList<>();
+        String needle=OfflinePlaceRank.normalize(query);if(needle.length()<3)return items;
+        boolean bias=OfflinePlaceRank.chile(lat,lon);
+        OfflinePlaceRank.Top top=new OfflinePlaceRank.Top(5);
         try(Cursor rows=db.rawQuery("SELECT lon,lat,kind,name FROM places",null)){
             while(rows.moveToNext()){
                 String name=rows.getString(3);if(name==null)continue;
-                String normalized=java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
-                if(!normalized.contains(needle))continue;
+                int match=OfflinePlaceRank.match(needle,OfflinePlaceRank.normalize(name));if(match<0)continue;
                 double x=rows.getDouble(0),y=rows.getDouble(1);
-                boolean bias=lat>=-56.5&&lat<=-17&&lon>=-110&&lon<=-66;
-                double distance=bias?Math.hypot((lat-y)*111.32,(lon-x)*111.32*Math.cos(Math.toRadians(lat))):0;
-                org.json.JSONObject item=new org.json.JSONObject();
-                item.put("lat",y);item.put("lon",x);item.put("name",name);
-                item.put("detail","Población OSM offline"+(bias?" · "+Math.round(distance)+" km en línea recta":""));
-                item.put("score",(normalized.equals(needle)?0:normalized.startsWith(needle)?100000:200000)+rows.getInt(2)*1000+distance);
-                matches.add(item);
+                if(!OfflinePlaceRank.chile(y,x))continue;
+                double distance=bias?OfflinePlaceRank.km(lat,lon,y,x):0;
+                top.offer(new OfflinePlaceRank.Hit(name,y,x,rows.getInt(2),match,distance));
             }
-            matches.sort(java.util.Comparator.comparingDouble(a->a.optDouble("score",Double.MAX_VALUE)));
-            for(int i=0;i<Math.min(matches.size(),5);i++){org.json.JSONObject item=matches.get(i);item.remove("score");items.put(item);}
+            for(OfflinePlaceRank.Hit h:top.sorted()){
+                org.json.JSONObject item=new org.json.JSONObject();
+                item.put("lat",h.lat);item.put("lon",h.lon);item.put("name",h.name);
+                item.put("detail","Población OSM offline"+(bias?" · "+Math.round(h.km)+" km en línea recta":""));
+                items.put(item);
+            }
         }catch(Exception ignored){}
         return items;
     }

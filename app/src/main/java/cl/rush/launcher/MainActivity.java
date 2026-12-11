@@ -1746,8 +1746,9 @@ public class MainActivity extends Activity implements LocationListener {
     private void offlinePlaceReply(String callback,String q,double lat,double lon,int requestId){
         JSONObject result=new JSONObject();
         try{JSONArray items=offlineChile==null?new JSONArray():offlineChile.searchPlaces(q,lat,lon);
-            result.put("ok",true);result.put("offline",true);result.put("query",q);result.put("items",items);
-            result.put("message",items.length()==0?"Sin coincidencias en poblaciones offline; direcciones requieren internet.":"Poblaciones del mapa local");
+            boolean ready=offlineChile!=null&&offlineChile.ready();
+            result.put("ok",ready);result.put("offline",true);result.put("query",q);result.put("items",items);
+            result.put("message",!ready?"Base de Chile todavía no disponible; comprueba espacio y estado del mapa.":items.length()==0?"Sin coincidencias en poblaciones offline; direcciones requieren internet.":"Poblaciones del mapa local; no son direcciones exactas.");
         }catch(Exception ignored){}
         navReplyWithRequest(callback,result,requestId);
     }
@@ -1769,6 +1770,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(rows.length()==0&&near)
                     rows=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),5);
                 if(requestId!=latestHomeSuggestionRequest)return;
+                if(rows.length()==0){offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);return;}
                 JSONObject result=new JSONObject();
                 result.put("ok",true);result.put("items",rows);result.put("query",q);
                 navReplyWithRequest("rushHomeSuggest",result,requestId);
@@ -1822,6 +1824,7 @@ public class MainActivity extends Activity implements LocationListener {
                     row.put("name",hit.optString("display_name","Destino"));
                     items.put(row);
                 }
+                if(items.length()==0){offlinePlaceReply(callback,q,focusLat,focusLon,requestId);return;}
                 JSONObject result=new JSONObject();
                 result.put("ok",true);result.put("items",items);
                 navReplyWithRequest(callback,result,requestId);
@@ -3018,7 +3021,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.6.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.7.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
