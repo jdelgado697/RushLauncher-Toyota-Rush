@@ -31,6 +31,11 @@ window.rushWazeVoiceState=function(status,ready){write($('rushWazeVoiceStatus'),
 if($('rushWazeVoiceImport')){$('rushWazeVoiceImport').onclick=function(){if(stopped()&&nativeApp&&window.Rush.importWazeVoicePack)window.Rush.importWazeVoicePack($('rushWazeVoiceCatalog').value);else write($('rushWazeVoiceStatus'),'Estaciona para importar.');};try{if(nativeApp&&window.Rush.wazeVoicePackReady())write($('rushWazeVoiceStatus'),'Paquete MP3 instalado.')}catch(e){}}
 if($('rushWazeActivate'))$('rushWazeActivate').onclick=function(){if(!stopped()||!nativeApp||!window.Rush.wazeVoicePackReady||!window.Rush.wazeVoicePackReady()){write($('rushWazeVoiceStatus'),'Instala un paquete y estaciona antes de activarlo.');return}if(!window.confirm('¿Escuchaste las seis locuciones esenciales y comprobaste idioma, izquierda, derecha, recto y llegada?'))return;voiceMode.value='waze';voiceMode.onchange();write($('rushWazeVoiceStatus'),'Paquete Waze seleccionado. Sin respaldo sintético.');};
 if($('rushWazePreview'))$('rushWazePreview').onclick=function(){if(stopped()&&nativeApp&&window.Rush.previewWazeVoice)window.Rush.previewWazeVoice($('rushWazePreviewClip').value);};
+var wazeEarly=$('rushWazeEarly'),wazeEarlyStatus=$('rushWazeEarlyStatus'),wazeEarlyOn=false;
+window.rushWazeEarlyState=function(enabled,ready){wazeEarlyOn=!!enabled;if(wazeEarly){wazeEarly.checked=wazeEarlyOn;wazeEarly.disabled=!ready}write(wazeEarlyStatus,enabled?'Avisos 200/400 m activados para este paquete.':ready?'Escucha ambas secuencias antes de activar.':'Faltan clips 200/400 m en el paquete.')};
+if(wazeEarly){wazeEarly.disabled=true;wazeEarly.onchange=function(){if(!stopped()||!nativeApp||!window.Rush.setWazeEarly){wazeEarly.checked=wazeEarlyOn;return}if(this.checked&&!window.confirm('¿Escuchaste las dos secuencias? Confirma distancias, idioma y giros correctos.')){wazeEarly.checked=wazeEarlyOn;return}window.Rush.setWazeEarly(this.checked)};if(nativeApp&&window.Rush.refreshWazeEarly)window.Rush.refreshWazeEarly()}
+if($('rushWazeEarlyTest'))$('rushWazeEarlyTest').onclick=function(){if(stopped()&&nativeApp&&window.Rush.previewWazeEarly)window.Rush.previewWazeEarly(false)};
+if($('rushWazeEarlyTest400'))$('rushWazeEarlyTest400').onclick=function(){if(stopped()&&nativeApp&&window.Rush.previewWazeEarly)window.Rush.previewWazeEarly(true)};
 function syncVoiceControls(){if(!voiceMode)return;voiceMode.value=voiceConfig.mode;voiceVolume.value=voiceConfig.volume;voiceFrequency.value=voiceConfig.frequency;voiceDuck.checked=voiceConfig.duck}
 function applyVoiceConfig(){if(nativeApp&&window.Rush.configureNavigationVoice)window.Rush.configureNavigationVoice(voiceConfig.mode,Number(voiceConfig.volume),voiceConfig.duck)}
 if(voiceMode){syncVoiceControls();[voiceMode,voiceVolume,voiceFrequency,voiceDuck].forEach(function(el){el.onchange=function(){if(!stopped()){syncVoiceControls();return}voiceConfig={mode:voiceMode.value,volume:voiceVolume.value,frequency:voiceFrequency.value,duck:voiceDuck.checked};try{localStorage.setItem('rush_nav_voice_mode',voiceConfig.mode);localStorage.setItem('rush_nav_voice_volume',voiceConfig.volume);localStorage.setItem('rush_nav_voice_frequency',voiceConfig.frequency);localStorage.setItem('rush_nav_voice_duck',voiceConfig.duck?'yes':'no')}catch(e){}applyVoiceConfig()}});applyVoiceConfig()}
@@ -730,10 +735,11 @@ function updateGuidance(){
   }else{lastGuideStep=currentStep;lastGuideStage=guideStage}
 
   if(voiceEnabled && speed>5 && Date.now()-speedAt<6000 && (accuracy<=70||externalGpsFresh())){
-   var stage=smart.voiceStage(d,speed,voiceStage);
-   if(stage&&(voiceConfig.mode!=='waze'||stage==='short'&&d<=85)&&voicePro.allowed(stage,voiceConfig.frequency)&&voiceGate.accept(turn,stage,Date.now(),d)){
+   var stage=voicePro.adaptiveStage(d,speed,voiceStage,voiceConfig.mode,voiceConfig.frequency,wazeEarlyOn);
+   if(stage&&voiceGate.accept(turn,stage,Date.now(),d)){
     voiceStage=stage;
-    if(nativeApp&&typeof window.Rush.speakRushPro==='function'&&Date.now()-lastPositionAt<=10000)
+    if(voiceConfig.mode==='waze'&&stage==='near'){if(nativeApp&&window.Rush.speakWazeEarly&&Date.now()-lastPositionAt<=10000)window.Rush.speakWazeEarly(String(turn.type||''),String(turn.modifier||''),d);}
+     else if(nativeApp&&typeof window.Rush.speakRushPro==='function'&&Date.now()-lastPositionAt<=10000)
      window.Rush.speakRushPro(String(turn.type||''),String(turn.modifier||''),d,voicePro.phrase(turn,d));
     else if(nativeApp&&typeof window.Rush.speakRushManeuver==='function'&&Date.now()-lastPositionAt<=10000)
      window.Rush.speakRushManeuver(String(turn.type||''),String(turn.modifier||''),d);

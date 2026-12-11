@@ -64,8 +64,16 @@ final class RushOfflineVoice {
     }
     void playWaze(String name){File local=RushWazePack.clip(wazeRoot,wazeId,name);playFile(null,local);}
     void play(String key){playFile(key,humanOnly?RushHumanVoicePack.clip(humanRoot,humanId,key):null);}
-    private void playFile(String key,File local){
-        stop();final int token=generation;
+    void playWazeSequence(String prefix,String action,java.util.function.BooleanSupplier valid){
+        File first=RushWazePack.clip(wazeRoot,wazeId,prefix),second=RushWazePack.clip(wazeRoot,wazeId,action);
+        if(first==null||second==null||valid==null||!valid.getAsBoolean()){report.send("error","Secuencia Waze no disponible.");return;}
+        playFile(null,first,second,valid);
+    }
+    private void playFile(String key,File local){playFile(key,local,null,null);}
+    private void playFile(String key,File local,File next,java.util.function.BooleanSupplier valid){
+        stop();playPart(key,local,next,valid,generation);
+    }
+    private void playPart(String key,File local,File next,java.util.function.BooleanSupplier valid,int token){
         if((humanOnly||wazeOnly)&&local==null){report.send("error","Voz humana no instalada o clip ausente. Importa el paquete; sin respaldo sintético.");return;}
         try{
             MediaPlayer p=new MediaPlayer();player=p;
@@ -73,8 +81,8 @@ final class RushOfflineVoice {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             if(humanOnly||wazeOnly){try(FileInputStream in=new FileInputStream(local)){p.setDataSource(in.getFD());}}
             else try(AssetFileDescriptor afd=context.getAssets().openFd("rush_voice/rushvoice_"+key+".wav")){p.setDataSource(afd.getFileDescriptor(),afd.getStartOffset(),afd.getLength());}
-            p.setOnPreparedListener(mp->{if(token!=generation||player!=mp)return;try{acquire.run();mp.setVolume(volume,volume);mp.start();report.send("speaking",(humanOnly||wazeOnly)?"Rush Voice · audio local":"Rush Voice offline · audio enviado a multimedia");}catch(Exception e){stop();report.send("error","No se pudo reproducir voz offline.");}});
-            p.setOnCompletionListener(mp->{if(token==generation&&player==mp){stop();report.send("ready",(humanOnly||wazeOnly)?"Rush Voice local lista · sin síntesis":"Rush Voice offline lista · sin TTS Android");}});
+            p.setOnPreparedListener(mp->{if(token!=generation||player!=mp)return;try{if(valid!=null&&!valid.getAsBoolean()){stop();return;}if(next!=null&&mp.getDuration()>3000){stop();report.send("error","Clip de distancia demasiado largo para guiado anticipado.");return;}acquire.run();mp.setVolume(volume,volume);mp.start();report.send("speaking",(humanOnly||wazeOnly)?"Rush Voice · audio local":"Rush Voice offline · audio enviado a multimedia");}catch(Exception e){stop();report.send("error","No se pudo reproducir voz offline.");}});
+            p.setOnCompletionListener(mp->{if(token==generation&&player==mp){if(next!=null&&valid!=null&&valid.getAsBoolean()){if(deadline!=null){handler.removeCallbacks(deadline);deadline=null;}player=null;try{mp.release();}catch(Exception ignored){}playPart(null,next,null,valid,token);return;}stop();report.send("ready",(humanOnly||wazeOnly)?"Rush Voice local lista · sin síntesis":"Rush Voice offline lista · sin TTS Android");}});
             p.setOnErrorListener((mp,what,extra)->{if(token==generation&&player==mp){stop();report.send("error","Error de audio Rush: "+what+"/"+extra);}return true;});
             report.send("loading","Preparando voz española offline…");
             deadline=()->{if(token==generation&&player==p){stop();report.send("error","Tiempo de reproducción offline agotado.");}};handler.postDelayed(deadline,12000L);

@@ -118,6 +118,13 @@ public class MainActivity extends Activity implements LocationListener {
     private File wazeRoot(){return new File(getFilesDir(),"rush-waze-voice");}
     private String wazeId(){return getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).getString("active","");}
     private boolean wazeReady(){return RushWazePack.ready(wazeRoot(),wazeId());}
+    private boolean wazeEarlyReady(){return wazeReady()&&RushWazePack.clip(wazeRoot(),wazeId(),"200meters.mp3")!=null&&RushWazePack.clip(wazeRoot(),wazeId(),"400meters.mp3")!=null;}
+    private boolean wazeEarlyEnabled(){return wazeEarlyReady()&&wazeId().equals(getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).getString("early_pack",""));}
+    private void wazeEarlyState(){javascript("if(window.rushWazeEarlyState)window.rushWazeEarlyState("+wazeEarlyEnabled()+","+wazeEarlyReady()+");");}
+    private void setWazeEarly(boolean enabled){if(!voiceStopped()||(enabled&&!wazeEarlyReady())){wazeEarlyState();return;}getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).edit().putString("early_pack",enabled?wazeId():"").apply();wazeEarlyState();}
+    private boolean navVoiceFresh(){long now=android.os.SystemClock.elapsedRealtime(),last=Math.max(lastFixReceivedMs,lastExternalNmeaFixMs);return !isFinishing()&&!isDestroyed()&&(startupForeground||navBackgroundRequested)&&last>0&&now>=last&&now-last<10000L;}
+    private void speakWazeEarly(String type,String modifier,double meters){if(!"waze".equals(navVoiceMode)||!wazeEarlyEnabled()||!navVoiceFresh())return;String action=RushWazePack.action(type,modifier),prefix=RushWazePack.distance(meters);if(action==null||prefix==null||"arrive".equals(type)||"depart".equals(type)||RushWazePack.clip(wazeRoot(),wazeId(),action)==null)return;stopNavigationSpeechInternal();final long at=android.os.SystemClock.elapsedRealtime();offlineNavigationVoice().playWazeSequence(prefix,action,()->navVoiceFresh()&&android.os.SystemClock.elapsedRealtime()-at<=5000L);}
+    private void previewWazeEarly(boolean far){if(!voiceStopped()||!wazeEarlyReady())return;stopNavigationSpeechInternal();RushOfflineVoice voice=offlineNavigationVoice();voice.setWazePack(true,wazeRoot(),wazeId());voice.playWazeSequence(far?"400meters.mp3":"200meters.mp3",far?"TurnLeft.mp3":"TurnRight.mp3",()->voiceStopped());}
     private void wazeStatus(String text){javascript("if(window.rushWazeVoiceState)window.rushWazeVoiceState("+JSONObject.quote(text)+","+wazeReady()+");");}
     private void selectWazePack(String key){
         if(!voiceStopped()||wazeImportBusy)return;
@@ -131,7 +138,7 @@ public class MainActivity extends Activity implements LocationListener {
             try(InputStream in=input){id=RushWazePack.extract(in,wazeRoot());}
             File dir=RushHumanVoicePack.folder(wazeRoot(),id);for(File f:dir.listFiles()){android.media.MediaMetadataRetriever mm=new android.media.MediaMetadataRetriever();try{mm.setDataSource(f.getAbsolutePath());String duration=mm.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);long ms=Long.parseLong(duration);if(ms<150||ms>10000)throw new IOException("Duración MP3 inválida");}finally{try{mm.release();}catch(Exception ignored){}}}
         }catch(Exception e){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),id));runUi(()->{wazeImportBusy=false;wazeStatus("No se pudo importar: enlace no disponible o audio incompatible. Prueba un archivo local autorizado.");});return;}finally{if(connection!=null)connection.disconnect();}
-        final String next=id;runUi(()->{wazeImportBusy=false;if(isDestroyed()||!voiceStopped()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),next));return;}String old=wazeId();stopNavigationSpeechInternal();if(!getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).edit().putString("active",next).commit()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),next));wazeStatus("No se pudo guardar el paquete");return;}RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),old));wazeStatus("Paquete instalado localmente. Elige Waze MP3 y prueba cada giro antes de usarlo.");});});
+        final String next=id;runUi(()->{wazeImportBusy=false;if(isDestroyed()||!voiceStopped()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),next));return;}String old=wazeId();stopNavigationSpeechInternal();if(!getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).edit().putString("active",next).commit()){RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),next));wazeStatus("No se pudo guardar el paquete");return;}RushHumanVoicePack.remove(RushHumanVoicePack.folder(wazeRoot(),old));wazeStatus("Paquete instalado localmente. Elige Waze MP3 y prueba cada giro antes de usarlo.");wazeEarlyState();});});
     }
     private boolean humanImportBusy=false;
     private final ExecutorService humanVoiceExecutor=Executors.newSingleThreadExecutor();
@@ -2983,7 +2990,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.1.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.2.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3260,6 +3267,10 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void importWazeVoicePack(String key){runUi(()->selectWazePack(key));}
         @JavascriptInterface public boolean wazeVoicePackReady(){return wazeReady();}
+        @JavascriptInterface public void refreshWazeEarly(){runUi(()->wazeEarlyState());}
+        @JavascriptInterface public void setWazeEarly(boolean enabled){runUi(()->MainActivity.this.setWazeEarly(enabled));}
+        @JavascriptInterface public void previewWazeEarly(boolean far){runUi(()->MainActivity.this.previewWazeEarly(far));}
+        @JavascriptInterface public void speakWazeEarly(String type,String modifier,double meters){runUi(()->MainActivity.this.speakWazeEarly(type,modifier,meters));}
         @JavascriptInterface public void previewWazeVoice(String name){runUi(()->{if(!voiceStopped()||!wazeReady()||!RushWazePack.ALLOWED.contains(name))return;stopNavigationSpeechInternal();RushOfflineVoice voice=offlineNavigationVoice();voice.setWazePack(true,wazeRoot(),wazeId());voice.playWaze(name);});}
         @JavascriptInterface public void importHumanVoicePack(){runUi(()->openHumanVoiceImport());}
         @JavascriptInterface public boolean humanVoicePackReady(){return humanVoiceReady();}

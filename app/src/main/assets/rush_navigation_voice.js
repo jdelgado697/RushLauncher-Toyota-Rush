@@ -13,6 +13,18 @@ function phrase(step,d){
  return (meters<30?'Ahora, ':meters>=1000?'En '+(Math.round(meters/100)/10).toFixed(1).replace('.',',')+' kilómetros, ':'En '+meters+' metros, ')+action(step)+'.';
 }
 function allowed(stage,frequency){return stage==='short'||(stage==='near'&&frequency!=='short')}
+function adaptiveStage(distance,speed,previous,mode,frequency,wazeEarly){
+ if(!Number.isFinite(distance)||distance<0||!Number.isFinite(speed)||speed<=5||previous==='short')return null;
+ var v=Math.min(150,speed)/3.6,early=Math.min(500,Math.max(120,v*20)),near=Math.min(220,Math.max(35,v*8));
+ if(mode==='waze'){
+  if(distance<=85&&distance<=near)return 'short';
+  if(wazeEarly&&frequency!=='short'&&previous!=='near'&&distance<=early&&((distance>=350&&distance<=450)||(speed<=80&&distance>=150&&distance<=250)))return 'near';
+  return null;
+ }
+ if(distance<=near)return 'short';
+ if(frequency!=='short'&&previous!=='near'&&distance<=early)return 'near';
+ return null;
+}
 function Gate(){this.last=null}
 Gate.prototype.accept=function(step,stage,now,d){
  if(!step||!stage)return false;
@@ -22,6 +34,6 @@ Gate.prototype.accept=function(step,stage,now,d){
  if(old&&now-old.at>=0&&now-old.at<2500&&stage!=='short')return false;
  this.last={action:a,lat:lat,lon:lon,stage:stage,at:now};return true;
 };
-var api={choice:choice,road:road,action:action,phrase:phrase,allowed:allowed,Gate:Gate};
+var api={choice:choice,road:road,action:action,phrase:phrase,allowed:allowed,adaptiveStage:adaptiveStage,Gate:Gate};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushNavigationVoice=api;
 })(typeof window!=='undefined'?window:this);
