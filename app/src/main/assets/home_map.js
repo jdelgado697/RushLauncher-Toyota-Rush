@@ -29,7 +29,7 @@ var zoom=mapStyle==='drive'?18:15,following=true,bearing=0,visualBearing=0,
 host.classList.toggle('rush-map-drive',mapStyle==='drive');
 var lastDirectionAt=0;
 var lastFaultRetryAt=0,lastDraw=0,drawQueued=false,drawFrame=0,activePointer=null,lastTouch=0,mapRenderFault=false;
-var fluid=window.RushFluidMap,anchor=null,forcePending=false,heavyFrames=0,visualFrames=0,heavyMs=0,tileReuses=0,geometryGeneration=0;
+var fluid=window.RushFluidMap,anchor=null,forcePending=false,heavyFrames=0,visualFrames=0,heavyMs=0,tileReuses=0,geometryGeneration=0,routeCutDirty=false,lastPrimaryProbe=0;
 function isPerspective(){return !!(window.Rush3D&&window.Rush3D.isEnabled()&&routeCoords.length<2)}
 var ultra=window.RushNavigationUltra,frameBudget=new ultra.FrameBudget(),stability=window.RushNavigationStability,rasterAudit=new stability.RasterAudit();
 function frameMs(){var p=window.RushPerformance,base=p?p.frameMs():50,interval=fluid?fluid.interval(base,isPerspective()):base;return frameBudget.interval(p?p.getMode():'auto',interval,isPerspective())}
@@ -378,6 +378,12 @@ function render(){
    var wrapped=((x%n)+n)%n,key=zoom+'/'+wrapped+'/'+y;
    names[key]=true;
    var img=tiles[key];
+   var probeNow=Date.now();
+   // Keep the loaded fallback visible while probing the preferred source.
+   // At most one probe every five seconds across the entire viewport.
+   if(img&&fluid.fallbackProbe(img.dataset,offlineMode,hasInternet,mapProvider,probeNow,lastPrimaryProbe)){
+    lastPrimaryProbe=probeNow;retain(img);delete tiles[key];img=null;
+   }
    if(!img){img=takeRetained(key,offlineMode?'offline':mapProvider);if(img)tiles[key]=img;}
    if(!img){
     img=document.createElement('img');
@@ -387,7 +393,7 @@ function render(){
     img.referrerPolicy='strict-origin-when-cross-origin';
     img.style.transition='none';
     img.dataset.xyz=key;img.dataset.generation=String(tileGeneration);img.dataset.source=offlineMode?'offline':mapProvider;img.style.visibility='hidden';img.style.zIndex='1';
-    img.onload=function(){if(tiles[this.dataset.xyz]!==this)return;delete this.dataset.loadAt;if(!RushOfflinePolicy.tileValid(this.naturalWidth,this.naturalHeight)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('invalidTiles');this.onerror();return}if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile(this.dataset.source==='offline'?'localTiles':'onlineTiles');this.dataset.ready='yes';delete this.dataset.attempt;this.style.visibility='visible';queueDraw()};
+    img.onload=function(){if(tiles[this.dataset.xyz]!==this)return;delete this.dataset.loadAt;if(!RushOfflinePolicy.tileValid(this.naturalWidth,this.naturalHeight)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('invalidTiles');this.onerror();return}if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile(this.dataset.source==='offline'?'localTiles':'onlineTiles');this.dataset.ready='yes';delete this.dataset.attempt;delete this.dataset.retryAt;if(this.dataset.fallback)this.dataset.fallbackAt=String(Date.now());else delete this.dataset.fallbackAt;this.style.visibility='visible';queueDraw()};
     img.onerror=function(){
        if(tiles[this.dataset.xyz]!==this)return;
        delete this.dataset.loadAt;
@@ -404,7 +410,7 @@ function render(){
     img.style.transition='none';
    }
    if(img.dataset.ready!=='yes'&&img.dataset.loadAt&&Date.now()-Number(img.dataset.loadAt)>=12000){img.onerror();}
-   if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('tileRetries');delete img.dataset.retryAt;delete img.dataset.fallback;img.dataset.source=offlineMode?'offline':mapProvider;img.dataset.loadAt=String(Date.now());img.src=baseTileUrl(zoom,wrapped,y);}
+   if(img.dataset.retryAt&&Date.now()>=Number(img.dataset.retryAt)){if(window.RushNavDiagnostic)window.RushNavDiagnostic.tile('tileRetries');delete img.dataset.retryAt;delete img.dataset.fallback;delete img.dataset.fallbackAt;img.dataset.source=offlineMode?'offline':mapProvider;img.dataset.loadAt=String(Date.now());img.src=baseTileUrl(zoom,wrapped,y);}
    var px=Math.round(x*tile-center.x+w/2)+'px',py=Math.round(y*tile-center.y+h/2)+'px';
    if(img.style.left!==px)img.style.left=px;if(img.style.top!==py)img.style.top=py;
    if(trafficVisible&&img.dataset.ready==='yes'&&img.dataset.source==='tomtom'){
@@ -460,7 +466,7 @@ function render(){
   layer.style.transform=following&&live?
     (fluid?fluid.transform(visualBearing,driveOffset(),0,0):'translate3d(0,'+driveOffset()+'px,0) rotate('+(-visualBearing)+'deg)'):'none';
  }
- drawRoute(center,w,h);
+ drawRoute(center,w,h);routeCutDirty=false;
  if(window.Rush3D&&routeCoords.length<2)window.Rush3D.update(current.lat,current.lon,zoom,project,w,h,live);
  drawMarker();
  setStatus();
@@ -519,7 +525,7 @@ function drawRoute(center,w,h){
  routeDestination.setAttribute('cy',(end.y-center.y+h/2).toFixed(1));
 }
 function setRoute(points){
- geometryGeneration++;routeProjectionZoom=-1;routeCoords=[];routeCut={index:1,fraction:0};routeCutMeters=0;
+ geometryGeneration++;routeCutDirty=false;routeProjectionZoom=-1;routeCoords=[];routeCut={index:1,fraction:0};routeCutMeters=0;
  if(Array.isArray(points))points.forEach(function(c){
   if(!Array.isArray(c)||c.length<2)return;
   var lon=Number(c[0]),lat=Number(c[1]);
@@ -528,10 +534,11 @@ function setRoute(points){
  queueDraw();
 }
 function setRouteProgress(cum,along){
- if(!Array.isArray(cum)||cum.length!==routeCoords.length||!Number.isFinite(along)||along<=routeCutMeters||along-routeCutMeters<2&&along<cum[cum.length-1])return;
- routeCutMeters=Math.min(along,cum[cum.length-1]);routeCut=fluid.cut(cum,routeCutMeters);geometryGeneration++;queueDraw();
+ if(!Array.isArray(cum)||cum.length!==routeCoords.length)return;
+ var next=fluid.progressCut(cum,along,routeCutMeters);if(next===null)return;
+ routeCutMeters=next;routeCut=fluid.cut(cum,next);routeCutDirty=true;queueVisual();
 }
-function clearRoute(){geometryGeneration++;routeCut={index:1,fraction:0};routeCutMeters=0;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
+function clearRoute(){geometryGeneration++;routeCutDirty=false;routeCut={index:1,fraction:0};routeCutMeters=0;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
 function drawMarker(){
  if(!live||!position){marker.hidden=true;return;}
  var p=project(position.lat,position.lon),c=project(current.lat,current.lon);
@@ -553,6 +560,7 @@ function visualOnly(){
  if(!fluid||!anchor||mapRenderFault||anchor.generation!==geometryGeneration)return false;
  var p=project(current.lat,current.lon),f={x:p.x,y:p.y,zoom:zoom,w:layer.clientWidth,h:layer.clientHeight,vw:host.clientWidth,vh:host.clientHeight,offset:driveOffset(),following:following,live:live,perspective:isPerspective(),now:performance.now()};
  if(!fluid.canReuse(anchor,f))return false;
+ if(routeCutDirty){drawRoute({x:anchor.x,y:anchor.y},anchor.w,anchor.h);routeCutDirty=false;}
  var transform=fluid.transform(visualBearing,f.offset,anchor.x-p.x,anchor.y-p.y);
  if(layer.style.transform!==transform)layer.style.transform=transform;
  visualFrames++;return true;
@@ -809,7 +817,7 @@ setInterval(function(){
   if(mapRenderFault&&Date.now()-lastFaultRetryAt>=15000){lastFaultRetryAt=Date.now();queueDraw();}
   // Repintar cada 30 s solo si hay tráfico visible y el mapa está en pantalla;
   // los mosaicos se actualizan con una ventana temporal de tres minutos.
-  if((Object.keys(tiles).some(function(k){var d=tiles[k].dataset,now=Date.now();return (d.retryAt&&now>=Number(d.retryAt))||(d.ready!=='yes'&&d.loadAt&&now-Number(d.loadAt)>=1500)})||(trafficReady()&&Date.now()-lastDraw>=30000))&&document.visibilityState!=='hidden')queueDraw();
+  if((Object.keys(tiles).some(function(k){var d=tiles[k].dataset,now=Date.now();return (d.retryAt&&now>=Number(d.retryAt))||(d.ready!=='yes'&&d.loadAt&&now-Number(d.loadAt)>=1500)||fluid.fallbackProbe(d,offlineMode,hasInternet,mapProvider,now,lastPrimaryProbe)})||(trafficReady()&&Date.now()-lastDraw>=30000))&&document.visibilityState!=='hidden')queueDraw();
   if(currentMapTheme()+':'+(offlineMode?'offline':'online')+':'+offlineReady!==lastThemeOnTiles)queueDraw();
  }
 },5000);

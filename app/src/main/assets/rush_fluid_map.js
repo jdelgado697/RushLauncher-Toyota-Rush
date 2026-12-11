@@ -11,7 +11,7 @@ function canReuse(anchor,frame){
  if(!anchor||!frame||frame.perspective||anchor.perspective||!frame.following||!anchor.following||!frame.live||!anchor.live)return false;
  if(anchor.zoom!==frame.zoom||anchor.w!==frame.w||anchor.h!==frame.h||anchor.vw!==frame.vw||anchor.vh!==frame.vh||anchor.offset!==frame.offset)return false;
  var dx=anchor.x-frame.x,dy=anchor.y-frame.y;
- return Number.isFinite(dx)&&Number.isFinite(dy)&&Math.hypot(dx,dy)<=Math.min(64,Math.max(0,(frame.w-frame.vw)/2-4),Math.max(0,(frame.h-frame.vh)/2-4))&&frame.now-anchor.now<=1200;
+ return Number.isFinite(dx)&&Number.isFinite(dy)&&Math.hypot(dx,dy)<=Math.min(64,Math.max(0,(frame.w-frame.vw)/2-4),Math.max(0,(frame.h-frame.vh)/2-4))&&Number.isFinite(frame.now)&&Number.isFinite(anchor.now)&&frame.now>=anchor.now&&frame.now-anchor.now<=1200;
 }
 // Forward preference only breaks near-equal distance ties inside the
 // existing interactive coverage budget; never fetch an extra region.
@@ -42,6 +42,17 @@ function cut(cum,along){
  var lo=1,hi=cum.length-1;while(lo<hi){var mid=(lo+hi)>>1;if(cum[mid]<along)lo=mid+1;else hi=mid}
  return {index:lo,fraction:Math.max(0,Math.min(1,(along-cum[lo-1])/Math.max(.000001,cum[lo]-cum[lo-1])))};
 }
-var api={interval:interval,shortest:shortest,transform:transform,canReuse:canReuse,priority:priority,reusable:reusable,coverage:coverage,cells:cells,cut:cut};
+// The cut never moves backwards and ignores tiny changes except at arrival.
+function progressCut(cum,along,previous){
+ if(!Array.isArray(cum)||cum.length<2||!Number.isFinite(along)||!Number.isFinite(previous)||previous<0)return null;
+ var end=cum[cum.length-1];if(!Number.isFinite(end)||end<=0)return null;
+ var next=Math.min(end,along);return next>previous&&(next-previous>=2||next===end)?next:null;
+}
+// No probes without validated internet, no traffic on fallback, and no bursts.
+function fallbackProbe(d,offline,online,primary,now,last){
+ if(!d||offline||!online||d.ready!=='yes'||!d.fallback||d.source===primary)return false;
+ var at=Number(d.fallbackAt);return Number.isFinite(at)&&at>0&&Number.isFinite(now)&&Number.isFinite(last)&&now>=at&&now-at>=60000&&now>=last&&now-last>=5000;
+}
+var api={progressCut:progressCut,fallbackProbe:fallbackProbe,interval:interval,shortest:shortest,transform:transform,canReuse:canReuse,priority:priority,reusable:reusable,coverage:coverage,cells:cells,cut:cut};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushFluidMap=api;
 })(typeof window!=='undefined'?window:this);
