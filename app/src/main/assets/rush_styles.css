@@ -139,3 +139,8 @@ html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
 #rushSmartWidget[data-smart-widget="music"] [data-smart-group]:not([data-smart-group="music"]),#rushSmartWidget:not([data-smart-widget="music"]) [data-smart-group="music"]{display:none!important}
 #smartMusicTrack{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.cararea.rush-turn-left-active .rush-car-light-layer .rush-indicator-left,.cararea.rush-turn-right-active .rush-car-light-layer .rush-indicator-right{animation:none!important;opacity:1!important}}
+
+.rush-cockpit-lights span[data-state="unknown"]::after{content:"?";font-weight:600;margin-left:1px;font-size:8px}
+.rush-cockpit-lights span[data-state="off"]{opacity:.8;border-bottom:1px solid var(--ms-border)}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .rush-cockpit-lights small{display:none}
+#rushScreen[data-rush-style][data-cockpit-size="tiny"].drive-ui .musicnames small{display:none}

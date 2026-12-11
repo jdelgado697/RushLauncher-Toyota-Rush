@@ -9,8 +9,8 @@ function layout(style,w,h){style=ids.indexOf(style)>=0?style:'premium';var size=
 function recent(now,at,ttl){return finite(now)&&finite(at)&&now>=at&&now-at<ttl}
 function lightState(mode,values,stamps,pulses,now,preview){
  var out={};['low','high','left','right','hazard'].forEach(function(k){
-  var v=values[k],ttl=(k==='left'||k==='right'||k==='hazard')?2200:2200;
-  var known=mode==='obd'&&typeof v==='boolean'&&recent(now,stamps[k],ttl);
+  var v=values[k];
+  var known=!preview&&mode==='obd'&&typeof v==='boolean'&&recent(now,stamps[k],2200);
   var pulse=known&&(k==='left'||k==='right'||k==='hazard')&&recent(now,pulses[k],1550);
   out[k]=known?(v||pulse?'on':'off'):'unknown';
  });

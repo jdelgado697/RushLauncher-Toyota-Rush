@@ -30,14 +30,13 @@ function night(){return document.documentElement.getAttribute('data-theme')==='d
 function recent(type,ms){
  return typeof readings[type]==='boolean'&&Number.isFinite(lastValidAt[type])&&Date.now()>=lastValidAt[type]&&Date.now()-lastValidAt[type]<ms;
 }
-function real(type){return recent(type,8000)?readings[type]:null}
+function real(type){return recent(type,2200)?readings[type]:null}
 function primary(){
  if(mode==='on')return {on:true,source:'Manual ON',note:'Imagen encendida manualmente'};
  if(mode==='off')return {on:false,source:'Manual OFF',note:'Imagen apagada manualmente'};
  if(mode==='night')return {on:night(),source:'Modo noche',
    note:'No es una lectura real de las luces del vehículo'};
- if(real('low')!==null)return {on:real('low'),source:recent('low',2200)?'OBD CAN':'CAN · última lectura',
-   note:recent('low',2200)?'Luces bajas obtenidas de señal CAN calibrada':'Esperando nueva trama CAN; último estado conocido'};
+ if(real('low')!==null)return {on:real('low'),source:'OBD CAN',note:'Luces bajas obtenidas de señal CAN calibrada'};
  return {on:false,source:'CAN sin datos',unknown:true,
    note:profiles.low?'Sin lectura CAN reciente. Comprueba ELM327 y perfil.':
          'Calibración necesaria: registra las cuatro fases de luces bajas.'};
@@ -49,7 +48,7 @@ function indicatorActive(type){
  // En indicadores intermitentes, mantener el estado visual entre pulsos
  // CAN separados hasta 1.5 s y destellar con CSS. Nunca activar con GPS.
  // Timestamp comes from a real received pulse, never a render tick.
- return indicatorHighAt[type]>0&&Date.now()>=indicatorHighAt[type]&&Date.now()-indicatorHighAt[type]<1550;
+ return recent(type,2200)&&indicatorHighAt[type]>0&&Date.now()>=indicatorHighAt[type]&&Date.now()-indicatorHighAt[type]<1550;
 }
 function render(){
  var chosen=primary(),high=mode!=='off'&&
