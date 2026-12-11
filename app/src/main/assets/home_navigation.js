@@ -25,6 +25,7 @@ window.rushHumanVoiceState=function(status,ready){write($('rushHumanVoiceStatus'
 if($('rushHumanVoiceImport')){$('rushHumanVoiceImport').onclick=function(){if(stopped()&&nativeApp&&window.Rush.importHumanVoicePack)window.Rush.importHumanVoicePack();else write($('rushHumanVoiceStatus'),'Estaciona para importar la voz.')};try{if(nativeApp&&window.Rush.humanVoicePackReady())write($('rushHumanVoiceStatus'),'57 locuciones locales instaladas.')}catch(e){}}
 window.rushWazeVoiceState=function(status,ready){write($('rushWazeVoiceStatus'),status+(ready?' · paquete disponible':' · sin paquete'));};
 if($('rushWazeVoiceImport')){$('rushWazeVoiceImport').onclick=function(){if(stopped()&&nativeApp&&window.Rush.importWazeVoicePack)window.Rush.importWazeVoicePack($('rushWazeVoiceCatalog').value);else write($('rushWazeVoiceStatus'),'Estaciona para importar.');};try{if(nativeApp&&window.Rush.wazeVoicePackReady())write($('rushWazeVoiceStatus'),'Paquete MP3 instalado.')}catch(e){}}
+if($('rushWazeActivate'))$('rushWazeActivate').onclick=function(){if(!stopped()||!nativeApp||!window.Rush.wazeVoicePackReady||!window.Rush.wazeVoicePackReady()){write($('rushWazeVoiceStatus'),'Instala un paquete y estaciona antes de activarlo.');return}if(!window.confirm('¿Escuchaste las seis locuciones esenciales y comprobaste idioma, izquierda, derecha, recto y llegada?'))return;voiceMode.value='waze';voiceMode.onchange();write($('rushWazeVoiceStatus'),'Paquete Waze seleccionado. Sin respaldo sintético.');};
 if($('rushWazePreview'))$('rushWazePreview').onclick=function(){if(stopped()&&nativeApp&&window.Rush.previewWazeVoice)window.Rush.previewWazeVoice($('rushWazePreviewClip').value);};
 function syncVoiceControls(){if(!voiceMode)return;voiceMode.value=voiceConfig.mode;voiceVolume.value=voiceConfig.volume;voiceFrequency.value=voiceConfig.frequency;voiceDuck.checked=voiceConfig.duck}
 function applyVoiceConfig(){if(nativeApp&&window.Rush.configureNavigationVoice)window.Rush.configureNavigationVoice(voiceConfig.mode,Number(voiceConfig.volume),voiceConfig.duck)}
@@ -53,7 +54,7 @@ function safetyUpdate(prog,validFix){
 function hud(eta,state,online,local){var v=ui.metric(eta,state,online,local);write($('rushNavRemain'),v.distance);write($('rushNavMinutes'),v.minutes);write($('rushNavArrival'),v.time);write($('rushNavMetricState'),v.status)}
 var routeCumulative=[],routeGeometryMeters=0,bestProgressMeters=0;
 var cachedProgressFix=null,cachedProgressRoute=null,cachedProgress=null;
-var lastOffRouteSampleAt=0;
+var lastOffRouteSampleAt=0,ultra=window.RushNavigationUltra,snapGate=new ultra.Snap(),deviationGate=new ultra.Deviation(),snapFix=null;
 /* Rush 4.20.11 · Alternativas TomTom, preferencias y Waze externo.
    Nunca se afirman alertas comunitarias exclusivas de Waze. */
 var routeOptions=[],selectedOption=0,lastTrafficRefresh=0,etaProfile=null,etaQuote=null,quotePending=null,quoteSeq=0,lastQuoteAttempt=0,optionsAt=0;
@@ -214,7 +215,7 @@ function measureSegment(a,b){
 function indexRoute(){
  stepAlong=[];
  routeCumulative=[0];routeGeometryMeters=0;bestProgressMeters=progressSeed?progressSeed.along:0;progressAt=progressSeed?Date.now():0;
- cachedProgressFix=null;cachedProgressRoute=null;cachedProgress=null;lastOffRouteSampleAt=0;
+ cachedProgressFix=null;cachedProgressRoute=null;cachedProgress=null;lastOffRouteSampleAt=0;snapGate.reset();deviationGate.reset();snapFix=null;
  var coords=route&&route.geometry||[];
  for(var i=1;i<coords.length;i++){
   var d=measureSegment(coords[i-1],coords[i]);
@@ -709,7 +710,9 @@ function updateFix(lat,lon,acc){
   requestRoute(false);
  }
  if(route){
-  updateGuidance();safetyUpdate(progressOnRoute(fix),freshGps());
+  updateGuidance();var progress=progressOnRoute(fix),now=Date.now(),headingFresh=now-lastBearingAt<5000&&now-speedAt<6000;
+  snapFix=freshGps()&&snapGate.sample(progress,now,speed,accuracy,externalGpsFresh()&&!Number.isFinite(accuracy),headingFresh)?fix:null;
+  safetyUpdate(progress,freshGps());
   if(freshGps()&&(accuracy<=65||externalGpsFresh())&&Number.isFinite(speed)&&Date.now()-speedAt<6000&&speed>=5){
    var off=nearestToRoute(fix);
    // Un fix NMEA RMC reciente basta para detectar desvío. Cuatro
@@ -718,10 +721,11 @@ function updateFix(lat,lon,acc){
      if(Date.now()-lastOffRouteSampleAt>4000)offRouteCount=0;
      offRouteCount=off>RushNavGeometry.deviation(accuracy,externalGpsFresh())?offRouteCount+1:0;lastOffRouteSampleAt=Date.now();
     }
-   if(offRouteCount>=4&&(internet()||offlineAvailable())&&!routeBusy&&Date.now()-lastReroute>12000){
-    if(routeRetry.ready(retryKey(),Date.now())){offRouteCount=0;lastReroute=Date.now();requestRoute(true);}
+   var sustained=deviationGate.sample(now,fix,off>RushNavGeometry.deviation(accuracy,externalGpsFresh()),speed,headingFresh);
+   if(offRouteCount>=4&&sustained&&(internet()||offlineAvailable())&&!routeBusy&&Date.now()-lastReroute>12000){
+    if(routeRetry.ready(retryKey(),Date.now())){offRouteCount=0;deviationGate.reset();lastReroute=Date.now();requestRoute(true);}
    }
-  }else offRouteCount=0;
+  }else {offRouteCount=0;deviationGate.reset();}
   // Traffic quotes never replace the active route.
   if(!document.hidden)maybeQuote();
  }
@@ -795,8 +799,8 @@ window.RushHomeNavigation={
  pickCoordinate:pickCoordinate,clearRoute:cancelRoute,
  choose:selectDestination,getDestination:function(){return destination},
  visualPosition:function(lat,lon,acc){
-  if(!route||!fix||fix.lat!==lat||fix.lon!==lon||!freshGps()||!Number.isFinite(acc)||acc<0||acc>15||!Number.isFinite(speed)||speed<8||Date.now()-speedAt>6000||Date.now()-lastBearingAt>5000)return null;
-  var p=progressOnRoute(fix);if(!p||!p.matched||p.index<1||p.offset>Math.min(12,acc)||p.turn>30)return null;
+  if(!route||!fix||snapFix!==fix||fix.lat!==lat||fix.lon!==lon||!freshGps()||!Number.isFinite(speed)||speed<8||Date.now()-speedAt>6000||Date.now()-lastBearingAt>5000)return null;
+  var p=progressOnRoute(fix);if(!p||!p.matched||p.index<1||p.offset>12||p.turn>30)return null;
   var a=route.geometry[p.index-1],b=route.geometry[p.index],q=RushNavGeometry.project(fix,a,b);
   if(q.fraction<.03||q.fraction>.97)return null;
   return {lat:a[1]+(b[1]-a[1])*q.fraction,lon:a[0]+(b[0]-a[0])*q.fraction};

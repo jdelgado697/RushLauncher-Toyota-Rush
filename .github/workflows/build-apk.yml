@@ -46,6 +46,8 @@ jobs:
           node --check app/src/main/assets/nav_autocomplete.js
           node --check app/src/main/assets/navigation_mode.js
           node --check app/src/main/assets/home_map.js
+          node --check app/src/main/assets/rush_navigation_ultra.js
+          node scripts/rush_navigation_ultra_test.js
           javac -d /tmp/rush-human-test app/src/main/java/cl/rush/launcher/RushHumanVoicePack.java scripts/RushHumanVoicePackTest.java
           java -cp /tmp/rush-human-test cl.rush.launcher.RushHumanVoicePackTest
           javac -cp /tmp/rush-human-test -d /tmp/rush-human-test app/src/main/java/cl/rush/launcher/RushWazePack.java scripts/RushWazePackTest.java
@@ -146,7 +148,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "7.2.0" in html and "id=\"navTestSpeech\"" in html
+          assert "7.3.0" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -196,7 +198,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '7.2.0' in html
+          assert '7.3.0' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -237,11 +239,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '7.2.0' in html and 'home-map-marker::after' in html
+          assert '7.3.0' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 7.2.0' in label
+          assert 'Rush Launcher 7.3.0' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -324,7 +326,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">7.2.0' in html
+          assert 'version-pill">7.3.0' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -585,7 +587,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 104" in gradle
+          assert "versionCode 105" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -820,7 +822,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/old-artifact
-          gh release download v7.1.0-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
+          gh release download v7.2.0-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
           OLD_APK=$(find /tmp/old-artifact -type f -name '*.apk' -print -quit)
           test -n "$OLD_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$OLD_APK" > /tmp/rush-previous-cert.txt
@@ -882,7 +884,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='104'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='105'" /tmp/rush-badging.txt
           fi
           unzip -tq "$APK"
           sha256sum "$APK"
@@ -952,7 +954,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-7.2.0-Diagnostic-Chile-Offline-APK
+          name: RushLauncher-7.3.0-Diagnostic-Chile-Offline-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -984,7 +986,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes 'Waze MP3 import: individually authorized catalog downloads and local TAR.GZ/ZIP, bounded parser and media checks, conservative near-turn playback without synthetic fallback. No Waze audio bundled; links may be unavailable. Same maps and OTA signature.' --latest=false
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes 'Navigation Ultra: confirmed visual GPS snapping, sustained moving deviation, bounded local parent tile recovery, retained tile expiry and adaptive frame cadence; voice pack activation shortcut. No new maps or voice recordings. Physical validation pending.' --latest=false
 
       - name: Limpiar material de firma
         if: always()
