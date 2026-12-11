@@ -6,6 +6,11 @@ function clean(p){
  return {lat:p.lat,lon:p.lon,name:p.name.trim().slice(0,100)};
 }
 function id(p){return p.lat.toFixed(4)+','+p.lon.toFixed(4)}
+function searchName(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function matches(name,q){var n=searchName(name),tokens=searchName(q).split(' ').filter(Boolean);return tokens.every(function(t){return n.indexOf(t)>=0})}
+function closePlace(a,b){if(!a||!b)return false;return Math.hypot((a.lat-b.lat)*111320,(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180))<=25}
+function samePlace(a,b){return !!(a&&b&&(id(a)===id(b)||searchName(a.name)===searchName(b.name)&&closePlace(a,b)))}
+function migrateFavorites(raw,now){return normalize(raw,now).filter(function(r){return r.pin}).map(function(r){return {lat:r.lat,lon:r.lon,name:r.name,pin:true,last:0,total:0,counts:Array(8).fill(0)}})}
 function bucket(date){return (date.getDay()===0||date.getDay()===6?4:0)+Math.floor(date.getHours()/6)}
 function normalize(raw,now){
  var seen=new Set(),out=[];
@@ -21,23 +26,24 @@ function normalize(raw,now){
 }
 function update(raw,place,date,kind){
  var now=date.getTime(),rows=normalize(raw,now),p=clean(place);if(!p||!Number.isFinite(now))return rows;
- var key=id(p),row=rows.find(function(r){return id(r)===key});
- if(kind==='remove'){return rows.filter(function(r){return id(r)!==key})}
+ var key=id(p),row=rows.find(function(r){return samePlace(r,p)});
+ if(kind==='remove'){return rows.filter(function(r){return !samePlace(r,p)})}
  if(!row){row={lat:p.lat,lon:p.lon,name:p.name,pin:false,last:0,total:0,counts:Array(8).fill(0)};rows.unshift(row)}
  if(kind==='pin'){row.pin=true}
  if(kind==='route'){row.last=now;row.total=Math.min(999,row.total+1);var b=bucket(date);row.counts[b]=Math.min(999,row.counts[b]+1)}
  return normalize(rows,now);
 }
+function merge(local,other){var out=[];(local||[]).concat(other||[]).forEach(function(p){if(clean(p)&&!out.some(function(x){return samePlace(x,p)||closePlace(x,p)}))out.push(p)});return out.slice(0,6)}
 function rank(raw,date,query){
  var now=date.getTime(),b=bucket(date),q=String(query||'').toLowerCase().trim();
  function score(r){return (r.pin?10000:0)+Math.min(r.total,100)*2+Math.min(r.counts[b],100)*4+(r.last?Math.max(0,14-(now-r.last)/86400000):0)}
- return normalize(raw,now).filter(function(r){return (!q||r.name.toLowerCase().indexOf(q)>=0)&&(r.pin||r.total>=2)}).sort(function(a,b){return score(b)-score(a)||b.last-a.last}).slice(0,5);
+ return normalize(raw,now).filter(function(r){return matches(r.name,q)&&(r.pin||r.total>=2)}).sort(function(a,b){return score(b)-score(a)||b.last-a.last}).slice(0,5);
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={clean:clean,id:id,bucket:bucket,normalize:normalize,update:update,rank:rank};return}
-var $=function(id){return document.getElementById(id)},R=root.Rush,enabled=$('driveIntelLearn'),box=$('driveIntelList'),key='rush_drive_intel_places_v1',toggleKey='rush_drive_intel_enabled_v1';
+if(typeof module!=='undefined'&&module.exports){module.exports={clean:clean,id:id,bucket:bucket,normalize:normalize,update:update,rank:rank,matches:matches,samePlace:samePlace,merge:merge,migrateFavorites:migrateFavorites};return}
+var $=function(id){return document.getElementById(id)},R=root.Rush,enabled=$('driveIntelLearn'),box=$('driveIntelList'),key='rush_drive_intel_places_v2',toggleKey='rush_drive_intel_enabled_v1';
 if(!enabled||!box)return;
-var rows=[],learning=false,pending=null;
-try{rows=normalize(JSON.parse(localStorage.getItem(key)||'[]'),Date.now());learning=localStorage.getItem(toggleKey)==='yes'}catch(e){}
+var rows=[],learning=false,pending=null,confirmed=false;
+try{var prior=localStorage.getItem(key);if(prior===null){rows=migrateFavorites(JSON.parse(localStorage.getItem('rush_drive_intel_places_v1')||'[]'),Date.now());localStorage.setItem(key,JSON.stringify(rows));if(localStorage.getItem(key)===JSON.stringify(rows))localStorage.removeItem('rush_drive_intel_places_v1')}else rows=normalize(JSON.parse(prior),Date.now());learning=localStorage.getItem(toggleKey)==='yes'}catch(e){}
 enabled.checked=learning;
 function status(s){$('driveIntelStatus').textContent=s}
 function stopped(){try{return !!(R&&typeof R.voiceIsStopped==='function'&&R.voiceIsStopped())}catch(e){return false}}
@@ -47,9 +53,9 @@ function persist(next){
 function nativePlace(kind){try{return clean(JSON.parse(R.voicePlace(kind)||'null'))}catch(e){return null}}
 function suggestions(q){
  var found=[],seen=new Set(),query=String(q||'').trim().toLowerCase();
- function add(p,detail){if(!p||seen.has(id(p))||(query&&p.name.toLowerCase().indexOf(query)<0))return;seen.add(id(p));found.push({lat:p.lat,lon:p.lon,name:p.name,detail:detail,intelligent:true})}
+ function add(p,detail){if(!p||seen.has(id(p))||!matches(p.name,query))return;seen.add(id(p));found.push({lat:p.lat,lon:p.lon,name:p.name,detail:detail,intelligent:true})}
  add(nativePlace('home'),'Casa guardada');add(nativePlace('work'),'Trabajo guardado');
- rank(rows,new Date(),q).forEach(function(r){if(r.pin||learning)add(r,r.pin?'Favorito guardado':'Frecuente · historial local')});
+ rank(rows,new Date(),q).forEach(function(r){if(r.pin||learning)add(r,r.pin?'Favorito guardado':'Frecuente · llegadas registradas')});
  return found.slice(0,5);
 }
 function select(p){
@@ -79,7 +85,7 @@ enabled.onchange=function(){
  if(!stopped()){enabled.checked=learning;return}
  try{
   localStorage.setItem(toggleKey,value?'yes':'no');if(localStorage.getItem(toggleKey)!==(value?'yes':'no'))throw Error('write');
-  learning=value;pending=null;
+  learning=value;pending=null;confirmed=false;
   if(!value&&!persist(rows.filter(function(r){return r.pin}).map(function(r){return {lat:r.lat,lon:r.lon,name:r.name,pin:true,last:0,total:0,counts:Array(8).fill(0)}}))){status('Aprendizaje desactivado; no se confirmó el borrado. Usa Borrar historial.');render();return}
   status(value?'Aprendizaje local activado.':'Aprendizaje desactivado.');render();
  }catch(e){enabled.checked=learning;status('No se confirmó el guardado.')}
@@ -94,14 +100,15 @@ $('driveIntelPin').onclick=function(){
 $('driveIntelClear').onclick=function(){
  if(!stopped()){status('Estaciona con velocidad reciente.');return}
  if(root.confirm('¿Borrar favoritos e historial de Drive Intelligence? Casa, Trabajo y destinos recientes anteriores no se modifican.')&&stopped()){
-  pending=null;if(persist([])){render();status('Historial inteligente borrado.')}else status('No se confirmó el borrado.')
+  pending=null;confirmed=false;if(persist([])){render();status('Historial inteligente borrado.')}else status('No se confirmó el borrado.')
  }
 };
 root.RushDriveIntelligence={
- suggestions:suggestions,select:select,
- selected:function(p){pending=learning?clean(p):null},
- accepted:function(p){var q=clean(p);if(!learning||!pending||!q||id(q)!==id(pending))return;pending=null;persist(update(rows,q,new Date(),'route'));},
- cancelled:function(){pending=null}
+ suggestions:suggestions,select:select,merge:merge,
+ selected:function(p){pending=learning?clean(p):null;confirmed=false},
+ accepted:function(p){var q=clean(p);confirmed=!!(learning&&pending&&q&&samePlace(q,pending));},
+ arrived:function(p){var q=clean(p);if(!learning||!confirmed||!pending||!q||!samePlace(q,pending))return;pending=null;confirmed=false;persist(update(rows,q,new Date(),'route'));},
+ cancelled:function(){pending=null;confirmed=false}
 };
 var panel=$('settingsPanel');if(panel&&typeof MutationObserver==='function')new MutationObserver(function(){if(!panel.hidden)render()}).observe(panel,{attributes:true,attributeFilter:['hidden']});
 render();

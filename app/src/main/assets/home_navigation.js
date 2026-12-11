@@ -445,16 +445,16 @@ function scheduleSuggestions(){
  var matching=recent().filter(function(x){
   return !key||(x.name+' '+x.detail).toLowerCase().indexOf(key)>=0;
  });
+ var intel=window.RushDriveIntelligence,intelligent=intel?intel.suggestions(q):[];
+ var combined=intel?intel.merge(intelligent,matching):matching;
  if(q.length<3){
-  var intelligent=window.RushDriveIntelligence?window.RushDriveIntelligence.suggestions(q):[];
-  var combined=intelligent.concat(matching.filter(function(x){return !intelligent.some(function(p){return meters(p,x)<20})}));
   addResults(combined,intelligent.length?'Favoritos y destinos frecuentes · recientes':'Destinos recientes');
   return;
  }
- if(matching.length)addResults(matching,'Destinos recientes');
+ if(combined.length)addResults(combined,intelligent.length?'Favoritos y destinos frecuentes · recientes':'Destinos recientes');
  else{clearResults();pending('Buscando lugares cercanos en Chile…')}
  if(!nativeApp||typeof window.Rush.suggestHomeNav!=='function'){
-  if(!matching.length)showStatus('El buscador necesita el APK Android',true);
+  if(!combined.length)showStatus('El buscador necesita el APK Android',true);
   return;
  }
  var delay=Math.max(500,1300-(Date.now()-lastSearchAt));
@@ -467,14 +467,15 @@ function scheduleSuggestions(){
 window.rushHomeSuggest=function(reply){
  if(!stopped()||!reply||reply.requestId!==searchSeq||query.value.trim().toLowerCase()!==
       String(reply.query||query.value).trim().toLowerCase())return;
+ var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(query.value):[];
  if(reply.ok&&Array.isArray(reply.items)&&reply.items.length){
-  addResults(reply.items,reply.offline?'Poblaciones · mapa local sin internet':'Lugares cercanos · Chile · OpenStreetMap');
+  addResults(intel?intel.merge(local,reply.items):reply.items,local.length?'Favoritos y coincidencias · Chile':reply.offline?'Poblaciones · mapa local sin internet':'Lugares cercanos · Chile · OpenStreetMap');
   showStatus('Selecciona un lugar de la lista',true);
  }else{
   var found=recent().filter(function(x){
    return (x.name+' '+x.detail).toLowerCase().includes(query.value.trim().toLowerCase());
   });
-  if(found.length)addResults(found,'Destinos recientes');
+  if(local.length||found.length)addResults(intel?intel.merge(local,found):found,local.length?'Favoritos y destinos frecuentes':'Destinos recientes');
   else{clearResults();showStatus(reply.offline?(reply.message||'Sin poblaciones locales coincidentes.'): 'Sin predicciones: pulsa Buscar para una búsqueda completa',true)}
  }
 };
@@ -494,10 +495,11 @@ function explicitSearch(){
 window.rushHomeSearch=function(reply){
  if(!stopped()||!reply||reply.requestId!==searchSeq)return;
  if(!reply.ok||!Array.isArray(reply.items)||!reply.items.length){
+  var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(query.value):[];if(local.length){addResults(local,'Favoritos y destinos frecuentes');return}
   showStatus(reply&&reply.message||'Lugar no encontrado; mantén pulsado el mapa',true);
   return;
  }
- addResults(reply.items,reply.offline?'Poblaciones · mapa local sin internet':'Búsqueda en Chile · OpenStreetMap');
+ var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(query.value):[];addResults(intel?intel.merge(local,reply.items):reply.items,local.length?'Favoritos y coincidencias · Chile':reply.offline?'Poblaciones · mapa local sin internet':'Búsqueda en Chile · OpenStreetMap');
  showStatus('Selecciona el destino para calcular la ruta',true);
 };
 function selectDestination(lat,lon,name){
@@ -704,7 +706,7 @@ function updateGuidance(){
   write(arrow,'●');write(title,'Llegaste al destino');
   write(nextDistance,'Destino alcanzado');
   write(summary,'Finaliza la ruta para continuar sin destino');
-  if(voiceStage!=='arrived'){voiceStage='arrived';speak('Llegaste a tu destino');clearSaved();backgroundSession(false)}
+  if(voiceStage!=='arrived'){voiceStage='arrived';if(prog.matched&&!prog.ambiguous&&prog.offset<=35&&Number.isFinite(prog.actualAlong)&&routeGeometryMeters-prog.actualAlong<100&&window.RushDriveIntelligence)window.RushDriveIntelligence.arrived(destination);speak('Llegaste a tu destino');clearSaved();backgroundSession(false)}
   return;
  }
  updateTrafficDetail(prog,online);

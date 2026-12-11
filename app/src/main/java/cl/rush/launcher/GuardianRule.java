@@ -18,6 +18,7 @@ final class GuardianRule {
         if(count>=2&&at-first>=hold){active=true;return true;}
         return false;
     }
+    static long validSample(long at,long now,long ttl){return at>0&&now>=at&&now-at<=ttl?at:0;}
     boolean active(){return active;}
     void reset(){first=-1;last=-1;count=0;active=false;}
 }

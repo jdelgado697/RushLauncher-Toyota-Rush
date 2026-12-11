@@ -18,7 +18,7 @@ final class RushGuardian {
     private final Runnable beep;
     private JSONObject config,scan=new JSONObject();
     private JSONArray history=new JSONArray();
-    private long lastFrame=0L,voltageAt=0L,milAt=0L,odoAt=0L;
+    private long lastFrame=0L,voltageAt=0L,milAt=0L,odoAt=0L,tempAt=0L,rpmAt=0L;
     private double temp=Double.NaN,rpm=Double.NaN,voltage=Double.NaN,odo=Double.NaN;
     private Boolean mil=null;
     private int milCount=-1;
@@ -91,18 +91,20 @@ final class RushGuardian {
     }
     void accept(JSONObject frame){
         long now=SystemClock.elapsedRealtime();
-        if(frame==null||frame.length()==0){lastFrame=0;voltageAt=milAt=odoAt=0;hot.reset();chargeLow.reset();chargeHigh.reset();parkedLow.reset();tick();return;}
+        if(frame==null||frame.length()==0){lastFrame=0;voltageAt=milAt=odoAt=tempAt=rpmAt=0;hot.reset();chargeLow.reset();chargeHigh.reset();parkedLow.reset();tick();return;}
         lastFrame=now;
         temp=val(frame,"coolant",-40,180);rpm=val(frame,"rpm",0,10000);
+        tempAt=GuardianRule.validSample(frame.optLong("coolantSampleElapsedMs",0),now,15000);
+        rpmAt=GuardianRule.validSample(frame.optLong("rpmSampleElapsedMs",0),now,8000);
         voltage=val(frame,"voltage",6,20);voltageAt=sampleTime(frame,"voltageAgeMs",now,25000);
         odo=val(frame,"odometer",0,1500000);odoAt=sampleTime(frame,"odometerAgeMs",now,60000);
         milAt=sampleTime(frame,"milAgeMs",now,60000);
         mil=frame.isNull("milOn")?null:frame.optBoolean("milOn");
         milCount=frame.optInt("milCount",-1);
-        boolean newHot=hot.observe(now,Double.isFinite(temp)&&temp>=config.optDouble("tempWarn",105),Double.isFinite(temp)&&temp<config.optDouble("tempWarn",105)-3);
+        boolean newHot=tempAt>0&&Double.isFinite(temp)&&hot.observe(tempAt,temp>=config.optDouble("tempWarn",105),temp<config.optDouble("tempWarn",105)-3);
         if(newHot)record("temperature","Refrigerante alto: "+fmt(temp)+" °C");
-        if(!Double.isFinite(temp))hot.reset();
-        if(voltageAt>0&&Math.abs(voltageAt-lastVoltageEvaluated)>1000&&Double.isFinite(voltage)&&Double.isFinite(rpm)){
+        if(tempAt<=0||!Double.isFinite(temp))hot.reset();
+        if(voltageAt>0&&Math.abs(voltageAt-lastVoltageEvaluated)>1000&&Double.isFinite(voltage)&&Double.isFinite(rpm)&&rpmAt>0&&Math.abs(voltageAt-rpmAt)<=8000){
             lastVoltageEvaluated=voltageAt;
             boolean running=rpm>=450,stopped=rpm==0;
             if(!running){chargeLow.reset();chargeHigh.reset();}
@@ -165,13 +167,15 @@ final class RushGuardian {
         boolean vFresh=fresh&&voltageAt>0&&now-voltageAt<=25000&&Double.isFinite(voltage);
         boolean mFresh=fresh&&milAt>0&&now-milAt<=60000&&mil!=null;
         boolean oFresh=fresh&&odoAt>0&&now-odoAt<=60000&&Double.isFinite(odo);
-        if(!fresh||!Double.isFinite(temp))hot.reset();
-        if(!vFresh||!Double.isFinite(rpm)){chargeLow.reset();chargeHigh.reset();parkedLow.reset();}
+        boolean tFresh=fresh&&GuardianRule.validSample(tempAt,now,15000)>0&&Double.isFinite(temp);
+        boolean rFresh=fresh&&GuardianRule.validSample(rpmAt,now,8000)>0&&Double.isFinite(rpm);
+        if(!tFresh)hot.reset();
+        if(!vFresh||!rFresh){chargeLow.reset();chargeHigh.reset();parkedLow.reset();}
         JSONObject o=new JSONObject();
         try{
-            o.put("temperature",fresh&&Double.isFinite(temp)?temp:JSONObject.NULL);
+            o.put("temperature",tFresh?temp:JSONObject.NULL);
             o.put("voltage",vFresh?voltage:JSONObject.NULL);
-            o.put("rpm",fresh&&Double.isFinite(rpm)?rpm:JSONObject.NULL);
+            o.put("rpm",rFresh?rpm:JSONObject.NULL);
             o.put("ecuOdometer",oFresh?odo:JSONObject.NULL);
             o.put("mil",mFresh?mil:JSONObject.NULL);o.put("milCount",mFresh&&milCount>=0?milCount:JSONObject.NULL);
             JSONArray alerts=new JSONArray();

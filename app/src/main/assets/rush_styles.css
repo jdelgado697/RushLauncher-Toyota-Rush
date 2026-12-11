@@ -205,3 +205,8 @@ html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
 #rushScreen[data-rush-style][data-cockpit-car="yes"].drive-ui .cararea .rush-light-badge{display:none}
 #rushScreen[data-rush-style][data-cockpit-car="yes"].drive-ui .cararea .carphoto,
 #rushScreen[data-rush-style][data-cockpit-car="yes"].drive-ui .cararea .rush-car-light-layer{inset:0;width:100%;height:100%;object-fit:contain}
+
+/* 8.8: a confirmed Guardian alert takes the automatic widget slot, never the map. */
+#rushSmartWidget[data-smart-widget="guardian"] [data-smart-group]:not([data-smart-group="guardian"]),#rushSmartWidget:not([data-smart-widget="guardian"]) [data-smart-group="guardian"]{display:none!important}
+#rushSmartWidget[data-smart-widget="guardian"]{border-color:#d97706;color:var(--ms-text);background:var(--ms-bg)}
+#smartGuardianHint{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

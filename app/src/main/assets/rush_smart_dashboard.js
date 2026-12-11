@@ -17,14 +17,15 @@ Motion.prototype.sample=function(v,now){
 };
 Motion.prototype.fresh=function(now){return this.at!==null&&now>=this.at&&now-this.at<=10000};
 Motion.prototype.active=function(now){return this.fresh(now)&&this.moving};
-function choose(mode,route,moving,music){mode=widget(mode);return mode==='auto'?(route?'navigation':moving?'vehicle':music?'music':'trip'):mode}
+function choose(mode,route,moving,music,alert){mode=widget(mode);return mode==='auto'?(alert?'guardian':route?'navigation':moving?'vehicle':music?'music':'trip'):mode}
+function guardianFresh(g,now,at){return !!(g&&g.fresh===true&&Array.isArray(g.alerts)&&g.alerts.length&&Number.isFinite(at)&&now>=at&&now-at<=15000)}
 function recent(frame,key,now,at,ttl,lo,hi){
  var v=frame&&frame[key];return typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi&&at!==null&&now>=at&&now-at<=ttl?v:null;
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={slots:slots,widget:widget,Motion:Motion,choose:choose,recent:recent};return}
+if(typeof module!=='undefined'&&module.exports){module.exports={slots:slots,widget:widget,Motion:Motion,choose:choose,recent:recent,guardianFresh:guardianFresh};return}
 var $=function(id){return document.getElementById(id)},strip=$('rushSmartWidget'),R=root.Rush;
 if(!strip||!$('smartDockA')||!$('smartDockB'))return;
-var config={a:'rush_smart_dock_a',b:'rush_smart_dock_b',w:'rush_smart_widget'},motion=new Motion(),frame=null,frameAt=null,positionAt=null;
+var config={a:'rush_smart_dock_a',b:'rush_smart_dock_b',w:'rush_smart_widget'},motion=new Motion(),frame=null,frameAt=null,positionAt=null,guardian=null,guardianAt=null;
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
 var pair=slots(get(config.a),get(config.b)),mode=widget(get(config.w)),playback=null,playbackAt=null;
 root.rushCockpitMusic=function(info){playback=info&&info.hasData===true?{hasData:true,playing:info.playing===true,track:String(info.track||'Reproducción activa').slice(0,100)}:null;playbackAt=performance.now();render()};
@@ -45,9 +46,11 @@ function apply(){
 function render(){
  if(document.hidden)return;
  var now=performance.now(),map=document.querySelector('.home-map'),route=!!(map&&map.classList.contains('has-active-route'));
- var playing=root.RushCockpit.musicFresh(playback,now,playbackAt),type=choose(mode,route,motion.active(now),playing&&motion.fresh(now)&&motion.value<=1);
- if(strip.getAttribute('data-smart-widget')!==type){strip.setAttribute('data-smart-widget',type);strip.setAttribute('data-action',type==='navigation'?'map':type==='music'?'spotify':'obdDashboard');strip.setAttribute('aria-label',type==='navigation'?'Abrir mapa':type==='music'?'Abrir Spotify':type==='vehicle'?'Ver datos del vehículo':'Ver consumo y recorrido');}
- if(type==='vehicle'){
+ var playing=root.RushCockpit.musicFresh(playback,now,playbackAt),type=choose(mode,route,motion.active(now),playing&&motion.fresh(now)&&motion.value<=1,guardianFresh(guardian,now,guardianAt));
+ if(strip.getAttribute('data-smart-widget')!==type){strip.setAttribute('data-smart-widget',type);strip.setAttribute('data-action',type==='navigation'?'map':type==='music'?'spotify':'obdDashboard');strip.setAttribute('aria-label',type==='navigation'?'Abrir mapa':type==='music'?'Abrir Spotify':type==='guardian'?'Ver diagnóstico del vehículo':type==='vehicle'?'Ver datos del vehículo':'Ver consumo y recorrido');}
+ if(type==='guardian'){
+  text('smartGuardianCount',guardian.alerts.length+' aviso(s)');text('smartGuardianHint','Revisa tablero original');
+ }else if(type==='vehicle'){
   var cool=recent(frame,'coolant',now,frameAt,15000,-40,150);
   var fuel=recent(frame,'fuelLevelPct',now,frameAt,65000,0,100);
   if(fuel!==null&&(!Number.isFinite(frame.fuelLevelAgeMs)||frame.fuelLevelAgeMs<0||frame.fuelLevelAgeMs+now-frameAt>65000))fuel=null;
@@ -60,9 +63,10 @@ function render(){
   text('smartRoute',route?'Ruta activa':'Sin ruta');
   text('smartGps',positionAt!==null&&now>=positionAt&&now-positionAt<10000?'GPS reciente':'Sin posición reciente');
  }
- text('smartWidgetStatus','Widget activo: '+({trip:'Viaje',vehicle:'Vehículo',navigation:'Navegación',music:'Música'}[type])+(mode==='auto'?' · automático':''));
+ text('smartWidgetStatus','Widget activo: '+({trip:'Viaje',vehicle:'Vehículo',navigation:'Navegación',music:'Música',guardian:'Guardian'}[type])+(mode==='auto'?' · automático':''));
 }
 function wrap(name,fn){var old=root[name];root[name]=function(){if(typeof old==='function')old.apply(this,arguments);fn.apply(this,arguments)}}
+wrap('rushGuardianState',function(s){guardian=s||null;guardianAt=performance.now();render()});
 wrap('rushGpsData',function(v){motion.sample(v,performance.now());render()});
 wrap('rushGpsFixMeta',function(){positionAt=performance.now();render()});
 wrap('rushGpsStatus',function(s){if(/desactivado|sin permiso|no disponible|sin proveedor|requerido/i.test(String(s))){motion.sample(null,performance.now());positionAt=null;}render()});
