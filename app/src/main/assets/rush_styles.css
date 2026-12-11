@@ -210,3 +210,11 @@ html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
 #rushSmartWidget[data-smart-widget="guardian"] [data-smart-group]:not([data-smart-group="guardian"]),#rushSmartWidget:not([data-smart-widget="guardian"]) [data-smart-group="guardian"]{display:none!important}
 #rushSmartWidget[data-smart-widget="guardian"]{border-color:#d97706;color:var(--ms-text);background:var(--ms-bg)}
 #smartGuardianHint{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Ultimate readiness: plain language state, not a claimed hardware certification. */
+.rush-ultimate-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.rush-ultimate-check{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:8px;border:1px solid var(--line);border-radius:9px;min-width:0;background:var(--card);color:var(--text)}
+.rush-ultimate-check strong{font-size:13px}.rush-ultimate-check small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.rush-ultimate-check [data-state]{font-weight:700}.rush-ultimate-check [data-state="ready"]{color:#16815b}.rush-ultimate-check [data-state="attention"]{color:#b56816}.rush-ultimate-check [data-state="unknown"]{color:var(--sub)}
+:root[data-theme=dark] .rush-ultimate-check [data-state="ready"]{color:#83e9b6}:root[data-theme=dark] .rush-ultimate-check [data-state="attention"]{color:#ffd28b}
+.rush-ultimate-check button{min-height:36px;white-space:normal}.rush-ultimate-manual{display:grid;gap:6px}.rush-ultimate-manual label{display:flex;align-items:center;gap:9px;min-height:38px;line-height:1.3}.rush-ultimate-manual input{flex:none;width:18px;height:18px}
+@media(max-width:560px){.rush-ultimate-checks{grid-template-columns:1fr}}

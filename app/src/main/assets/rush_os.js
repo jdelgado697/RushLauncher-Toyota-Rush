@@ -11,6 +11,7 @@ function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function text(id,v){var e=$(id),s=String(v==null?'Sin lectura':v);if(e&&e.textContent!==s)e.textContent=s}
 function category(el){
  var id=el.id,h=el.querySelector('h3'),t=h?h.textContent:'';
+ if(id==='rushUltimateSetup')return 'setup';
  if(id==='rushSmartDashboardSettings'||id==='rushStyleSettings'||t==='Apariencia')return 'appearance';
  if(id==='rushVehiclePro'||id==='rushGuardian'||id==='vehicleLightsSettings')return 'vehicle';
  if(id==='rushStartupCenter'||id==='rushVoiceSettings')return 'media';
@@ -21,7 +22,7 @@ Array.prototype.forEach.call(sheet.children,function(el){
  if(el.classList.contains('set-line'))sections.push({el:el,kind:category(el)});
 });
 function select(kind){
- if(['overview','vehicle','navigation','media','appearance','system','all'].indexOf(kind)<0)kind='overview';
+ if(['overview','vehicle','navigation','media','appearance','system','setup','all'].indexOf(kind)<0)kind='overview';
  overview.classList.toggle('rush-os-filtered',kind!=='overview'&&kind!=='all');
  sections.forEach(function(s){s.el.classList.toggle('rush-os-filtered',kind!=='all'&&kind!==s.kind)});
  Array.prototype.forEach.call(nav.querySelectorAll('[data-os-section]'),function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-os-section')===kind))});
@@ -35,14 +36,14 @@ function num(v){return typeof v==='number'&&Number.isFinite(v)&&v>=0}
 function gib(a,b){return num(a)&&num(b)&&b>0?(a/1024).toFixed(2)+' / '+(b/1024).toFixed(2)+' GiB':'Sin lectura'}
 function obd(ready){obdOk=!!ready;obdAt=Date.now();renderHeader()}
 function renderHeader(){
- var now=Date.now(),recent=obdOk&&now-obdAt<20000;
+ var now=Date.now(),recent=obdOk&&now>=obdAt&&now-obdAt<20000;
  $('headerObd').setAttribute('data-os-obd',recent?'ready':obdAt?'partial':'unknown');
- if(now-lastCore>15000)$('rushOSStatusButton').setAttribute('data-os-health','unknown');
+ if(!lastCore||now<lastCore||now-lastCore>15000)$('rushOSStatusButton').setAttribute('data-os-health','unknown');
 }
 wrap('rushCoreHealth',function(s){
  if(!s)return;lastCore=Date.now();
  text('osNetwork',s.network);text('osGps',s.gps);text('osObd',s.obd);text('osCan',s.can);text('osSpotify',s.spotify);
- var ready=/internet validado/.test(s.network||'')&&/posición reciente/.test(s.gps||'')&&!/sin posición/.test(s.gps||'')&&/Datos ECU recientes/.test(s.obd||'');
+ var r=s.readiness||{},ready=r.internet===true&&r.gps===true&&r.ecu===true&&r.mapReady===true;
  $('rushOSStatusButton').setAttribute('data-os-health',ready?'ready':'partial');
  text('osFreshness','Última comprobación '+new Date(lastCore).toLocaleTimeString('es-CL')+' · Android Auto gestionado por firmware.');
  var d=s.device||{};if(perf){perf.sampleDevice(d);perfStatus();var budget=perf.systemStatus();text('osSystemBudget',budget.pressure?'Presión detectada · '+budget.reason+(perf.getMode()==='auto'?' · ahorro gráfico':' · perfil manual conservado'):'Sin presión sostenida en las muestras disponibles');}text('osProcessCpu',num(d.processCpuPct)?d.processCpuPct.toFixed(0)+'% de un núcleo':'Sin lectura');text('osProcessHeap',num(d.javaHeapMiB)?d.javaHeapMiB+' MiB':'Sin lectura');text('osThermal',window.RushSystemPerformance.thermalLabel(d.thermalStatus));text('osRasterCache',num(d.rasterCacheMiB)&&num(d.rasterCacheLimitMiB)?d.rasterCacheMiB.toFixed(1)+' / '+d.rasterCacheLimitMiB+' MiB':'Sin lectura');text('osRam',gib(d.ramAvailableMiB,d.ramTotalMiB));text('osStorage',gib(d.storageFreeMiB,d.storageTotalMiB));

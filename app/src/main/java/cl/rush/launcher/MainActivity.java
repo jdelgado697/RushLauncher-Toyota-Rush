@@ -442,6 +442,22 @@ public class MainActivity extends Activity implements LocationListener {
             o.put("can",profiles+"/5 perfiles guardados"+(lastCoreCan>0&&now-lastCoreCan<8000L?" · lectura reciente":" · sin lectura reciente"));
             o.put("spotify",spotifyConnect==null?"Sin sesión":spotifyConnect.startupHealth());
             o.put("projection","Android Auto de la radio: gestionado por firmware; Rush no puede verificar el enlace");
+            // Structured readiness is independent of localized status labels.
+            JSONObject readiness=new JSONObject();
+            readiness.put("internet",caps==null?false:caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+            boolean nmea=nmeaSettings().getBoolean(NMEA_ENABLED,false);
+            long gpsAt=nmea?lastExternalNmeaFixMs:lastFixReceivedMs;
+            readiness.put("gpsSource",nmea?"NMEA iPhone":"Android / Connector");
+            readiness.put("gps",gpsAt>0&&now>=gpsAt&&now-gpsAt<10000L);
+            readiness.put("ecu",lastCoreObd>0&&now>=lastCoreObd&&now-lastCoreObd<20000L&&obdReader!=null&&obdReader.isActive());
+            readiness.put("canProfiles",profiles);
+            readiness.put("canRecent",lastCoreCan>0&&now>=lastCoreCan&&now-lastCoreCan<8000L);
+            readiness.put("mapIncluded",offlineChile!=null&&offlineChile.available());
+            readiness.put("mapReady",offlineChile!=null&&offlineChile.ready());
+            readiness.put("routerInstalled",offlineRouter!=null&&offlineRouter.installed());
+            readiness.put("routerMode",offlineRoutingMode());
+            readiness.put("projectionVerified",JSONObject.NULL);
+            o.put("readiness",readiness);
             if(lastOsDeviceAt==0||now-lastOsDeviceAt>=30000L){
                 JSONObject device=new JSONObject();
                 device.put("sampleId",++osSampleId);
@@ -3028,7 +3044,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","8.9.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
