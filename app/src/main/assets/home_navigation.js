@@ -16,6 +16,8 @@ var nativeApp=!!(window.Rush&&typeof window.Rush.routeHomeNav==='function');
 var stability=window.RushNavigationStability,health=new stability.Health();
 var destination=null,route=null,routeBusy=false,requestSeq=30,routeRequest=0;
 var searchSeq=100,searchTimer=null,lastSearchAt=0,lastRouteAt=0,lastReroute=0;
+var searchPolicy=window.RushSearchPolicy,searchCache=new searchPolicy.Cache(),passenger=false,searchOpen=false;
+var passengerToggle=$('rushPassengerSearch'),passengerStatus=$('rushPassengerSearchStatus'),changeDest=$('homeNavChangeDestination'),closeSearch=$('homeNavCloseSearch');
 var fix=null,accuracy=Infinity,speed=NaN,lastBearing=0,lastPositionAt=0,lastBearingAt=0,routeOrigin=null,speedAt=0,progressAt=0,progressSeed=null,requestTimer=null;
 var currentStep=0,lastStepDistance=Infinity,offRouteCount=0,voiceStage='';
 var driving=window.RushSmartDriving,drivingSignature="";
@@ -372,6 +374,25 @@ function freshGps(){
  return !!fix&&stability.gps(Date.now(),lastPositionAt,accuracy,!!external);
 }
 function stopped(){try{return !!(nativeApp&&window.Rush.voiceIsStopped&&window.Rush.voiceIsStopped())}catch(e){return false}}
+function searchAllowed(){return searchPolicy.allowed(stopped(),passenger,!!nativeApp)}
+function bias(){return freshGps()?{lat:fix.lat,lon:fix.lon}:null}
+function refreshSearchLock(){
+ var allowed=searchAllowed();query.disabled=!allowed;find.disabled=!allowed;
+ if(changeDest){changeDest.hidden=!route;changeDest.disabled=!allowed}
+ if(!allowed&&(searchOpen||!results.hidden||document.activeElement===query))dismissSearch();
+}
+function dismissSearch(){
+ if(searchTimer!==null){clearTimeout(searchTimer);searchTimer=null}
+ ++searchSeq;searchOpen=false;query.blur();clearResults();
+ if(route&&destination)query.value=destination.name;
+}
+if(passengerToggle){passengerToggle.checked=false;passengerToggle.onchange=function(){
+ if(this.checked&&(!stopped()||!window.confirm('¿Hay un acompañante que utilizará la pantalla durante la marcha? El conductor no debe escribir mientras conduce.'))){this.checked=false;return}
+ if(this.checked&&!stopped()){this.checked=false;return}
+ passenger=this.checked;write(passengerStatus,passenger?'Modo acompañante activo hasta cerrar Rush. Solo desbloquea búsqueda y selección de destinos.':'Modo acompañante desactivado.');refreshSearchLock();
+}}
+if(changeDest)changeDest.onclick=function(){if(!searchAllowed())return;searchOpen=true;query.value='';syncSearchOverlay();query.focus();scheduleSuggestions()};
+if(closeSearch)closeSearch.onclick=dismissSearch;
 function clearRequestTimer(){if(requestTimer!==null){clearTimeout(requestTimer);requestTimer=null}}
 function showStatus(text,temporary){
  if(!status)return;
@@ -398,7 +419,9 @@ function remember(hit){
 function syncSearchOverlay(){
  // Evita texto de GPS/mapa debajo del input cuando el teclado ocupa pantalla.
  host.classList.toggle('search-keyboard',
-   document.activeElement===query || !results.hidden);
+   searchOpen||document.activeElement===query || !results.hidden);
+ host.classList.toggle('rush-destination-edit',searchOpen);
+ if(closeSearch)closeSearch.hidden=!searchOpen;
 }
 function clearResults(){
  results.textContent='';
@@ -419,15 +442,19 @@ function addResults(items,caption){
   if(!valid(lat,lon))return;
   var btn=document.createElement('button');btn.type='button';
   var name=document.createElement('strong');name.textContent=String(item.name||'Destino').slice(0,100);
-  var sub=document.createElement('small');sub.textContent=String(item.detail||'Toca para iniciar ruta').slice(0,105);
+  var sub=document.createElement('small'),near=bias(),km=near?searchPolicy.distance(near,{lat:lat,lon:lon}):null;sub.textContent=(Number.isFinite(km)?(km<1?Math.round(km*1000)+' m':km.toFixed(1)+' km')+' · ':'')+String(item.detail||'Toca para iniciar ruta').slice(0,105);
   btn.appendChild(name);btn.appendChild(sub);
   btn.addEventListener('click',function(){
-   if(item.intelligent&&window.RushDriveIntelligence){window.RushDriveIntelligence.select(item);return}
+   if(!searchAllowed())return;
+   if(!stopped()&&!passenger)return;
+   if(item.intelligent&&!window.confirm('¿Calcular ruta hacia '+String(item.name||'Destino')+'?'))return;
+   if(!searchAllowed())return;
+   if(searchTimer!==null){clearTimeout(searchTimer);searchTimer=null}++searchSeq;searchOpen=false;
    clearResults();
    query.value=String(item.name||'Destino').slice(0,100);
    query.blur();
    remember({name:query.value,detail:item.detail||'',lat:lat,lon:lon});
-   selectDestination(lat,lon,query.value);
+   selectDestination(lat,lon,query.value,true);
   });
   results.appendChild(btn);
  });
@@ -437,73 +464,68 @@ function addResults(items,caption){
  syncSearchOverlay();
 }
 function pending(text){write(status,text);showing(status,true)}
+function localSuggestions(q){
+ var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(q):[];
+ var matches=recent().filter(function(x){return searchPolicy.matches(x,q)});
+ return searchPolicy.merge(local,matches,bias());
+}
+function searchFeedback(message){
+ results.textContent='';var line=document.createElement('div');line.className='home-nav-msg';line.textContent=message;results.appendChild(line);showing(results,true);syncSearchOverlay();
+}
 function scheduleSuggestions(){
  syncSearchOverlay();
- if(searchTimer!==null)clearTimeout(searchTimer);
- var ticket=++searchSeq,q=query.value.trim(),key=q.toLowerCase();
- if(!stopped()){clearResults();return}
- var matching=recent().filter(function(x){
-  return !key||(x.name+' '+x.detail).toLowerCase().indexOf(key)>=0;
- });
- var intel=window.RushDriveIntelligence,intelligent=intel?intel.suggestions(q):[];
- var combined=intel?intel.merge(intelligent,matching):matching;
- if(q.length<3){
-  addResults(combined,intelligent.length?'Favoritos y destinos frecuentes · recientes':'Destinos recientes');
-  return;
- }
- if(combined.length)addResults(combined,intelligent.length?'Favoritos y destinos frecuentes · recientes':'Destinos recientes');
- else{clearResults();pending('Buscando lugares cercanos en Chile…')}
- if(!nativeApp||typeof window.Rush.suggestHomeNav!=='function'){
-  if(!combined.length)showStatus('El buscador necesita el APK Android',true);
-  return;
- }
- var delay=Math.max(500,1300-(Date.now()-lastSearchAt));
+ if(searchTimer!==null){clearTimeout(searchTimer);searchTimer=null}
+ var ticket=++searchSeq,q=query.value.trim();
+ if(!searchAllowed()){dismissSearch();return}
+ var origin=bias(),online=internet(),local=localSuggestions(q),cached=searchCache.get(q,origin,performance.now(),online);
+ var provisional=cached||searchCache.prefix(q,origin,performance.now(),online);
+ var combined=searchPolicy.merge(local,provisional||[],origin);
+ if(combined.length)addResults(combined,cached?'Coincidencias recientes · zona actual':provisional?'Coincidencias preliminares · buscando…':'Favoritos y recientes');
+ else if(q.length>=3)searchFeedback('Buscando lugares cerca de tu posición…');
+ else clearResults();
+ if(q.length<3||cached)return;
+ if(!nativeApp||typeof window.Rush.suggestHomeNav!=='function'){if(!combined.length)searchFeedback('Búsqueda disponible en el APK Android');return}
+ var delay=Math.max(300,1300-(performance.now()-lastSearchAt));
  searchTimer=setTimeout(function(){
-  if(ticket!==searchSeq||!stopped())return;
-  lastSearchAt=Date.now();
-  window.Rush.suggestHomeNav(q,freshGps()?fix.lat:0,freshGps()?fix.lon:0,ticket);
+  searchTimer=null;if(ticket!==searchSeq||!searchAllowed())return;
+  lastSearchAt=performance.now();var loc=bias();searchCache.request={id:ticket,q:q,origin:loc,online:internet()};
+  window.Rush.suggestHomeNav(q,loc?loc.lat:0,loc?loc.lon:0,ticket);
  },delay);
 }
 window.rushHomeSuggest=function(reply){
- if(!stopped()||!reply||reply.requestId!==searchSeq||query.value.trim().toLowerCase()!==
-      String(reply.query||query.value).trim().toLowerCase())return;
- var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(query.value):[];
- if(reply.ok&&Array.isArray(reply.items)&&reply.items.length){
-  addResults(intel?intel.merge(local,reply.items):reply.items,local.length?'Favoritos y coincidencias · Chile':reply.offline?'Poblaciones · mapa local sin internet':'Lugares cercanos · Chile · OpenStreetMap');
-  showStatus('Selecciona un lugar de la lista',true);
- }else{
-  var found=recent().filter(function(x){
-   return (x.name+' '+x.detail).toLowerCase().includes(query.value.trim().toLowerCase());
-  });
-  if(local.length||found.length)addResults(intel?intel.merge(local,found):found,local.length?'Favoritos y destinos frecuentes':'Destinos recientes');
-  else{clearResults();showStatus(reply.offline?(reply.message||'Sin poblaciones locales coincidentes.'): 'Sin predicciones: pulsa Buscar para una búsqueda completa',true)}
- }
+ if(!searchAllowed()||!reply||reply.requestId!==searchSeq||searchPolicy.norm(query.value)!==searchPolicy.norm(reply.query||query.value))return;
+ var q=query.value.trim(),local=localSuggestions(q),items=reply.ok&&Array.isArray(reply.items)?reply.items:[];
+ var req=searchCache.request;
+ if(req&&req.id===reply.requestId&&items.length&&(!reply.offline||!req.online))searchCache.put(req.q,req.origin,performance.now(),req.online,items);
+ var merged=searchPolicy.merge(local,items,bias());
+ if(merged.length)addResults(merged,reply.offline?'Poblaciones offline y lugares guardados':'Coincidencias · distancia desde GPS');
+ else searchFeedback(reply.message||'Sin coincidencias. Agrega número, comuna o ciudad.');
 };
 function explicitSearch(){
- if(!stopped()){showStatus('Detén el vehículo para buscar un destino',true);return}
+ if(!searchAllowed()){showStatus('Detén el vehículo o utiliza el modo acompañante habilitado previamente.',true);return}
  query.blur();
  var q=query.value.trim();
  if(q.length<3){showStatus('Escribe al menos tres letras',true);return}
  if(searchTimer!==null)clearTimeout(searchTimer);
  var ticket=++searchSeq;
- clearResults();showStatus('Buscando '+q+' en Chile…',false);
+ searchFeedback('Buscando '+q+' en Chile…');
  if(!nativeApp||typeof window.Rush.searchHomeNav!=='function'){
   showStatus('Búsqueda disponible al instalar el APK Android',true);return;
  }
  window.Rush.searchHomeNav(q,freshGps()?fix.lat:0,freshGps()?fix.lon:0,ticket);
 }
 window.rushHomeSearch=function(reply){
- if(!stopped()||!reply||reply.requestId!==searchSeq)return;
+ if(!searchAllowed()||!reply||reply.requestId!==searchSeq)return;
  if(!reply.ok||!Array.isArray(reply.items)||!reply.items.length){
-  var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(query.value):[];if(local.length){addResults(local,'Favoritos y destinos frecuentes');return}
-  showStatus(reply&&reply.message||'Lugar no encontrado; mantén pulsado el mapa',true);
+  var local=localSuggestions(query.value);if(local.length){addResults(local,'Favoritos y destinos frecuentes');return}
+  searchFeedback(reply&&reply.message||'Lugar no encontrado; agrega comuna o ciudad.');
   return;
  }
- var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(query.value):[];addResults(intel?intel.merge(local,reply.items):reply.items,local.length?'Favoritos y coincidencias · Chile':reply.offline?'Poblaciones · mapa local sin internet':'Búsqueda en Chile · OpenStreetMap');
+ addResults(searchPolicy.merge(localSuggestions(query.value),reply.items,bias()),reply.offline?'Poblaciones offline y lugares guardados':'Búsqueda en Chile · distancia desde GPS');
  showStatus('Selecciona el destino para calcular la ruta',true);
 };
-function selectDestination(lat,lon,name){
- if(!stopped()){showStatus('Detén el vehículo antes de fijar destino',true);return}
+function selectDestination(lat,lon,name,fromSearch){
+ if(!stopped()&&!(fromSearch===true&&searchAllowed())){showStatus('Detén el vehículo antes de fijar destino',true);return}
  if(!valid(lat,lon))return;
  // Ignorar cualquier respuesta antigua cuando cambia el destino.
  if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'cancelled');++routeRequest;clearRequestTimer();clearSaved();
@@ -817,8 +839,7 @@ function updateSpeed(kmh,bearing){
  var locked=!stopped();
  if(locked&&altPanel)altPanel.hidden=true;
  refreshTrafficOffer();
- query.disabled=locked;find.disabled=locked;
- if(locked){query.blur();clearResults()}
+ refreshSearchLock();
 }
 function cancelRoute(){
  backgroundSession(false);clearDriving(); if(window.RushDriveIntelligence)window.RushDriveIntelligence.cancelled();
@@ -831,7 +852,7 @@ function cancelRoute(){
  if(window.RushHomeMap)window.RushHomeMap.clearRoute();
  closeGuide();if(peek)showing(peek,false);
  lastGuideStage='';lastGuideStep=-1;
- host.classList.remove('has-active-route');if($('rushNavSafety'))$('rushNavSafety').hidden=true;tracker.last=null;hud(null,'pending');clearResults();query.value='';if(wazeButton)wazeButton.hidden=true;
+ searchOpen=false;host.classList.remove('has-active-route');if($('rushNavSafety'))$('rushNavSafety').hidden=true;tracker.last=null;hud(null,'pending');clearResults();query.value='';if(wazeButton)wazeButton.hidden=true;
  showStatus('Modo conducción sin destino · mapa y GPS activos',true);
  if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech();
 }
@@ -849,7 +870,7 @@ voiceButton.addEventListener('click',function(){
 finish.addEventListener('click',cancelRoute);
 query.addEventListener('input',scheduleSuggestions);
 query.addEventListener('focus',function(){
- syncSearchOverlay();
+ searchOpen=true;syncSearchOverlay();
  scheduleSuggestions();
 });
 query.addEventListener('blur',function(){
@@ -859,12 +880,13 @@ query.addEventListener('blur',function(){
 });
 query.addEventListener('keydown',function(e){
  if(e.key==='Enter'){e.preventDefault();explicitSearch()}
- if(e.key==='Escape'){clearResults();query.blur();syncSearchOverlay()}
+ if(e.key==='Escape')dismissSearch()
 });
 find.addEventListener('click',explicitSearch);
 document.addEventListener('click',function(event){
- if(!query.contains(event.target)&&!results.contains(event.target)&&
-    !find.contains(event.target))clearResults();
+ if(!query.contains(event.target)&&!results.contains(event.target)&&!find.contains(event.target)&&
+    !(changeDest&&changeDest.contains(event.target))&&!(closeSearch&&closeSearch.contains(event.target))&&
+    (searchOpen||!results.hidden))dismissSearch();
 });
 var originalPos=window.rushPosition;
 window.rushPosition=function(lat,lon,acc){
@@ -890,6 +912,9 @@ window.RushHomeNavigation={
  isActive:function(){return !!route}
 };
 if($('rushStabilityTest'))$('rushStabilityTest').onclick=function(){if(!stopped()){write($('rushStabilityResult'),'Estaciona con velocidad confirmada para la autoprueba.');return}var results=stability.simulation();write($('rushStabilityResult'),results.filter(function(r){return r.ok}).length+'/'+results.length+' pruebas aisladas aprobadas · '+results.map(function(r){return (r.ok?'✓ ':'✕ ')+r.name}).join(' · '));};
-setInterval(function(){var h=refreshHealth(),locked=!stopped();query.disabled=locked;find.disabled=locked;if(locked&&!results.hidden){query.blur();clearResults()}if(destination&&!route&&!routeBusy&&freshGps())requestRoute(false);if(!route)return;var offline=!h.online;if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado · ruta activa conservada',true);}refreshTrafficOffer();if(!h.gps||offline)clearTrafficDetail();else updateTrafficDetail(progressOnRoute(fix),true);if(h.gps&&offline){var p=progressOnRoute(fix);if(p&&p.matched&&!p.ambiguous)hud(etaForCurrentFix(),'active',false,route.provider==='BRouter offline');}if(!h.gps){clearDriving();safetyUpdate(null,false);if(voiceStage!=='gps-stale'){voiceStage='gps-stale';if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech()}hud(null,'gps');write(title,'GPS sin actualizar');write(arrow,'!');write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(compact,'GPS sin actualizar');}},4000);
+setInterval(function(){var h=refreshHealth();refreshSearchLock();if(destination&&!route&&!routeBusy&&freshGps())requestRoute(false);if(!route)return;var offline=!h.online;if(offline!==navOffline){navOffline=offline;if(offline)showStatus(offlineAvailable()?'Modo offline: BRouter disponible si tiene segmentos; sin tráfico actualizado.':'Modo offline: conserva la ruta calculada, sin tráfico ni recálculo.',false);else showStatus('Internet recuperado · ruta activa conservada',true);}refreshTrafficOffer();if(!h.gps||offline)clearTrafficDetail();else updateTrafficDetail(progressOnRoute(fix),true);if(h.gps&&offline){var p=progressOnRoute(fix);if(p&&p.matched&&!p.ambiguous)hud(etaForCurrentFix(),'active',false,route.provider==='BRouter offline');}if(!h.gps){clearDriving();safetyUpdate(null,false);if(voiceStage!=='gps-stale'){voiceStage='gps-stale';if(nativeApp&&window.Rush.stopNavigationSpeech)window.Rush.stopNavigationSpeech()}hud(null,'gps');write(title,'GPS sin actualizar');write(arrow,'!');write(nextDistance,'GPS sin actualizar · última posición');if(peek)write(compact,'GPS sin actualizar');}},4000);
+if(typeof MutationObserver==='function')new MutationObserver(function(){if(changeDest)changeDest.hidden=!host.classList.contains('has-active-route')}).observe(host,{attributes:true,attributeFilter:['class']});
+document.addEventListener('visibilitychange',function(){if(document.hidden){passenger=false;if(passengerToggle)passengerToggle.checked=false;dismissSearch();write(passengerStatus,'Modo acompañante desactivado al salir de Rush.')}else refreshSearchLock()});
+refreshSearchLock();
 if(!nativeApp)showStatus('La búsqueda y rutas requieren instalar Rush Launcher en el Carlinkit',false);
 })();

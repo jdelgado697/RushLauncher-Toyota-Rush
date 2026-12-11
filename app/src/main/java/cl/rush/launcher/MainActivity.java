@@ -1675,7 +1675,7 @@ public class MainActivity extends Activity implements LocationListener {
                     "&lat=%.6f&lon=%.6f&zoom=11&location_bias_scale=0.7",
                     lat,lon);
         }
-        JSONObject root=new JSONObject(getNavText(url,160000));
+        JSONObject root=new JSONObject(getNavText(url,160000,3500,5000));
         JSONArray features=root.optJSONArray("features");
         return features==null?new JSONArray():features;
     }
@@ -1711,7 +1711,10 @@ public class MainActivity extends Activity implements LocationListener {
             }
             JSONObject row=new JSONObject();
             row.put("lat",lat);row.put("lon",lon);
-            row.put("name",name);row.put("detail",address.toString()+", Chile");
+            String number=props.optString("housenumber","").trim();
+            String street=props.optString("street","").trim();
+            if(!number.isEmpty()&&!street.isEmpty()&&(name.equals(street)||name.equals(number)))name=street+" "+number;
+            row.put("name",name);row.put("detail",address.length()>0?address.toString()+", Chile":"Chile");
             rows.put(row);
         }
         return rows;
@@ -1787,7 +1790,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(requestId!=latestHomeSuggestionRequest)return;
                 lastSuggestionFetchAt=System.currentTimeMillis();
                 JSONArray rows=suggestionsFromFeatures(photonFeatures(q,near,lat,lon),5);
-                if(rows.length()==0&&near)
+                if(rows.length()==0&&near&&requestId==latestHomeSuggestionRequest)
                     rows=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),5);
                 if(requestId!=latestHomeSuggestionRequest)return;
                 if(rows.length()==0){offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);return;}
@@ -3044,7 +3047,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.1");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.2");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

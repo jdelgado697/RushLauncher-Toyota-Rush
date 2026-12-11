@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 9.0.1 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 9.0.2 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 9.0.1 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 9.0.2 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1527,7 +1527,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">9.0.1</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">9.0.2</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1631,7 +1631,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
    <div class="home-nav-search" role="search" aria-label="Buscar destino en Chile">
     <input id="homeNavInput" type="search" maxlength="100" autocomplete="off"
       aria-label="Buscar destino" placeholder="¿Adónde vamos? · Chile" />
-    <button id="homeNavSearchButton" type="button">Buscar</button>
+    <button id="homeNavSearchButton" type="button">Buscar</button><button id="homeNavCloseSearch" type="button" aria-label="Cerrar búsqueda" hidden>✕</button>
    </div>
    <div id="homeNavResults" class="home-nav-results" hidden aria-label="Lugares sugeridos"></div>
    <div id="homeNavStatus" class="home-nav-status" role="status" hidden></div>
@@ -1656,6 +1656,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <button type="button" id="homeMapRetryGps" title="Reiniciar el receptor GPS de Android">↻ GPS</button>
     <button type="button" id="homeMapIphoneGps" title="Configurar GPS del iPhone">iPhone GPS</button>
     <button type="button" id="homeMapTraffic" title="Mostrar u ocultar tráfico TomTom" aria-pressed="false">Tráfico</button>
+     <button type="button" id="homeNavChangeDestination" hidden title="Buscar otro destino" aria-label="Cambiar destino">Destino</button>
      <button type="button" id="homeNavOptions" hidden title="Elegir otra ruta">Rutas</button>
      <button type="button" id="homeNavWaze" hidden title="Abrir el destino en la aplicación oficial Waze">Waze ↗</button>
      <button type="button" id="homeMap3d" title="Edificios 3D y cámara en perspectiva · cambiar a 2D" aria-label="Activar o desactivar mapa 3D" aria-pressed="true">3D ✓</button>
@@ -1708,7 +1709,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 9.0.1 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 9.0.2 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1965,7 +1966,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
    <p id="vehicleLightsProfile" class="muted">Sin señal CAN calibrada</p>
    <p id="vehicleLightsVerifyStatus" class="muted" role="status">Perfil pendiente de comprobar</p>
    <button type="button" class="actionbtn highlight" id="vehicleLightsVerify">Confirmar APAGADA (1/4)</button>
-   <p class="muted">9.0.1: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
+   <p class="muted">9.0.2: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
    <p id="vehicleLightsSaveStatus" class="muted" role="status">Los perfiles se guardan de forma permanente al activar la señal. Espera la confirmación antes de apagar.</p>
    <div class="tile-buttons">
     <label class="muted" for="vehicleLightsSignals">Señal candidata
@@ -2046,6 +2047,9 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <p class="muted">Hasta 24 destinos, frecuencias de los últimos 90 días desde el último uso; favoritos sin vencimiento. Datos privados en el equipo, sin sincronización ni inclusión en Smart Backup. Los proveedores de búsqueda y rutas conservan sus propios requisitos de conexión.</p>
   </div>
   <div class="set-line" id="rushNavRoutingSettings">
+    <h3>Búsqueda predictiva y navegación offline</h3>
+    <label class="muted"><input type="checkbox" id="rushPassengerSearch"/> Permitir búsqueda por un acompañante durante la marcha (solo esta sesión)</label>
+    <p id="rushPassengerSearchStatus" class="muted" role="status">Desactivado. Habilita estando estacionado, solo si hay un acompañante que manejará la pantalla. No se verifica ocupación del asiento. El conductor debe usar la voz o detenerse.</p>
     <h3>Offline Navigation · BRouter</h3>
     <p class="muted">Motor de rutas local opcional. Requiere instalar BRouter oficial y descargar sus segmentos viales de Chile una vez con internet. La cartografía visual de Rush es independiente.</p>
     <label class="muted">Proveedor de rutas
@@ -2448,6 +2452,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 <script src="rush_navigation_voice.js"></script>
 <script src="rush_navigation_safety.js"></script>
 <script src="rush_core_session.js"></script>
+<script src="rush_search_policy.js"></script>
 <script src="home_navigation.js"></script>
 <script src="trip_metrics.js"></script>
 <script src="rush_update.js"></script>
