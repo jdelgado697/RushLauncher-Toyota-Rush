@@ -47,6 +47,9 @@ final class OfflineChileTiles {
     boolean available(){return assetPresent;}
     boolean ready(){return ready;}
     void warmUp(){open();}
+    void setMemoryPressure(boolean pressure){int limit=(pressure?2:8)*1024*1024;if(cache.maxSize()!=limit)cache.resize(limit);}
+    double cacheMiB(){return cache.size()/1048576.0;}
+    int cacheLimitMiB(){return cache.maxSize()/1048576;}
     private synchronized void open(){
         if(closed||ready||!assetPresent||android.os.SystemClock.elapsedRealtime()<nextOpenAt)return;
         File file=new File(context.getFilesDir(),"chile_offline_4208.db");

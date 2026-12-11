@@ -13,7 +13,7 @@ Policy.prototype.effective=function(){return this.mode==='economy'||(this.mode==
 Policy.prototype.frameMs=function(){return this.effective()==='economy'?100:50};
 if(typeof module!=='undefined'&&module.exports){module.exports={Policy:Policy,mode:mode};return}
 var key='rush_performance_v1',saved='auto';try{saved=root.localStorage.getItem(key)}catch(e){}
-var policy=new Policy(saved);
+var policy=new Policy(saved),systemBudget=new root.RushSystemPerformance.SystemBudget();
 function apply(previous){
  var active=policy.effective();
  document.documentElement.classList.toggle('rush-perf-economy',active==='economy');
@@ -25,7 +25,9 @@ root.RushPerformance={
  effective:function(){return policy.effective()},
  frameMs:function(){return policy.frameMs()},
  setMode:function(v){var old=policy.effective();policy.setMode(v);try{root.localStorage.setItem(key,policy.mode)}catch(e){}return apply(old)},
- sample:function(low){var old=policy.effective();policy.sample(low);return apply(old)}
+ sample:function(low){var old=policy.effective();policy.sample(low);return apply(old)},
+ sampleDevice:function(d){var old=policy.effective();policy.pressure=systemBudget.sample(d);return apply(old)},
+ systemStatus:function(){return {pressure:systemBudget.pressure,reason:systemBudget.reason,sampleId:systemBudget.last}}
 };
 apply(null);
 })(typeof window!=='undefined'?window:this);

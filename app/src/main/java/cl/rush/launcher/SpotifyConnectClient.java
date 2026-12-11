@@ -399,7 +399,7 @@ final class SpotifyConnectClient {
         }catch(Exception ignored){}
         emit("rushStartupSpotifyState",o);
     }
-    void startupUiReady(){startupState(prefs.getString("startup_device","").isEmpty()?"Selecciona el dispositivo Spotify del vehículo.":"Destino Spotify: "+prefs.getString("startup_device_name",""),knownStartupDevices);}
+    void startupUiReady(){startupState(!startupLastStatus.isEmpty()?startupLastStatus:prefs.getString("startup_device","").isEmpty()?"Selecciona el dispositivo Spotify del vehículo.":"Destino Spotify: "+prefs.getString("startup_device_name",""),knownStartupDevices);}
     private JSONArray availableStartupDevices() throws Exception{
         ApiResponse r=spotifyRequest("GET",PLAYER+"/devices");
         if(r.code!=200)throw new java.io.IOException("Spotify dispositivos HTTP "+r.code);
@@ -438,7 +438,7 @@ final class SpotifyConnectClient {
     String startupHealth(){return startupBusy?"Consultando Spotify":startupLastStatus.isEmpty()?"Sin prueba de arranque":startupLastStatus;}
     void cancelStartup(){startupGeneration++;}
     void playRandomTopAtStart(){cancelStartup();playRandomTopAtStart(startupGeneration,0,false);}
-    void playAutomaticStartup(boolean wake){cancelStartup();playRandomTopAtStart(startupGeneration,0,wake);}
+    void playAutomaticStartup(boolean wake){cancelStartup();playRandomTopAtStart(startupGeneration,0,true);}
     private void retryStartup(int generation,int attempt,boolean wake,String reason){
         if(destroyed||generation!=startupGeneration)return;
         if(attempt>=4){startupState(reason+" · reintentos agotados",null);return;}

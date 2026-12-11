@@ -45,7 +45,7 @@ wrap('rushCoreHealth',function(s){
  var ready=/internet validado/.test(s.network||'')&&/posición reciente/.test(s.gps||'')&&!/sin posición/.test(s.gps||'')&&/Datos ECU recientes/.test(s.obd||'');
  $('rushOSStatusButton').setAttribute('data-os-health',ready?'ready':'partial');
  text('osFreshness','Última comprobación '+new Date(lastCore).toLocaleTimeString('es-CL')+' · Android Auto gestionado por firmware.');
- var d=s.device||{};if(perf){perf.sample(d.lowMemory);perfStatus()}text('osRam',gib(d.ramAvailableMiB,d.ramTotalMiB));text('osStorage',gib(d.storageFreeMiB,d.storageTotalMiB));
+ var d=s.device||{};if(perf){perf.sampleDevice(d);perfStatus();var budget=perf.systemStatus();text('osSystemBudget',budget.pressure?'Presión detectada · '+budget.reason+(perf.getMode()==='auto'?' · ahorro gráfico':' · perfil manual conservado'):'Sin presión sostenida en las muestras disponibles');}text('osProcessCpu',num(d.processCpuPct)?d.processCpuPct.toFixed(0)+'% de un núcleo':'Sin lectura');text('osProcessHeap',num(d.javaHeapMiB)?d.javaHeapMiB+' MiB':'Sin lectura');text('osThermal',window.RushSystemPerformance.thermalLabel(d.thermalStatus));text('osRasterCache',num(d.rasterCacheMiB)&&num(d.rasterCacheLimitMiB)?d.rasterCacheMiB.toFixed(1)+' / '+d.rasterCacheLimitMiB+' MiB':'Sin lectura');text('osRam',gib(d.ramAvailableMiB,d.ramTotalMiB));text('osStorage',gib(d.storageFreeMiB,d.storageTotalMiB));
  text('osMemoryStatus',typeof d.lowMemory==='boolean'?(d.lowMemory?'Android informa presión de memoria.':'Android no informa presión de memoria.'):'Sin diagnóstico de memoria.');
  renderHeader();
 });

@@ -57,15 +57,16 @@ function applyTheme(){
  // Auto usa la hora LOCAL del Android del Carlinkit.
  var currentHour=new Date().getHours();
  var dark=saved.theme==='dark'||(saved.theme==='auto'&&(currentHour<7||currentHour>=19));
- document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+ var theme=dark?'dark':'light',changed=document.documentElement.getAttribute('data-theme')!==theme;
+ if(changed)document.documentElement.setAttribute('data-theme',theme);
  var bar=document.querySelector('meta[name="theme-color"]');
- if(bar)bar.setAttribute('content',dark?'#0e1036':'#e3defc');
+ if(bar&&bar.getAttribute('content')!==(dark?'#0e1036':'#e3defc'))bar.setAttribute('content',dark?'#0e1036':'#e3defc');
  write('modeLabel',saved.theme==='auto'?'Automático ('+(dark?'noche':'día')+')':dark?'Oscuro':'Claro');
  write('modeSwitch',dark?'☾':'☀');
  Array.prototype.forEach.call(document.querySelectorAll('[data-theme-choice]'),function(b){
   b.classList.toggle('is-selected',b.getAttribute('data-theme-choice')===saved.theme);
  });
- if(window.RushVehicleLights&&window.RushVehicleLights.refresh)
+ if(changed&&window.RushVehicleLights&&window.RushVehicleLights.refresh)
   window.RushVehicleLights.refresh();
 }
 function store(key,value){try{localStorage.setItem(key,value)}catch(e){}}
@@ -787,6 +788,7 @@ function spotifyTime(ms){
 }
 function updateMusicProgress(){
  var s=state.currentPlayback,progress=$('musicProgress');
+ if(document.hidden||!progress)return;
  var duration=s?Math.max(0,Number(s.duration)||0):0;
  show($('mediaProgressRow'),duration>0);
  if(!duration)return;
@@ -797,9 +799,9 @@ function updateMusicProgress(){
   if(elapsed>=0&&elapsed<120000)position+=elapsed;
  }
  position=Math.min(duration,position);
- progress.max=String(duration);
- progress.disabled=s.source!=='api';
- if(document.activeElement!==progress)progress.value=String(position);
+ if(progress.max!==String(duration))progress.max=String(duration);
+ if(progress.disabled!==(s.source!=='api'))progress.disabled=s.source!=='api';
+ if(document.activeElement!==progress&&Math.abs(Number(progress.value)-position)>=500)progress.value=String(position);
  write('musicTime',spotifyTime(position)+' / '+spotifyTime(duration)+(s.source==='broadcast'?' aprox.':''));
 }
 
@@ -1050,18 +1052,18 @@ window.addEventListener('focus',function(){
  if(nativeApp){window.Rush.ready();}
 });
 document.addEventListener('visibilitychange',function(){
- if(!document.hidden)applyTheme();
+ if(!document.hidden){updateTime();updateMusicProgress();}
 });
 // La pantalla de conducción se activa por defecto y se puede desactivar
 // sin detener GPS, clima, Spotify ni conexión ELM327.
 setDrivingMode(saved.drive,false);
 updateTime();updateWeather();renderMetrics();renderObdAdvanced();
-setInterval(updateTime,30000);
-setInterval(updateMusicProgress,1000);
+setInterval(function(){if(!document.hidden)updateTime()},30000);
+setInterval(function(){if(!document.hidden)updateMusicProgress()},1000);
 // Si el vehículo permanece estacionado, también renovar clima cada 15 min.
 // No se lanzan solicitudes cuando el clima está apagado o no hay GPS.
 setInterval(function(){
- if(saved.weather && state.location)refreshWeather(false);
+ if(!document.hidden&&saved.weather && state.location)refreshWeather(false);
 },60000);
 renderMusic(null);
 if(nativeApp){

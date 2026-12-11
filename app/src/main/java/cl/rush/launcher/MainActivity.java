@@ -368,7 +368,10 @@ public class MainActivity extends Activity implements LocationListener {
         recovery.health(navInternet(),nmeaOn,nmeaRecent,obdOn,obdRecent,osDeviceHealth);
     }
     private void startCoreWatchdog(){mainHandler.removeCallbacks(coreTick);mainHandler.post(coreTick);}
-    private long lastOsDeviceAt=0L;
+    private long lastOsDeviceAt=0L,lastOsCpuAt=0L,lastOsCpuMs=0L,osSampleId=0L;
+    private long trimAt=0L;
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND){trimAt=android.os.SystemClock.elapsedRealtime();if(offlineChile!=null)offlineChile.setMemoryPressure(true);}}
+    @Override public void onLowMemory(){super.onLowMemory();trimAt=android.os.SystemClock.elapsedRealtime();if(offlineChile!=null)offlineChile.setMemoryPressure(true);}
     private JSONObject osDeviceHealth=new JSONObject();
     private void sendCoreHealth(){
         long now=android.os.SystemClock.elapsedRealtime();
@@ -388,13 +391,22 @@ public class MainActivity extends Activity implements LocationListener {
             o.put("projection","Android Auto de la radio: gestionado por firmware; Rush no puede verificar el enlace");
             if(lastOsDeviceAt==0||now-lastOsDeviceAt>=30000L){
                 JSONObject device=new JSONObject();
+                device.put("sampleId",++osSampleId);
+                long cpu=android.os.Process.getElapsedCpuTime();
+                if(lastOsCpuAt>0&&now>lastOsCpuAt&&cpu>=lastOsCpuMs)device.put("processCpuPct",100.0*(cpu-lastOsCpuMs)/(now-lastOsCpuAt));
+                lastOsCpuAt=now;lastOsCpuMs=cpu;
+                Runtime runtime=Runtime.getRuntime();device.put("javaHeapMiB",(runtime.totalMemory()-runtime.freeMemory())/1048576L);
+                int thermal=-1;if(Build.VERSION.SDK_INT>=29){try{android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);if(pm!=null)thermal=pm.getCurrentThermalStatus();}catch(Exception ignored){}}
+                device.put("thermalStatus",thermal);
+                boolean pressure=thermal>=3||(trimAt>0&&now-trimAt<90000L);
                 android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
                 if(am!=null){
                     android.app.ActivityManager.MemoryInfo mem=new android.app.ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
                     device.put("ramAvailableMiB",mem.availMem/1048576L);
                     device.put("ramTotalMiB",mem.totalMem/1048576L);
-                    device.put("lowMemory",mem.lowMemory);
+                    device.put("lowMemory",mem.lowMemory);pressure=pressure||mem.lowMemory||mem.availMem<384L*1048576L;
                 }
+                if(offlineChile!=null){offlineChile.setMemoryPressure(pressure);device.put("rasterCacheMiB",offlineChile.cacheMiB());device.put("rasterCacheLimitMiB",offlineChile.cacheLimitMiB());}
                 android.os.StatFs storage=new android.os.StatFs(getFilesDir().getAbsolutePath());
                 device.put("storageFreeMiB",storage.getAvailableBytes()/1048576L);
                 device.put("storageTotalMiB",storage.getTotalBytes()/1048576L);
@@ -2956,7 +2968,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.6.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","7.7.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

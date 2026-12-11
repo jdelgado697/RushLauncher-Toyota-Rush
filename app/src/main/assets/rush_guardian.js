@@ -3,7 +3,7 @@
 var $=function(id){return document.getElementById(id)},R=window.Rush;
 if(!$('rushGuardian'))return;
 var ids={oil:'Aceite y filtro de aceite',filters:'Filtros de aire / cabina',tires:'Neumáticos / rotación',inspection:'Revisión técnica'};
-var rows=$('guardianServiceRows'),fields={},latest=null,applied='',pending=false;
+var rows=$('guardianServiceRows'),fields={},latest=null,applied='',pending=false,lastHistory=null;
 Object.keys(ids).forEach(function(id){
  var box=document.createElement('div');box.className='set-line';
  var title=document.createElement('h3');title.textContent=ids[id];box.appendChild(title);
@@ -39,9 +39,8 @@ window.rushGuardianState=function(s){
  if(configKey!==applied){applied=configKey;setForm(s.config);}
  $('guardianSaveStatus').textContent=s.status||'';
  Object.keys(ids).forEach(function(id){var item=s.services&&s.services[id]||{};fields[id].status.textContent=(item.state||'Sin configurar')+(typeof item.km==='number'?' · '+Math.round(item.km)+' km restantes':'')+(typeof item.days==='number'?' · '+item.days+' días restantes':'')});
- var hist=$('guardianHistory');hist.textContent='';var events=Array.isArray(s.history)?s.history:[];
- if(!events.length)hist.textContent='Sin avisos registrados.';
- events.slice(0,10).forEach(function(e){var p=document.createElement('p');p.textContent=date(e.at)+' · '+e.text;hist.appendChild(p)});
+ var hist=$('guardianHistory'),events=Array.isArray(s.history)?s.history.slice(0,10):[],signature=JSON.stringify(events);
+ if(signature!==lastHistory){lastHistory=signature;hist.textContent='';if(!events.length)hist.textContent='Sin avisos registrados.';events.forEach(function(e){var p=document.createElement('p');p.textContent=date(e.at)+' · '+e.text;hist.appendChild(p)});}
 };
 $('guardianUseOdo').onclick=function(){if(latest&&typeof latest.ecuOdometer==='number')$('guardianMileage').value=Math.floor(latest.ecuOdometer)};
 $('guardianSave').onclick=function(){
