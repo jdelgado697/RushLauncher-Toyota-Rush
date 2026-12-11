@@ -2,7 +2,7 @@
 'use strict';
 var R=window.Rush,$=function(id){return document.getElementById(id)};
 if(!R)return;
-window.rushStartupSettings=function(s){if(!s)return;$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;};
+window.rushStartupSettings=function(s){if(!s)return;$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;var state=$('startupMultimediaState');if(state)state.textContent='Sesión · Spotify '+(s.musicDispatched?'solicitud registrada':'pendiente')+' · AutoKit '+(s.projectionDispatched?'solicitud registrada':s.projection?'pendiente':'adicional desactivado')+'. No confirma conexión del firmware.';};
 window.rushStartupSpotifyState=function(s){
  if(!s)return;var select=$('startupSpotifyDevice');
  $('startupSpotifyStatus').textContent=String(s.message||'');
