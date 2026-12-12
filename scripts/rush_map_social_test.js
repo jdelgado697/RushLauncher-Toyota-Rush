@@ -1,0 +1,10 @@
+const assert=require('assert'),s=require('../app/src/main/assets/rush_map_social.js');
+const g=[[-70,-33],[-70.01,-33.01],[-70.02,-33.02]];
+assert.deepEqual(s.eventPoint({category:'JAM',start:1,end:2,inside:false},g,1000,2000),{lat:-33.01,lon:-70.01,category:'JAM',at:1000});
+for(const k of ['JAM','ROAD_WORK','ROAD_CLOSURE','OTHER'])assert(s.icon(k).paths.length>0);
+assert.equal(s.icon('POLICE'),null);assert.equal(s.icon('__proto__'),null);
+assert.equal(s.eventPoint({category:'JAM',start:1,end:2,inside:true},g,1000,2000),null);
+assert.equal(s.eventPoint({category:'JAM',start:1,end:2},g,1000,361001),null);
+assert.equal(s.eventPoint({category:'JAM',start:1,end:3},g,1000,2000),null);
+assert.equal(s.eventPoint({category:'OTHER',start:0,end:1},[[0,100],[0,0]],1000,2000),null);
+assert(!s.fresh(2000,1000));console.log('Rush Social: original category glyphs, real geometry anchor and event expiration passed');

@@ -7,3 +7,5 @@ let q={from:100,cum:[0,900],route:{geometry:[[0,0],[.01,0]]}},g={match:(p,c,cu,l
 assert.equal(t.quotePosition(q,550,1000,{},90,g),450);assert.equal(t.quotePosition(q,550,1000,{},90,{match:()=>({ambiguous:true,best:{along:450,offset:5,turn:0}})}),null);
 assert.equal(t.timeLeft(90,{},0,{remaining:()=>42}),42);
 console.log('Smart Traffic: same-query savings, expiration, explicit incidents and quote geometry passed');
+
+assert.equal(t.incident(sections,cum,0,50,1000,2000).category,'JAM');assert.equal(t.incident(sections,cum,0,50,1000,2000).start,1);

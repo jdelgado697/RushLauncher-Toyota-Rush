@@ -240,6 +240,26 @@ var routeCoords=[],routeSvg=document.getElementById('homeRouteSvg'),
     routeShadow=document.getElementById('homeRouteBorder'),
     routeLine=document.getElementById('homeRouteLine'),
     routeDestination=document.getElementById('homeRouteDestination');
+ var eventPin=document.getElementById('rushMapEventPin'),eventGlyph=document.getElementById('rushMapEventGlyph'),trafficEvent=null;
+ function setTrafficEvent(next){
+  var old=trafficEvent;
+  if(!next&&old===null)return;
+  if(next&&old&&next.lat===old.lat&&next.lon===old.lon&&next.category===old.category&&next.at===old.at)return;
+  trafficEvent=next||null;
+  if(eventPin){eventPin.style.display='none';if(next&&window.RushMapSocial){var icon=window.RushMapSocial.icon(next.category);if(icon){eventPin.querySelector('.rush-event-disc').setAttribute('fill',icon.color);
+     while(eventGlyph.firstChild)eventGlyph.removeChild(eventGlyph.firstChild);
+     icon.paths.forEach(function(d){var node=document.createElementNS('http://www.w3.org/2000/svg','path');node.setAttribute('d',d);eventGlyph.appendChild(node)})}}}
+  // Only a changed event needs a fresh frame. No new tiles or timers.
+  queueDraw();
+ }
+ function drawTrafficEvent(center,w,h){
+  if(!eventPin)return;
+  var ev=trafficEvent,api=window.RushMapSocial;
+  if(!ev||!api||!api.fresh(ev.at,Date.now())||!host.classList.contains('rush-map-social')){eventPin.style.display='none';return}
+  var pt=project(ev.lat,ev.lon),x=pt.x-center.x+w/2,y=pt.y-center.y+h/2;
+  if(x<0||x>w||y<0||y>h){eventPin.style.display='none';return}
+  eventPin.setAttribute('transform','translate('+x.toFixed(1)+' '+y.toFixed(1)+')');eventPin.style.display='';
+ }
 var alternativeCoords=[],alternativeGroup=document.getElementById('homeAlternateRoutes');
 var alternativeNodes=[],alternateProjection=[],alternateZoom=-1;
 function setAlternates(routes){
@@ -538,8 +558,10 @@ function drawRoute(center,w,h){
  routeDestination.style.display='';
  routeDestination.setAttribute('cx',(end.x-center.x+w/2).toFixed(1));
  routeDestination.setAttribute('cy',(end.y-center.y+h/2).toFixed(1));
+  drawTrafficEvent(center,w,h);
 }
 function setRoute(points){
+ setTrafficEvent(null);
  geometryGeneration++;routeCutDirty=false;routeProjectionZoom=-1;routeCoords=[];routeCut={index:1,fraction:0};routeCutMeters=0;
  if(Array.isArray(points))points.forEach(function(c){
   if(!Array.isArray(c)||c.length<2)return;
@@ -553,7 +575,7 @@ function setRouteProgress(cum,along){
  var next=fluid.progressCut(cum,along,routeCutMeters);if(next===null)return;
  routeCutMeters=next;routeCut=fluid.cut(cum,next);routeCutDirty=true;queueVisual();
 }
-function clearRoute(){geometryGeneration++;routeCutDirty=false;routeCut={index:1,fraction:0};routeCutMeters=0;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
+function clearRoute(){setTrafficEvent(null);geometryGeneration++;routeCutDirty=false;routeCut={index:1,fraction:0};routeCutMeters=0;setManeuverDistance(Infinity);routeProjectionZoom=-1;routeProjection=[];routeChunks=[];routeCoords=[];setAlternates([]);queueDraw()}
 function drawMarker(){
  if(!live||!position){marker.hidden=true;return;}
  var p=project(position.lat,position.lon),c=project(current.lat,current.lon);
@@ -802,7 +824,7 @@ if(typeof ResizeObserver==='function')new ResizeObserver(queueDraw).observe(host
 
 window.RushHomeMap={
  setPosition:setPosition,setHeading:setHeading,follow:activateFollow,
- setRoute:setRoute,setRouteProgress:setRouteProgress,setAlternates:setAlternates,clearRoute:clearRoute,setManeuverDistance:setManeuverDistance,
+ setRoute:setRoute,setTrafficEvent:setTrafficEvent,setRouteProgress:setRouteProgress,setAlternates:setAlternates,clearRoute:clearRoute,setManeuverDistance:setManeuverDistance,
  setDiagnostics:setDiagnostics,setExternalActive:setExternalActive,
  zoomIn:function(){scaleZoom(1)},zoomOut:function(){scaleZoom(-1)},
  refresh:queueDraw,

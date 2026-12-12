@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 9.0.2 · Rush Diagnostic integrado</title>
+<title>Rush Launcher 9.0.3 · Rush Diagnostic integrado</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 9.0.2 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 9.0.3 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1509,6 +1509,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 @media(max-height:360px){body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hidden]){font-size:10px}}
 </style>
 <link rel="stylesheet" href="rush_styles.css"/>
+<link rel="stylesheet" href="rush_map_social.css"/>
 </head>
 <body>
 <svg class="iconset" xmlns="http://www.w3.org/2000/svg">
@@ -1527,7 +1528,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">9.0.2</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">9.0.3</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1617,6 +1618,11 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
      <path id="homeRouteBorder" fill="none" stroke="#031b36" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
      <path id="homeRouteLine" fill="none" stroke="#24b6ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
      <circle id="homeRouteDestination" cx="-100" cy="-100" r="8" fill="#f3467b" stroke="white" stroke-width="3" />
+     <g id="rushMapEventPin" style="display:none" aria-hidden="true">
+       <circle r="16" fill="#fff" stroke="#334155" stroke-width="1.5"/>
+       <circle class="rush-event-disc" r="13" fill="#f59e0b"/>
+       <g id="rushMapEventGlyph" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></g>
+     </g>
     </svg>
    </div>
    <div class="home-map-grid" aria-hidden="true"></div>
@@ -1644,7 +1650,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
       <strong id="homeNavInstruction">Sigue la ruta</strong></div>
      <span id="homeNavDistance">Calculando indicaciones…</span>
      <small id="homeNavSummary">Sin información de distancia</small>
-     <div id="rushTrafficDetail" class="rush-traffic-detail" hidden><span id="rushTrafficIncident"></span><span id="rushTrafficSuggestion"></span></div>
+     <div id="rushTrafficDetail" class="rush-traffic-detail" hidden><span id="rushTrafficIncident" class="rush-social-incident"></span><span id="rushTrafficSuggestion"></span></div>
      <div id="rushDrivingDetail" class="rush-driving-detail" hidden><strong id="rushDrivingExit"></strong><div id="rushDrivingLanes" class="rush-driving-lanes" role="img" aria-label="Carriles recomendados por el proveedor"></div><small id="rushDrivingLaneSource">Carriles · OSRM</small></div>
      <div class="home-nav-guide-actions">
       <button id="homeNavVoice" type="button" aria-pressed="true" aria-label="Activar o desactivar voz" title="Voz de navegación">🔊</button>
@@ -1669,7 +1675,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <span><i class="rush-flow-medium"></i> Lento</span>
     <span><i class="rush-flow-bad"></i> Congestión</span>
    </div>
-   <div class="home-map-footer"><span id="homeMapInfo">Rush Drive · estilo pastel</span><button type="button" data-action="map" class="home-map-open" aria-label="Ampliar o cerrar mapa"><span id="homeMapExpandLabel">Abrir mapa</span> <svg class="icon"><use href="#i-arrow"/></svg></button></div>
+   <div class="home-map-footer"><span id="homeMapInfo">Rush Drive · navegación</span><button type="button" data-action="map" class="home-map-open" aria-label="Ampliar o cerrar mapa"><span id="homeMapExpandLabel">Abrir mapa</span> <svg class="icon"><use href="#i-arrow"/></svg></button></div>
   </section>
   <div class="widgets">
    <section class="music glass" aria-label="Reproductor multimedia">
@@ -1709,7 +1715,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 9.0.2 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 9.0.3 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1966,7 +1972,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
    <p id="vehicleLightsProfile" class="muted">Sin señal CAN calibrada</p>
    <p id="vehicleLightsVerifyStatus" class="muted" role="status">Perfil pendiente de comprobar</p>
    <button type="button" class="actionbtn highlight" id="vehicleLightsVerify">Confirmar APAGADA (1/4)</button>
-   <p class="muted">9.0.2: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
+   <p class="muted">9.0.3: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
    <p id="vehicleLightsSaveStatus" class="muted" role="status">Los perfiles se guardan de forma permanente al activar la señal. Espera la confirmación antes de apagar.</p>
    <div class="tile-buttons">
     <label class="muted" for="vehicleLightsSignals">Señal candidata
@@ -2127,6 +2133,8 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <p class="muted" id="navAudioDiagStatus" role="status">Sin diagnóstico de audio.</p>
    </div>
    <div class="set-line"><h3>Navigation Interface Pro · vista del mapa</h3>
+   <label class="muted">Estilo visual del mapa <select id="rushMapSocialStyle" class="nameinput"><option value="social">Rush Social · navegación tipo Waze</option><option value="classic">Rush Classic · pastel anterior</option></select></label>
+   <p class="muted">Rush Social usa colores de navegación de alto contraste e iconos propios. Las calles, agua y etiquetas proceden de las teselas originales; el tráfico y los incidentes siguen dependiendo de TomTom. Sin datos comunitarios de Waze.</p>
    <label class="muted">Color cartográfico <select id="rushNavMapTheme" class="nameinput"><option value="auto">Seguir tema Rush OS</option><option value="day">Día</option><option value="night">Noche</option></select></label>
    <p class="muted">Noche usa el estilo oscuro de TomTom o atenúa la cartografía raster OSM/local; no cambia rutas ni datos. La pantalla completa muestra indicación permanente y distancia, minutos y llegada por separado.</p>
    <h3>Navigation Safety Pro</h3>
@@ -2435,6 +2443,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 <script src="rush_navigation_stability.js"></script>
 <script src="rush_smart_driving.js"></script>
 <script src="rush_offline_policy.js"></script>
+<script src="rush_map_social.js"></script>
 <script src="rush_navigation_interface.js"></script>
 <script src="rush_navigation_diagnostic.js"></script>
 <script src="rush_maps_pro.js"></script>

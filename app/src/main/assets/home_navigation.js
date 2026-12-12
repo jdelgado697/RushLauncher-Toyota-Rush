@@ -162,7 +162,7 @@ function ttKey(){
  catch(e){return ''}
 }
 function minLabel(s){return Math.max(1,Math.ceil(Number(s||0)/60))+' min'}
-function clearTrafficDetail(){var e=$('rushTrafficDetail');if(e)e.hidden=true;write($('rushTrafficIncident'),'');write($('rushTrafficSuggestion'),'')}
+function clearTrafficDetail(){var e=$('rushTrafficDetail'),i=$('rushTrafficIncident');if(e)e.hidden=true;if(i)i.removeAttribute('data-incident');write(i,'');write($('rushTrafficSuggestion'),'');if(window.RushHomeMap&&window.RushHomeMap.setTrafficEvent)window.RushHomeMap.setTrafficEvent(null)}
 function invalidateQuote(){etaQuote=null;quotePending=null;trafficOffer=null;trafficSnapshot=null;quoteMatchCache=null;clearTrafficDetail();++quoteSeq;refreshTrafficOffer()}
 function prefsSignature(){var p=preferences();return [p.tolls,p.motorways,p.unpaved].join(':')}
 function quotePosition(prog,now){var q=trafficSnapshot;if(!q||!traffic.fresh(q.at,now,360000)||!prog||!prog.matched||!fix)return null;var heading=now-lastBearingAt<5000&&speed>=8?lastBearing:-1;if(quoteMatchCache&&quoteMatchCache.fix===fix&&quoteMatchCache.q===q&&quoteMatchCache.heading===heading)return quoteMatchCache.pos;var pos=traffic.quotePosition(q,prog.along,routeGeometryMeters,fix,heading,RushNavGeometry);quoteMatchCache={fix:fix,q:q,heading:heading,pos:pos};return pos}
@@ -171,11 +171,14 @@ function refreshTrafficOffer(){var valid=offerValid(Date.now()),btn=$('rushTraff
 function updateTrafficDetail(prog,online){
  var el=$('rushTrafficDetail');if(!el)return;
  if(!route||!route.traffic||!online||!freshGps()||!prog||!prog.matched||prog.ambiguous){clearTrafficDetail();return}
- var now=Date.now(),q=trafficSnapshot,ev=null;
+ var now=Date.now(),q=trafficSnapshot,ev=null,sourceRoute=route,sourceAt=initialTrafficAt;
  if(q&&traffic.fresh(q.at,now,360000)){
   var pos=quotePosition(prog,now);
-  if(pos!==null)ev=traffic.incident(q.route.trafficSections,q.cum,pos,speed,q.at,now);
+  if(pos!==null){ev=traffic.incident(q.route.trafficSections,q.cum,pos,speed,q.at,now);sourceRoute=q.route;sourceAt=q.at}
  }else ev=traffic.incident(route.trafficSections,routeCumulative,prog.actualAlong,speed,initialTrafficAt,now);
+ var icon=window.RushMapSocial,mark=ev&&icon?icon.eventPoint(ev,sourceRoute.geometry,sourceAt,now):null;
+ if(window.RushHomeMap&&window.RushHomeMap.setTrafficEvent)window.RushHomeMap.setTrafficEvent(mark);
+ var label=$('rushTrafficIncident');if(label){if(ev&&icon&&icon.icon(ev.category))label.setAttribute('data-incident',ev.category);else label.removeAttribute('data-incident')}
  var offer=refreshTrafficOffer(),incident=ev?ev.label+(ev.inside?' · en este tramo':' · a aprox. '+distanceLabel(ev.distance))+(ev.delay!==null&&ev.delay>=60?' · demora del tramo '+minLabel(ev.delay):''):'';
  write($('rushTrafficIncident'),incident);write($('rushTrafficSuggestion'),offer?'Otra ruta: ahorro estimado '+minLabel(trafficOffer.saved)+' · detenerse para cambiar':'');el.hidden=!incident&&!offer;
 }

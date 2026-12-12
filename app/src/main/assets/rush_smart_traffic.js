@@ -21,7 +21,7 @@ function incident(sections,cum,along,speed,at,now){
   var s=sections[i];if(!s||!Object.prototype.hasOwnProperty.call(labels,s.category)||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<0||s.end<=s.start||s.end>=cum.length)continue;
   var a=cum[s.start],b=cum[s.end];if(!finite(a)||!finite(b)||b<=along||b<=a)continue;
   var distance=Math.max(0,a-along);if(distance>horizon)continue;
-  var event={label:labels[s.category],distance:distance,inside:along>=a,delay:finite(s.delay)&&s.delay>=0&&s.delay<=86400?s.delay:null};
+  var event={category:s.category,start:s.start,end:s.end,label:labels[s.category],distance:distance,inside:along>=a,delay:finite(s.delay)&&s.delay>=0&&s.delay<=86400?s.delay:null};
   if(!best||event.distance<best.distance)best=event;
  }
  return best;

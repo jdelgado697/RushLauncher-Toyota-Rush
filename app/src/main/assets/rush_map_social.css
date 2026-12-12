@@ -1,0 +1,65 @@
+/* Rush Social 9.0.3: raster-safe palette. No raster traffic recoloring,
+   network changes, extra tile layers, or provider artwork substitution. */
+html body .home-map.rush-map-social{
+ --social-route:#315ee8;--social-halo:#fff;--social-panel:#f8fafc;
+ --social-ink:#192d43;--social-muted:#52647a;--social-edge:#c9d5e2;
+ --social-accent:#2865e7;background:#e8edf1!important;
+}
+html body .home-map.rush-map-social.rush-nav-night{
+ --social-route:#72a0ff;--social-halo:#1b2542;--social-panel:#17283c;
+ --social-ink:#f0f6ff;--social-muted:#c5d5e7;--social-edge:#475f78;
+ --social-accent:#91b7ff;background:#253449!important;
+}
+/* TomTom has native light/dark raster styles; preserve their road semantics. */
+html body .home-map.rush-map-social .home-map-tiles>img.rush-base-tile[data-source="osm"],
+html body .home-map.rush-map-social .home-map-tiles>img.rush-base-tile[data-source="offline"]{
+ filter:saturate(.60) contrast(1.02) brightness(1.055)!important;
+}
+html body .home-map.rush-map-social.rush-nav-night .home-map-tiles>img.rush-base-tile[data-source="osm"],
+html body .home-map.rush-map-social.rush-nav-night .home-map-tiles>img.rush-base-tile[data-source="offline"]{
+ filter:brightness(.54) saturate(.70) contrast(1.08)!important;
+}
+html body .home-map.rush-map-social .home-map-tiles>img.rush-base-tile[data-source="tomtom"]{filter:none!important}
+html body .home-map.rush-map-social #homeRouteLine{stroke:var(--social-route)!important;stroke-width:8!important}
+html body .home-map.rush-map-social #homeRouteBorder{stroke:var(--social-halo)!important;stroke-width:12!important}
+html body .home-map.rush-map-social .rush-alternate-path{stroke:#748399!important;stroke-opacity:.78!important;stroke-width:5!important}
+html body .home-map.rush-map-social #homeRouteDestination{fill:var(--social-route)!important;stroke:var(--social-halo)!important}
+html body .home-map.rush-map-social .home-map-marker{
+ width:32px!important;height:32px!important;background:#fff!important;border:2px solid #305edc!important;
+ box-shadow:0 2px 7px #172a4659!important;
+}
+html body .home-map.rush-map-social .home-map-marker::before{content:none!important}
+html body .home-map.rush-map-social .home-map-marker::after{
+ border-bottom-color:#315ee8!important;border-bottom-width:18px!important;
+ border-left-width:9px!important;border-right-width:9px!important;filter:none!important;
+}
+html body .home-map.rush-map-social .home-nav-guide,
+html body .home-map.rush-map-social .home-nav-peek,
+html body .home-map.rush-map-social .home-nav-results,
+html body .home-map.rush-map-social .home-map-tools button,
+html body .home-map.rush-map-social .home-nav-search input{
+ background:var(--social-panel)!important;color:var(--social-ink)!important;
+ border-color:var(--social-edge)!important;border-radius:12px!important;
+}
+html body .home-map.rush-map-social .home-nav-search input::placeholder{color:var(--social-muted)!important}
+html body .home-map.rush-map-social .home-nav-results button{background:var(--social-panel)!important;color:var(--social-ink)!important;border-color:var(--social-edge)!important}
+html body .home-map.rush-map-social .home-nav-results button small,
+html body .home-map.rush-map-social .home-nav-results .home-nav-msg,
+html body .home-map.rush-map-social .home-nav-peek small,
+html body .home-map.rush-map-social #homeNavSummary{color:var(--social-muted)!important}
+html body .home-map.rush-map-social #homeNavDistance,
+html body .home-map.rush-map-social #homeNavTurnIcon{color:var(--social-accent)!important}
+html body .home-map.rush-map-social .home-nav-search button,
+html body .home-map.rush-map-social .home-map-tools button[aria-pressed="true"]{background:#2865e7!important;color:#fff!important;border-color:#2865e7!important}
+html body .home-map.rush-map-social .home-map-attribution{background:var(--social-panel)!important;color:var(--social-muted)!important}
+html body .home-map.rush-map-social.has-active-route .rush-traffic-flow{opacity:.72!important}
+html body .home-map.rush-map-social .rush-traffic-incidents{filter:none!important}
+html body .home-map.rush-map-social .rush-traffic-detail{color:var(--social-ink)!important;border-top-color:var(--social-edge)!important}
+html body .home-map.rush-map-social .rush-social-incident[data-incident]::before{
+ display:inline-flex;justify-content:center;align-items:center;vertical-align:middle;
+ width:20px;height:20px;margin-right:5px;border-radius:50%;background:#8057b6;color:#fff;
+ font-weight:900;font-size:13px;content:'!';
+}
+html body .home-map.rush-map-social .rush-social-incident[data-incident="JAM"]::before{background:#d93939;content:'≡'}
+html body .home-map.rush-map-social .rush-social-incident[data-incident="ROAD_WORK"]::before{background:#b96900;content:'▲'}
+html body .home-map.rush-map-social .rush-social-incident[data-incident="ROAD_CLOSURE"]::before{background:#c42c46;content:'−'}
