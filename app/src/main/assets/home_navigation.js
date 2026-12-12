@@ -440,23 +440,28 @@ function addResults(items,caption){
  var heading=document.createElement('div');
  heading.className='home-nav-msg';heading.textContent=caption;
  results.appendChild(heading);
- items.slice(0,5).forEach(function(item){
+ searchPolicy.prioritize(items,query.value).slice(0,5).forEach(function(item){
   var lat=Number(item.lat),lon=Number(item.lon);
   if(!valid(lat,lon))return;
   var btn=document.createElement('button');btn.type='button';
   var name=document.createElement('strong');name.textContent=String(item.name||'Destino').slice(0,100);
-  var sub=document.createElement('small'),near=bias(),km=near?searchPolicy.distance(near,{lat:lat,lon:lon}):null;sub.textContent=(Number.isFinite(km)?(km<1?Math.round(km*1000)+' m':km.toFixed(1)+' km')+' · ':'')+String(item.detail||'Toca para iniciar ruta').slice(0,105);
+  var sub=document.createElement('small'),near=bias(),km=near?searchPolicy.distance(near,{lat:lat,lon:lon}):null;
+  var precision=searchPolicy.precision(item,query.value);
+  sub.textContent=[precision,item.source,Number.isFinite(km)?(km<1?Math.round(km*1000)+' m':km.toFixed(1)+' km'):'',String(item.detail||'Toca para iniciar ruta').slice(0,140)].filter(Boolean).join(' · ');
   btn.appendChild(name);btn.appendChild(sub);
   btn.addEventListener('click',function(){
    if(!searchAllowed())return;
    if(!stopped()&&!passenger)return;
+   if(precision==='Número no confirmado'||precision==='Número aproximado'){
+    if(!window.confirm(precision+'. ¿Usar este punto igualmente? Comprueba la dirección antes de salir.'))return;
+   }
    if(item.intelligent&&!window.confirm('¿Calcular ruta hacia '+String(item.name||'Destino')+'?'))return;
    if(!searchAllowed())return;
    if(searchTimer!==null){clearTimeout(searchTimer);searchTimer=null}++searchSeq;searchOpen=false;
    clearResults();
    query.value=String(item.name||'Destino').slice(0,100);
    query.blur();
-   remember({name:query.value,detail:item.detail||'',lat:lat,lon:lon});
+   if(item.source!=='TomTom')remember({name:query.value,detail:item.detail||'',lat:lat,lon:lon});
    selectDestination(lat,lon,query.value,true);
   });
   results.appendChild(btn);
@@ -492,15 +497,16 @@ function scheduleSuggestions(){
  searchTimer=setTimeout(function(){
   searchTimer=null;if(ticket!==searchSeq||!searchAllowed())return;
   lastSearchAt=performance.now();var loc=bias();searchCache.request={id:ticket,q:q,origin:loc,online:internet()};
-  window.Rush.suggestHomeNav(q,loc?loc.lat:0,loc?loc.lon:0,ticket);
+  if(typeof window.Rush.searchHomePro==='function')window.Rush.searchHomePro(q,loc?loc.lat:0,loc?loc.lon:0,ttKey(),ticket,true);
+  else window.Rush.suggestHomeNav(q,loc?loc.lat:0,loc?loc.lon:0,ticket);
  },delay);
 }
 window.rushHomeSuggest=function(reply){
  if(!searchAllowed()||!reply||reply.requestId!==searchSeq||searchPolicy.norm(query.value)!==searchPolicy.norm(reply.query||query.value))return;
  var q=query.value.trim(),local=localSuggestions(q),items=reply.ok&&Array.isArray(reply.items)?reply.items:[];
  var req=searchCache.request;
- if(req&&req.id===reply.requestId&&items.length&&(!reply.offline||!req.online))searchCache.put(req.q,req.origin,performance.now(),req.online,items);
- var merged=searchPolicy.merge(local,items,bias());
+ if(req&&req.id===reply.requestId&&items.length&&!items.some(function(x){return x.source==='TomTom'})&&(!reply.offline||!req.online))searchCache.put(req.q,req.origin,performance.now(),req.online,items);
+ var merged=searchPolicy.requestedNumber(q)?searchPolicy.merge([],searchPolicy.prioritize(items.concat(local),q),bias()):searchPolicy.merge(local,items,bias());
  if(merged.length)addResults(merged,reply.offline?'Poblaciones offline y lugares guardados':'Coincidencias · distancia desde GPS');
  else searchFeedback(reply.message||'Sin coincidencias. Agrega número, comuna o ciudad.');
 };
@@ -515,7 +521,8 @@ function explicitSearch(){
  if(!nativeApp||typeof window.Rush.searchHomeNav!=='function'){
   showStatus('Búsqueda disponible al instalar el APK Android',true);return;
  }
- window.Rush.searchHomeNav(q,freshGps()?fix.lat:0,freshGps()?fix.lon:0,ticket);
+ if(typeof window.Rush.searchHomePro==='function')window.Rush.searchHomePro(q,freshGps()?fix.lat:0,freshGps()?fix.lon:0,ttKey(),ticket,false);
+ else window.Rush.searchHomeNav(q,freshGps()?fix.lat:0,freshGps()?fix.lon:0,ticket);
 }
 window.rushHomeSearch=function(reply){
  if(!searchAllowed()||!reply||reply.requestId!==searchSeq)return;
@@ -524,7 +531,7 @@ window.rushHomeSearch=function(reply){
   searchFeedback(reply&&reply.message||'Lugar no encontrado; agrega comuna o ciudad.');
   return;
  }
- addResults(searchPolicy.merge(localSuggestions(query.value),reply.items,bias()),reply.offline?'Poblaciones offline y lugares guardados':'Búsqueda en Chile · distancia desde GPS');
+ addResults(searchPolicy.requestedNumber(query.value)?searchPolicy.merge([],searchPolicy.prioritize(reply.items.concat(localSuggestions(query.value)),query.value),bias()):searchPolicy.merge(localSuggestions(query.value),reply.items,bias()),reply.offline?'Poblaciones offline y lugares guardados':'Búsqueda en Chile · distancia desde GPS');
  showStatus('Selecciona el destino para calcular la ruta',true);
 };
 function selectDestination(lat,lon,name,fromSearch){

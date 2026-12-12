@@ -1715,6 +1715,8 @@ public class MainActivity extends Activity implements LocationListener {
             String street=props.optString("street","").trim();
             if(!number.isEmpty()&&!street.isEmpty()&&(name.equals(street)||name.equals(number)))name=street+" "+number;
             row.put("name",name);row.put("detail",address.length()>0?address.toString()+", Chile":"Chile");
+            row.put("houseNumber",number);row.put("street",street);
+            row.put("source","Photon / OSM");row.put("precision",number.isEmpty()?"place":"address");
             rows.put(row);
         }
         return rows;
@@ -1774,6 +1776,96 @@ public class MainActivity extends Activity implements LocationListener {
             result.put("message",!ready?"Base de Chile todavía no disponible; comprueba espacio y estado del mapa.":items.length()==0?"Sin coincidencias en poblaciones offline; direcciones requieren internet.":"Poblaciones del mapa local; no son direcciones exactas.");
         }catch(Exception ignored){}
         navReplyWithRequest(callback,result,requestId);
+    }
+    // Unified embedded-map search. Public Nominatim only on explicit search,
+    // never for typeahead. TomTom results are not added to the query cache.
+    private static JSONArray tomtomPlaceSearch(String q,double lat,double lon,String key,boolean predictive) throws Exception{
+        String url="https://api.tomtom.com/search/2/search/"+URLEncoder.encode(q,"UTF-8").replace("+","%20")+".json?key="+URLEncoder.encode(key,"UTF-8")
+            +"&countrySet=CL&limit=10&language=es-ES&typeahead="+predictive;
+        if(OfflinePlaceRank.chile(lat,lon))url+=String.format(Locale.US,"&lat=%.6f&lon=%.6f",lat,lon);
+        JSONArray hits=new JSONObject(getNavText(url,180000,3500,5000)).optJSONArray("results"),out=new JSONArray();
+        if(hits==null)return out;
+        for(int i=0;i<hits.length()&&i<10;i++){
+            JSONObject h=hits.optJSONObject(i);if(h==null)continue;
+            JSONObject a=h.optJSONObject("address"),pos=h.optJSONObject("position"),poi=h.optJSONObject("poi");
+            if(a==null||pos==null||!"CL".equalsIgnoreCase(a.optString("countryCode")))continue;
+            double y=pos.optDouble("lat",Double.NaN),x=pos.optDouble("lon",Double.NaN);
+            if(!validCoord(y,x))continue;
+            String type=h.optString("type"),street=a.optString("streetName",""),number=a.optString("streetNumber",""),address=a.optString("freeformAddress","");
+            String name=poi==null?address:poi.optString("name",address);
+            if(name.trim().isEmpty())name=street;
+            if(name.trim().isEmpty())continue;
+            JSONObject row=new JSONObject();row.put("lat",y);row.put("lon",x);row.put("name",name);row.put("detail",address.isEmpty()?a.optString("municipality","Chile"):address);
+            row.put("houseNumber",number);row.put("street",street);row.put("source","TomTom");
+            row.put("precision",SearchAddressPolicy.precision(type,number));
+            out.put(row);
+        }
+        return out;
+    }
+    private static JSONArray explicitOsmSearch(String q,double lat,double lon) throws Exception{
+        String url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&countrycodes=cl&q="+URLEncoder.encode(q,"UTF-8");
+        if(OfflinePlaceRank.chile(lat,lon))url+=String.format(Locale.US,"&viewbox=%.5f,%.5f,%.5f,%.5f",lon-.75,lat+.6,lon+.75,lat-.6);
+        JSONArray hits=new JSONArray(getNavText(url,180000,3500,5000)),out=new JSONArray();
+        for(int i=0;i<hits.length()&&i<8;i++){
+            JSONObject h=hits.optJSONObject(i);if(h==null)continue;
+            JSONObject a=h.optJSONObject("address");if(a==null||!"cl".equalsIgnoreCase(a.optString("country_code")))continue;
+            double y=h.optDouble("lat",Double.NaN),x=h.optDouble("lon",Double.NaN);if(!validCoord(y,x))continue;
+            String number=a.optString("house_number",""),street=a.optString("road",a.optString("pedestrian","")),address=h.optString("display_name","");
+            String name=h.optString("name","");if(name.isEmpty())name=!street.isEmpty()?street+(number.isEmpty()?"":" "+number):address;
+            if(name.isEmpty())continue;
+            JSONObject row=new JSONObject();row.put("lat",y);row.put("lon",x);row.put("name",name);row.put("detail",address);
+            row.put("houseNumber",number);row.put("street",street);row.put("source","Nominatim / OSM");row.put("precision",number.isEmpty()?"place":"address");out.put(row);
+        }
+        return out;
+    }
+    private static boolean usefulSearch(JSONArray rows,String q){
+        if(rows==null||rows.length()==0)return false;
+        if(SearchAddressPolicy.requestedNumber(q).isEmpty())return true;
+        for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&SearchAddressPolicy.matchesNumber(q,r.optString("houseNumber"))&&!"place".equals(r.optString("precision")))return true;}
+        return false;
+    }
+    private volatile long lastFullHomeSearch=0;
+    private void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive){
+        if(query==null||query.trim().length()<3||query.length()>100||requestId<=0)return;
+        final String q=query.trim(),callback=predictive?"rushHomeSuggest":"rushHomeSearch",safeKey=key!=null&&key.matches("[A-Za-z0-9_-]{12,128}")?key:"";
+        latestHomeSuggestionRequest=requestId;
+        suggestionsExecutor.execute(()->{
+            if(requestId!=latestHomeSuggestionRequest)return;
+            if(!navInternet()){offlinePlaceReply(callback,q,lat,lon,requestId);return;}
+            JSONArray rows=new JSONArray();boolean responded=false;
+            try{
+                long delay=1300L-(System.currentTimeMillis()-lastSuggestionFetchAt);
+                if(delay>0)Thread.sleep(delay);
+                if(requestId!=latestHomeSuggestionRequest)return;
+                lastSuggestionFetchAt=System.currentTimeMillis();
+                if(!safeKey.isEmpty()){
+                    try{rows=tomtomPlaceSearch(q,lat,lon,safeKey,predictive);responded=true;}catch(Exception ignored){}
+                }
+                if(requestId!=latestHomeSuggestionRequest)return;
+                if(!usefulSearch(rows,q)){
+                    try{
+                        // A single nationwide query biased by GPS avoids excluding
+                        // explicit communes outside the current bounding box.
+                        JSONArray osm=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),10);responded=true;
+                        if(usefulSearch(osm,q)||rows.length()==0)rows=osm;
+                    }catch(Exception ignored){}
+                }
+                if(requestId!=latestHomeSuggestionRequest)return;
+                if(!predictive&&!usefulSearch(rows,q)){
+                    long now=android.os.SystemClock.elapsedRealtime();
+                    if(lastFullHomeSearch==0||now-lastFullHomeSearch>=1500){
+                        lastFullHomeSearch=now;
+                        try{JSONArray osm=explicitOsmSearch(q,lat,lon);responded=true;if(usefulSearch(osm,q)||rows.length()==0)rows=osm;}catch(Exception ignored){}
+                    }
+                }
+                if(requestId!=latestHomeSuggestionRequest)return;
+                JSONObject result=new JSONObject();
+                result.put("query",q);result.put("items",rows);result.put("ok",rows.length()>0);
+                result.put("message",rows.length()>0?"Selecciona un destino":responded?"Sin coincidencias. Comprueba el número, calle y comuna.":"No respondieron los proveedores de búsqueda. Comprueba internet o la clave TomTom.");
+                navReplyWithRequest(callback,result,requestId);
+            }catch(InterruptedException e){Thread.currentThread().interrupt();}
+            catch(Exception e){if(requestId==latestHomeSuggestionRequest)navReplyWithRequest(callback,navError("Búsqueda no disponible; vuelve a intentar."),requestId);}
+        });
     }
     private volatile int latestHomeSuggestionRequest=0;
     private void suggestHomeNavigationDestination(String query,double lat,double lon,int requestId) {
@@ -3047,7 +3139,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.3");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.4");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3362,6 +3454,9 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void routeNav(double lat1,double lon1,double lat2,double lon2) {
             fetchNavigationRoute(lat1,lon1,lat2,lon2);
+        }
+        @JavascriptInterface public void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive) {
+            MainActivity.this.searchHomePro(query,lat,lon,key,requestId,predictive);
         }
         @JavascriptInterface public void suggestHomeNav(String query,double lat,double lon,int requestId) {
             suggestHomeNavigationDestination(query,lat,lon,requestId);
