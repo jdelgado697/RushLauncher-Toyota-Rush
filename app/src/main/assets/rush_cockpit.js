@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-var ids=['premium','sport','modern','cockpit','ultra','carbon','hybrid'];
+var ids=['premium','sport','modern','cockpit','ultra','carbon','hybrid','viking'];
 function finite(n){return typeof n==='number'&&Number.isFinite(n)}
 function tier(w,h){if(!finite(w)||!finite(h)||w<=0||h<=0)return null;return h<235||w<560?'tiny':h<345||w<760?'compact':'wide'}
 // The grid and visibility budget have one source of truth. Sizes are CSS px.
@@ -8,13 +8,13 @@ function layout(style,w,h){
  style=ids.indexOf(style)>=0?style:'premium';var size=tier(w,h);if(!size)return null;
  var left=style==='premium'||style==='carbon',gap=size==='wide'?6:4;
  var car=size==='wide'&&style!=='premium'&&style!=='hybrid'&&h>=420&&w>=800;
- var col=size==='wide'?(style==='cockpit'?0.49:style==='modern'?0.38:style==='sport'?0.43:style==='ultra'?0.39:style==='carbon'?0.42:style==='hybrid'?0.35:0.37):0.42;
+ var col=size==='wide'?(style==='cockpit'?0.49:style==='modern'?0.38:style==='sport'?0.43:style==='ultra'?0.39:style==='carbon'?0.42:style==='hybrid'?0.35:style==='viking'?0.43:0.37):0.42;
  var panel=Math.floor((w-gap)*col),mapW=Math.max(0,w-gap-panel);
  var rows,areas,gaugeH,musicH,carH=0,musicW=panel;
- if(car&&(style==='sport'||style==='ultra')){
+ if(car&&(style==='sport'||style==='ultra'||style==='viking')){
   carH=Math.floor((h-2*gap)*.22);musicH=Math.floor((h-2*gap)*.27);gaugeH=h-2*gap-carH-musicH;
-  rows=style==='sport'?[gaugeH,carH,musicH]:[carH,gaugeH,musicH];
-  areas=style==='sport'?['gauge map','car map','music map']:['car map','gauge map','music map'];
+  rows=style!=='ultra'?[gaugeH,carH,musicH]:[carH,gaugeH,musicH];
+  areas=style!=='ultra'?['gauge map','car map','music map']:['car map','gauge map','music map'];
  }else if(car){
   gaugeH=Math.floor((h-gap)*.70);musicH=h-gap-gaugeH;carH=musicH;musicW=mapW;
   rows=[gaugeH,musicH];areas=left?['map gauge','car music']:['gauge map','car music'];

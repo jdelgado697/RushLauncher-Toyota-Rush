@@ -225,3 +225,69 @@ html.rush-os-lite #rushScreen[data-rush-style]{background:var(--ms-bg)}
 .home-map.search-keyboard #homeNavCloseSearch{min-width:34px!important;width:34px!important;flex:0 0 34px}
 .home-map.search-keyboard .home-nav-results button strong{font-size:13px;white-space:normal;overflow-wrap:anywhere}
 .home-map.search-keyboard .home-nav-results button small{font-size:11px;white-space:normal;overflow-wrap:anywhere}
+
+/* 9.0.5 — Valhalla: original Nordic metalwork and timber, no animation,
+   external images or map filters. Preserve CAN/Guardian semantic colors. */
+#rushScreen[data-rush-style="viking"]{
+ --ms-bg:#171c1e;--ms-card:#292a27;--ms-border:#796344;
+ --ms-text:#f6ecdb;--ms-sub:#cbbfae;--ms-accent:var(--rush-accent-dark,#e5bd78);
+ --viking-wood:repeating-linear-gradient(97deg,#35281e 0 3px,#3e2e23 3px 5px,#31251d 5px 11px,#443326 11px 12px);
+ --viking-iron:linear-gradient(145deg,#343a3b 0%,#242a2c 38%,#1c2224 100%);
+ --viking-edge:#b39461;
+ background:linear-gradient(110deg,#171c1ef0,#171c1ec9),var(--viking-wood);
+ color:var(--ms-text);
+}
+:root[data-theme=light] #rushScreen[data-rush-style="viking"]{
+ --ms-bg:#e8dfd0;--ms-card:#f5eee2;--ms-border:#a48a63;
+ --ms-text:#30281e;--ms-sub:#605341;--ms-accent:var(--rush-accent-light,#79501c);
+ --viking-wood:repeating-linear-gradient(97deg,#d0bc9b 0 3px,#ddc9a9 3px 5px,#c9b38e 5px 11px,#e1cdb0 11px 12px);
+ --viking-iron:linear-gradient(145deg,#faf3e9,#e4dac9);
+ --viking-edge:#947344;background:linear-gradient(110deg,#e8dfd0ef,#e8dfd0c9),var(--viking-wood);
+}
+#rushScreen[data-rush-style="viking"].drive-ui .main{grid-template-columns:minmax(0,43fr) minmax(0,57fr);grid-template-rows:minmax(0,51fr) minmax(0,22fr) minmax(0,27fr);grid-template-areas:"gauge map" "car map" "music map"}
+#rushScreen[data-rush-style="viking"] .topbar{border-bottom-color:var(--viking-edge);background:transparent}
+#rushScreen[data-rush-style="viking"] .rush-brand strong{color:var(--ms-text);font-family:Georgia,serif;font-style:normal;font-weight:800}
+#rushScreen[data-rush-style="viking"] .rush-brand strong small{color:var(--ms-accent)}
+#rushScreen[data-rush-style="viking"] .toyota-mark{color:var(--ms-accent);border-color:var(--viking-edge)}
+#rushScreen[data-rush-style="viking"] .mapcard,
+#rushScreen[data-rush-style="viking"] .music,
+#rushScreen[data-rush-style="viking"] .home-climate{background:var(--viking-iron);border-color:var(--viking-edge);border-radius:9px;box-shadow:inset 0 0 0 2px var(--ms-card)}
+#rushScreen[data-rush-style="viking"] .cararea{background:linear-gradient(0deg,#171c1e88,#171c1e88),var(--viking-wood);border-color:var(--viking-edge);border-radius:9px}
+:root[data-theme=light] #rushScreen[data-rush-style="viking"] .cararea{background:linear-gradient(0deg,#e8dfd055,#e8dfd055),var(--viking-wood)}
+#rushScreen[data-rush-style="viking"] .cararea:before{background:none}
+#rushScreen[data-rush-style="viking"] .home-map{border-color:var(--viking-edge);border-radius:9px}
+#rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{background:radial-gradient(ellipse at 50% 40%,var(--ms-card),var(--ms-bg));border-color:var(--viking-edge)}
+#rushScreen[data-rush-style="viking"] .home-gauges .dial-track{stroke:var(--ms-border)}
+#rushScreen[data-rush-style="viking"] .home-gauges .dial-progress{stroke:var(--ms-accent);filter:none}
+#rushScreen[data-rush-style="viking"] .home-gauges .dial-number{font-variant-numeric:tabular-nums}
+#rushScreen[data-rush-style="viking"] .dock{
+ background:var(--viking-iron);border:1px solid var(--viking-edge);border-radius:10px;
+ box-shadow:inset 0 0 0 2px var(--ms-card)
+}
+#rushScreen[data-rush-style="viking"] .dockicon{
+ color:var(--ms-accent);border:1px solid var(--ms-border);border-radius:8px;
+ background:var(--ms-bg)!important;box-shadow:none
+}
+#rushScreen[data-rush-style="viking"] .dockbtn:first-child{border-color:var(--viking-edge);border-radius:8px}
+#rushScreen[data-rush-style="viking"] .musicctrl button:not(.primary),
+#rushScreen[data-rush-style="viking"] .roundsettings{background:var(--ms-card);color:var(--ms-text);border:1px solid var(--ms-border);box-shadow:none;backdrop-filter:none}
+#rushScreen[data-rush-style="viking"] .musicctrl button.primary{background:var(--ms-accent);color:var(--ms-bg)}
+/* Decorative interlace band is paint only, outside the measured grid. */
+#rushScreen[data-rush-style="viking"] .topbar::after{
+ content:'';position:absolute;left:4px;right:4px;bottom:0;height:3px;pointer-events:none;
+ background:repeating-linear-gradient(45deg,transparent 0 3px,var(--viking-edge) 3px 4px,transparent 4px 7px),
+ repeating-linear-gradient(-45deg,transparent 0 3px,var(--viking-edge) 3px 4px,transparent 4px 7px);
+ opacity:.65
+}
+html.rush-os-lite #rushScreen[data-rush-style="viking"]{background:var(--ms-bg)}
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .mapcard,
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .music,
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .dock,
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .cararea,
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .home-climate{background:var(--ms-card);box-shadow:none}
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{background:var(--ms-bg)}
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .topbar::after{display:none}
+.rush-style-option[data-style="viking"] .rush-style-preview{background:#251e18;border-color:#b39461}
+.rush-style-option[data-style="viking"] .rush-preview-gauge{background:#303637;color:#e5bd78}
+.rush-style-option[data-style="viking"] .rush-preview-car{background:repeating-linear-gradient(95deg,#493529 0 5px,#5b4432 5px 7px)}
+.rush-style-option[data-style="viking"] .rush-preview-music{background:#35302a;color:#e5bd78}

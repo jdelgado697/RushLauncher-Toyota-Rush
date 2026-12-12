@@ -185,7 +185,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "9.0.4" in html and "id=\"navTestSpeech\"" in html
+          assert "9.0.5" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -235,7 +235,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '9.0.4' in html
+          assert '9.0.5' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -276,11 +276,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '9.0.4' in html and 'home-map-marker::after' in html
+          assert '9.0.5' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 9.0.4' in label
+          assert 'Rush Launcher 9.0.5' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -363,7 +363,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">9.0.4' in html
+          assert 'version-pill">9.0.5' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -510,7 +510,7 @@ jobs:
           assert 'rush-os-lite' in html
           assert 'id="rushStyleSettings"' in html and 'rush_styles.css' in html and 'rush_styles.js' in html
           styles_css=Path('app/src/main/assets/rush_styles.css').read_text(encoding='utf-8')
-          for style in ('premium','sport','modern','cockpit','ultra','carbon','hybrid'):
+          for style in ('premium','sport','modern','cockpit','ultra','carbon','hybrid','viking'):
               assert f'data-rush-style="{style}"' in styles_css
           assert 'data-theme=light' in styles_css and 'rush-os-lite' in styles_css
           assert '--cockpit-columns' in styles_css and 'data-cockpit-gauge' in styles_css and 'data-cockpit-music' in styles_css
@@ -627,7 +627,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 126" in gradle
+          assert "versionCode 127" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -862,7 +862,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/old-artifact
-          gh release download v9.0.3-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
+          gh release download v9.0.4-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
           OLD_APK=$(find /tmp/old-artifact -type f -name '*.apk' -print -quit)
           test -n "$OLD_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$OLD_APK" > /tmp/rush-previous-cert.txt
@@ -931,7 +931,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='126'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='127'" /tmp/rush-badging.txt
           fi
           unzip -tq "$APK"
           sha256sum "$APK"
@@ -1001,7 +1001,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-9.0.4-Diagnostic-Chile-Offline-APK
+          name: RushLauncher-9.0.5-Diagnostic-Chile-Offline-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -1033,7 +1033,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '9.0.4 Search Pro: TomTom fuzzy search with configured key, Photon countrywide bias, explicit Nominatim fallback, address number and interpolation labels, no TomTom query cache, request sequencing. Preserves 9.0.3 UI and OTA signature. Live search coverage and hardware validation pending.' --latest=false
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '9.0.5 Valhalla: optional eighth cockpit style with original Nordic bronze, iron, timber and interlace details; adaptive day/night and lightweight mode, no new image downloads. Preserves 9.0.4 search, map style, CAN states and OTA signature. Physical layout validation pending.' --latest=false
 
       - name: Limpiar material de firma
         if: always()
