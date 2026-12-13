@@ -22,7 +22,9 @@ final class OdinRealtime {
     private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(0,TimeUnit.SECONDS).build();
     private final OdinMusicMix musicMix;
     private volatile OdinMediaMic mediaMic;
-    private final ArrayBlockingQueue<byte[]> output=new ArrayBlockingQueue<>(100);
+    private static final class AudioChunk{final int epoch;final byte[] bytes;AudioChunk(int e,byte[] b){epoch=e;bytes=b;}}
+    private final ArrayBlockingQueue<AudioChunk> output=new ArrayBlockingQueue<>(100);
+    private final Object playbackLock=new Object();
     private volatile WebSocket ws;
     private volatile AudioRecord recorder;
     private volatile AudioTrack player;
@@ -85,7 +87,7 @@ final class OdinRealtime {
                     String item=e.optString("item_id");
                     if(!item.equals(outputItem)){outputItem=item;AudioTrack p=player;outputStart=p==null?0:Integer.toUnsignedLong(p.getPlaybackHeadPosition());outputFrames=0;h.post(()->{if(!closed)status.accept("Odín respondiendo…");});}
                     byte[] pcm=Base64.decode(e.getString("delta"),Base64.DEFAULT);outputFrames+=pcm.length/2;
-                    if(!output.offer(pcm))h.post(()->fail("Odín: audio saturado. Reinicia la conversación."));
+                    if(!output.offer(new AudioChunk(epoch.get(),pcm)))h.post(()->fail("Odín: audio saturado. Reinicia la conversación."));
                     break;
                 case "response.function_call_arguments.done":
                     h.post(()->function(e));break;
@@ -126,16 +128,18 @@ final class OdinRealtime {
             int stamp=epoch.get();long written=0;
             try{
                 while(!closed){
-                    byte[] bytes=output.poll(120,TimeUnit.MILLISECONDS);AudioTrack p=player;if(p==null)break;
+                    AudioChunk chunk=output.poll(120,TimeUnit.MILLISECONDS);AudioTrack p=player;if(p==null)break;
+                    byte[] bytes=chunk==null?null:chunk.bytes;
                     int now=epoch.get();if(now!=stamp){stamp=now;written=0;}
                     if(bytes==null){
                         if(written>Integer.toUnsignedLong(p.getPlaybackHeadPosition()))musicMix.hold();else musicMix.finish();
                         continue;
                     }
+                    if(chunk.epoch!=stamp)continue;
                     int at=0;
                     while(!closed&&stamp==epoch.get()&&at<bytes.length){
-                        musicMix.hold();
-                        int n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);
+                        int n;
+                        synchronized(playbackLock){if(closed||stamp!=epoch.get())break;musicMix.hold();n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);}
                         if(n<0)throw new IllegalStateException();
                         if(n==0){Thread.sleep(10);continue;}
                         at+=n;written+=n/2;
@@ -146,12 +150,13 @@ final class OdinRealtime {
         },"odin-speaker").start();
     }
     private void interrupt(){
-        epoch.incrementAndGet();output.clear();musicMix.finish();AudioTrack p=player;String id=outputItem;outputItem=null;
+        synchronized(playbackLock){epoch.incrementAndGet();output.clear();musicMix.finish();AudioTrack p=player;String id=outputItem;outputItem=null;
         if(p!=null)try{
             long frames=Math.max(0,Integer.toUnsignedLong(p.getPlaybackHeadPosition())-outputStart);
             p.pause();p.flush();p.play();
             if(id!=null&&frames<outputFrames)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",Math.min(frames,outputFrames)*1000/RATE));
         }catch(Exception ignored){}
+        }
     }
     void beforeVolumeChange(){musicMix.finish();}
     private void fail(String msg){if(closed)return;status.accept(msg);close();}

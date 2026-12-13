@@ -353,6 +353,7 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean startupForeground=false;
     private boolean startupInterrupted=false;
     private String startupOpenStatus="Pendiente";
+    private boolean startupWakeDeferred;
     private long lastScreenOff=0L;
     private volatile long lastCoreObd=0L,lastCoreCan=0L;
     private volatile String coreObdStatus="Sin conexión",coreNmeaStatus="Sin conexión";
@@ -385,6 +386,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(spotifyConnect==null||isFinishing()||isDestroyed()||!startupPrefs().getBoolean("music",true))return;
         boolean installed=spotifyInstalled(),active=startupAudioActive(),open=startupPrefs().getBoolean("openSpotify",true);
         boolean projection=startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted;
+        if(localSpotifyEnabled()&&!startupForeground){startupWakeDeferred=true;startupOpenStatus="Spotify Local pendiente hasta volver a Rush";sendStartupSettings();return;}
         if(localSpotifyEnabled()&&installed&&startupForeground&&!projection){startupOpenStatus="Modo Spotify Local";sendStartupSettings();if(active){spotifyConnect.reportAutomaticStartup("Ya hay audio activo; se conserva.");return;}localSpotify().start(true);return;}
         if(RushMediaStartup.shouldOpenSpotify(open,startupForeground,installed,active,projection)){
             openSpotifyForStartup();
@@ -436,13 +438,14 @@ public class MainActivity extends Activity implements LocationListener {
         if(!startupForeground||!pageLoaded||isFinishing()||isDestroyed())return;
         Intent incoming=getIntent();if(incoming!=null&&incoming.getData()!=null)return;
         loadStartupBoot();startupRanInProcess=true;
+        if(startupWakeDeferred){startupWakeDeferred=false;if(startupPrefs().getBoolean("music",true)){mainHandler.removeCallbacks(startupMusic);startSpotifyAutomatically(true);}}
         // Only actual dispatch consumes the boot slot. Pausing before dispatch permits foreground rescheduling.
         mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
         if(startupPrefs().getBoolean("music",true)&&!mediaStartup.done("music"))mainHandler.postDelayed(startupMusic,3500L);
         if(!startupInterrupted&&startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection"))mainHandler.postDelayed(startupProjection,15000L);
     }
     private void cancelPendingStartupMusic(){
-        mainHandler.removeCallbacks(startupMusic);loadStartupBoot();if(!mediaStartup.done("music"))claimStartup("music");
+        startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);loadStartupBoot();if(!mediaStartup.done("music"))claimStartup("music");
         if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();
     }
     @Override public void onUserInteraction(){
@@ -453,7 +456,7 @@ public class MainActivity extends Activity implements LocationListener {
             long now=android.os.SystemClock.elapsedRealtime();
             if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
                 lastScreenOff=now;if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
-                if(spotifyConnect!=null)spotifyConnect.cancelStartup();
+                if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();startupWakeDeferred=false;
             }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
                 long gap=lastScreenOff==0?0:now-lastScreenOff;lastScreenOff=0;
                 if(!pageLoaded)return;
@@ -802,7 +805,7 @@ public class MainActivity extends Activity implements LocationListener {
             }
         });
         if (spotifyConnect.handles(getIntent().getData())) {
-            spotifyConnect.handleRedirect(getIntent());
+            spotifyConnect.handleRedirect(getIntent());getIntent().setData(null);
         }
         externalNmea = new ExternalNmeaGps(new ExternalNmeaGps.Listener() {
             @Override public void onStatus(String status) {
@@ -3014,7 +3017,7 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (spotifyConnect != null) spotifyConnect.handleRedirect(intent);
+        if (spotifyConnect != null&&spotifyConnect.handles(intent.getData())){spotifyConnect.handleRedirect(intent);intent.setData(null);}
         dispatchExternalNavigation();
     }
 
@@ -3241,7 +3244,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.5");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.6");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3287,6 +3290,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}
         @JavascriptInterface public void voiceCancel(){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",false).apply();if(voiceAssistant!=null)voiceAssistant.cancel();voiceState("Odín desactivado. Pulsa el micrófono para reactivar.");});}
         @JavascriptInterface public void odinConfigure(){runUi(()->configureOdin());}
+        @JavascriptInterface public boolean odinReadReplies(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("readReplies",true);}
+        @JavascriptInterface public void odinSetReadReplies(boolean enabled){getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("readReplies",enabled).apply();}
         @JavascriptInterface public boolean odinMusicDuck(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("musicDuck",true);}
         @JavascriptInterface public void odinSetMusicDuck(boolean enabled){runUi(()->{
             getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("musicDuck",enabled).apply();
@@ -3322,7 +3327,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}
         @JavascriptInterface public void setStartupOption(String name,boolean enabled){
             runUi(()->{if("projection".equals(name)||"music".equals(name)||"wake".equals(name)||"openSpotify".equals(name)){
-                startupPrefs().edit().putBoolean(name,enabled).commit();if("music".equals(name)&&!enabled&&spotifyConnect!=null){mainHandler.removeCallbacks(startupMusic);spotifyConnect.cancelStartup();}sendStartupSettings();
+                startupPrefs().edit().putBoolean(name,enabled).commit();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();}sendStartupSettings();
             }});
         }
         @JavascriptInterface public void listStartupSpotify(){runUi(()->spotifyConnect.listStartupDevices());}
@@ -3358,7 +3363,7 @@ public class MainActivity extends Activity implements LocationListener {
             });
         }
         @JavascriptInterface public void spotifyClientId(String clientId) {
-            runUi(() -> {if(spotifyLocal!=null)spotifyLocal.disable();spotifyConnect.configure(clientId);sendStartupSettings();});
+            runUi(() -> {String id=clientId==null?"":clientId.trim();if(id.matches("[A-Za-z0-9]{32}")&&!id.equals(spotifyConnect.localClientId())){if(spotifyLocal!=null)spotifyLocal.disable();startupPrefs().edit().putBoolean("spotifyLocal",false).apply();}spotifyConnect.configure(clientId);sendStartupSettings();});
         }
         @JavascriptInterface public void spotifyConnect() {
             runUi(() -> spotifyConnect.connect());

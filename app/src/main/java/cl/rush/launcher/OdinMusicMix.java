@@ -9,7 +9,7 @@ final class OdinMusicMix {
     private final Context context;
     private final AudioManager audio;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private boolean speaking,mutated,closed;
+    private boolean speaking,mutated,closed,userChanged;
     private int original,applied;
     private final Runnable expiry=()->finish();
     OdinMusicMix(Context c){context=c.getApplicationContext();audio=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);}
@@ -17,8 +17,8 @@ final class OdinMusicMix {
         if(closed)return;
         handler.removeCallbacks(expiry);
         handler.postDelayed(expiry,2500);
-        if(speaking)return;
-        speaking=true;
+        if(speaking){if(mutated&&audio!=null)try{if(audio.getStreamVolume(AudioManager.STREAM_MUSIC)!=applied){mutated=false;userChanged=true;}}catch(RuntimeException ignored){}return;}
+        speaking=true;userChanged=false;
         if(audio==null||!context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("musicDuck",true))return;
         try{
             if(audio.isVolumeFixed()||audio.getMode()!=AudioManager.MODE_NORMAL||!audio.isMusicActive())return;
@@ -36,7 +36,7 @@ final class OdinMusicMix {
         if(mutated&&audio!=null){
             try{
                 int current=audio.getStreamVolume(AudioManager.STREAM_MUSIC);
-                if(OdinVolumePolicy.restore(original,applied,current))
+                if(!userChanged&&OdinVolumePolicy.restore(original,applied,current))
                     audio.setStreamVolume(AudioManager.STREAM_MUSIC,original,0);
             }catch(RuntimeException ignored){}
         }

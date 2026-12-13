@@ -20,42 +20,51 @@ final class RushSpotifyLocal {
     private boolean connecting,closed,foreground;
     private int generation,operation;
     private Runnable timeout;
+    private boolean authorizing;
+    private Runnable authorizedAction;
+    private final RushPendingAction<Runnable> pending=new RushPendingAction<>();
+    private long now(){return android.os.SystemClock.elapsedRealtime();}
+    private final Runnable reconnect=()->pump();
+    private final Runnable backgroundClose=()->{if(!foreground&&!connecting&&!pending.pending(now()))disconnect();};
     RushSpotifyLocal(Activity a,SpotifyConnectClient web,Consumer<String> status){activity=a;this.web=web;this.status=status;}
     boolean enabled(){return activity.getSharedPreferences("rush_startup_v1",0).getBoolean("spotifyLocal",false);}
     private void show(String s){if(!closed)status.accept(s);}
     boolean ready(){return remote!=null&&remote.isConnected();}
-    void foreground(boolean value){foreground=value;if(!value){h.postDelayed(()->{if(!foreground&&!connecting)disconnect();},20000);}}
-    void authorize(){connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");});}
+    void foreground(boolean value){foreground=value;h.removeCallbacks(backgroundClose);if(value)pump();else h.postDelayed(backgroundClose,45000);}
+    void authorize(){disconnect();connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");});}
     void disable(){activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",false).apply();disconnect();show("Spotify Local desactivado.");}
-    void cancelPlayback(){operation++;}
+    void cancelPlayback(){operation++;pending.clear();h.removeCallbacks(reconnect);}
+    private void submit(boolean automatic,Runnable task){if(closed||!enabled())return;if(pending.offer(task,automatic,now()))pump();}
+    private void pump(){if(closed||connecting||!pending.pending(now()))return;if(ready()){Runnable task=pending.take(now());if(task!=null)task.run();return;}if(!foreground){show("Spotify Local pendiente hasta volver a Rush.");return;}connect(false,null);}
+    private void failed(String message){connecting=false;authorizing=false;authorizedAction=null;if(timeout!=null)h.removeCallbacks(timeout);generation++;show(message);if(pending.retry(now())){h.removeCallbacks(reconnect);h.postDelayed(reconnect,2500);}else pending.clear();}
     private void connect(boolean auth,Runnable readyAction){
         if(closed)return;
         String id=web.localClientId();
         if(!id.matches("[A-Za-z0-9]{32}")){show("Guarda primero el Client ID en Música.");return;}
-        if(ready()){readyAction.run();return;}
+        if(ready()){if(readyAction!=null)readyAction.run();else pump();return;}
         if(!foreground){show("Abre Rush para conectar Spotify Local.");return;}
-        if(connecting){show("Spotify Local conectando; espera el resultado.");return;}
-        if(!SpotifyAppRemote.isSpotifyInstalled(activity)){show("Instala Spotify oficial en Carlinkit.");return;}
-        connecting=true;int ticket=++generation;show(auth?"Autoriza Rush en Spotify…":"Conectando Spotify Local…");
-        timeout=()->{if(ticket==generation&&connecting){disconnect();show("Spotify Local sin respuesta. Abre Spotify y prueba autorizar.");}};
-        h.postDelayed(timeout,auth?60000:20000);
+        if(connecting)return;
+        if(!SpotifyAppRemote.isSpotifyInstalled(activity)){pending.clear();show("Instala Spotify oficial en Carlinkit.");return;}
+        connecting=true;authorizing=auth;authorizedAction=readyAction;int ticket=++generation;show(auth?"Autoriza Rush en Spotify…":"Conectando Spotify Local…");
+        timeout=()->{if(ticket==generation&&connecting)failed("Spotify Local sin respuesta. Reintentando si procede.");};
+        h.postDelayed(timeout,auth?60000:10000);
         try{
             ConnectionParams params=new ConnectionParams.Builder(id).setRedirectUri(SpotifyConnectClient.REDIRECT_URI).showAuthView(auth).build();
             SpotifyAppRemote.connect(activity,params,new Connector.ConnectionListener(){
                 public void onConnected(SpotifyAppRemote result){h.post(()->{
                     if(closed||ticket!=generation){SpotifyAppRemote.disconnect(result);return;}
-                    connecting=false;h.removeCallbacks(timeout);remote=result;show("Spotify Local conectado.");readyAction.run();
+                    connecting=false;authorizing=false;h.removeCallbacks(timeout);remote=result;Runnable callback=authorizedAction;authorizedAction=null;show("Spotify Local conectado.");if(callback!=null)callback.run();pump();
                 });}
                 public void onFailure(Throwable error){h.post(()->{
-                    if(closed||ticket!=generation)return;connecting=false;h.removeCallbacks(timeout);show("Spotify Local: "+error.getClass().getSimpleName()+". Revisa autorización, Client ID y SHA-1.");
+                    if(closed||ticket!=generation)return;failed("Spotify Local: "+error.getClass().getSimpleName()+". Revisa autorización, Client ID y SHA-1.");
                 });}
             });
-        }catch(RuntimeException ex){connecting=false;h.removeCallbacks(timeout);show("No se pudo conectar Spotify Local.");}
+        }catch(RuntimeException ex){failed("No se pudo conectar Spotify Local.");}
     }
     void start(boolean automatic){
-        if(!enabled())return;
+        if(!enabled()||(automatic&&pending.pending(now())&&!pending.automatic()))return;
         final int op=++operation;
-        connect(false,()->{
+        submit(automatic,()->{
             if(op!=operation||!ready())return;
             SpotifyAppRemote r=remote;
             r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
@@ -75,7 +84,7 @@ final class RushSpotifyLocal {
                     r.getPlayerApi().getPlayerState().setResultCallback(latest->h.post(()->{
                         if(op!=operation||remote!=r||!ready())return;
                         if(automatic&&!latest.isPaused){show("Spotify ya reproduce; se conserva la canción.");return;}
-                        r.getPlayerApi().play(uri).setResultCallback(ok->h.post(()->{web.localFavoritePlayed(uri);show("Spotify Local: favorita aleatoria iniciada.");}))
+                        r.getPlayerApi().play(uri).setResultCallback(ok->h.post(()->{web.localFavoritePlayed(uri);if(op==operation)show("Spotify Local: favorita aleatoria iniciada.");}))
                             .setErrorCallback(e->h.post(()->show("Spotify Local no pudo reproducir la favorita: "+e.getClass().getSimpleName())));
                     })).setErrorCallback(e->show("No se pudo verificar reproducción local."));
                 }));
@@ -86,7 +95,7 @@ final class RushSpotifyLocal {
     void command(String cmd){
         if(!enabled())return;
         int op=++operation;
-        connect(false,()->{
+        submit(false,()->{
             if(op!=operation||!ready())return;
             switch(cmd){
                 case "play":result(remote.getPlayerApi().resume(),"Spotify Local: reproducir");break;
@@ -97,7 +106,7 @@ final class RushSpotifyLocal {
             }
         });
     }
-    void seek(long millis){if(millis<0||!enabled())return;int op=++operation;connect(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
-    void disconnect(){generation++;operation++;connecting=false;if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
+    void seek(long millis){if(millis<0||!enabled())return;int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
+    void disconnect(){generation++;cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
     void close(){closed=true;disconnect();h.removeCallbacksAndMessages(null);}
 }

@@ -4,8 +4,8 @@ var $=function(id){return document.getElementById(id)},R=window.Rush;
 if(!$('rushVoiceMic'))return;
 var toast=$('rushVoiceToast'),settings=$('rushVoiceSettingsStatus'),read=$('rushVoiceRead');
 var timer=null,lastFix=null,lastFixMeta=null,guardian=null,guardianAt=0,trip=null,tripAt=0;
-try{read.checked=localStorage.getItem('rush_voice_read')!=='no'}catch(e){read.checked=true}
-read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no')}catch(e){}};
+try{read.checked=R&&R.odinReadReplies?R.odinReadReplies():localStorage.getItem('rush_voice_read')!=='no'}catch(e){read.checked=true}
+read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no');if(R&&R.odinSetReadReplies)R.odinSetReadReplies(read.checked)}catch(e){}};
 function status(msg){
  msg=String(msg||'').slice(0,280);
  if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
