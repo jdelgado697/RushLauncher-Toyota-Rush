@@ -30,6 +30,7 @@ final class RushVoiceAssistant {
     }
     private void bundledFailure(boolean explicit,String message){bundledFailed=true;show(message);h.removeCallbacks(recoverLocal);h.postDelayed(recoverLocal,Math.min(60000L,3000L*(++bundledFailures)));if(explicit)listen(true);}
     private boolean background;
+    boolean isSpeaking(){return talking||cloud!=null;}
     void backgroundMode(boolean value){if(background==value)return;background=value;finishRecognition();activeUntil=0;if(value){closeCloud();stopSpeech();}if(armed&&!navBlocked)schedule(400);}
     private boolean strictWake(){return background||context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("strictWake",false);}
     private long windowMillis(){return 1000L*OdinVoiceQuality.windowSeconds(context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getInt("windowSeconds",45));}

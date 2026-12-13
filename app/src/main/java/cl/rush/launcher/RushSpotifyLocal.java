@@ -21,6 +21,10 @@ final class RushSpotifyLocal {
     private int generation,operation;
     private Runnable timeout;
     private boolean authorizing;
+    private boolean manualInFlight;
+    private final Runnable manualExpiry=this::expireManual;
+    private void expireManual(){manualInFlight=false;}
+    private void markManual(){manualInFlight=true;h.removeCallbacks(manualExpiry);h.postDelayed(manualExpiry,45000);}
     private Runnable authorizedAction;
     private final RushPendingAction<Runnable> pending=new RushPendingAction<>();
     private long now(){return android.os.SystemClock.elapsedRealtime();}
@@ -30,17 +34,17 @@ final class RushSpotifyLocal {
     boolean enabled(){return activity.getSharedPreferences("rush_startup_v1",0).getBoolean("spotifyLocal",false);}
     private void show(String s){if(!closed)status.accept(s);}
     boolean ready(){return remote!=null&&remote.isConnected();}
-    void foreground(boolean value){foreground=value;h.removeCallbacks(backgroundClose);if(value)pump();else h.postDelayed(backgroundClose,45000);}
+    void foreground(boolean value){if(foreground==value)return;foreground=value;h.removeCallbacks(backgroundClose);if(value)pump();else h.postDelayed(backgroundClose,45000);}
     void authorize(){disconnect();connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");});}
     void disable(){activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",false).apply();disconnect();show("Spotify Local desactivado.");}
-    void cancelPlayback(){operation++;pending.clear();h.removeCallbacks(reconnect);}
+    void cancelPlayback(){operation++;pending.clear();h.removeCallbacks(reconnect);h.removeCallbacks(manualExpiry);manualInFlight=false;}
     private void submit(boolean automatic,Runnable task){if(closed||!enabled())return;if(pending.offer(task,automatic,now()))pump();}
     private void pump(){if(closed||connecting||!pending.pending(now()))return;if(ready()){Runnable task=pending.take(now());if(task!=null)task.run();return;}if(!foreground){show("Spotify Local pendiente hasta volver a Rush.");return;}connect(false,null);}
     private void failed(String message){connecting=false;authorizing=false;authorizedAction=null;if(timeout!=null)h.removeCallbacks(timeout);generation++;show(message);if(pending.retry(now())){h.removeCallbacks(reconnect);h.postDelayed(reconnect,2500);}else pending.clear();}
     private void connect(boolean auth,Runnable readyAction){
         if(closed)return;
         String id=web.localClientId();
-        if(!id.matches("[A-Za-z0-9]{32}")){show("Guarda primero el Client ID en Música.");return;}
+        if(!id.matches("[A-Za-z0-9]{32}")){pending.clear();show("Guarda primero el Client ID en Música.");return;}
         if(ready()){if(readyAction!=null)readyAction.run();else pump();return;}
         if(!foreground){show("Abre Rush para conectar Spotify Local.");return;}
         if(connecting)return;
@@ -62,7 +66,8 @@ final class RushSpotifyLocal {
         }catch(RuntimeException ex){failed("No se pudo conectar Spotify Local.");}
     }
     void start(boolean automatic){
-        if(!enabled()||(automatic&&pending.pending(now())&&!pending.automatic()))return;
+        if(!enabled()||(automatic&&(manualInFlight||pending.pending(now())&&!pending.automatic())))return;
+        if(!automatic)markManual();
         final int op=++operation;
         submit(automatic,()->{
             if(op!=operation||!ready())return;
@@ -93,7 +98,7 @@ final class RushSpotifyLocal {
     }
     private void result(CallResult<Empty> call,String message){call.setResultCallback(x->h.post(()->show(message))).setErrorCallback(e->h.post(()->show("Spotify Local rechazó la orden: "+e.getClass().getSimpleName())));}
     void command(String cmd){
-        if(!enabled())return;
+        if(!enabled())return;markManual();
         int op=++operation;
         submit(false,()->{
             if(op!=operation||!ready())return;
@@ -106,7 +111,7 @@ final class RushSpotifyLocal {
             }
         });
     }
-    void seek(long millis){if(millis<0||!enabled())return;int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
+    void seek(long millis){if(millis<0||!enabled())return;markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
     void disconnect(){generation++;cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
     void close(){closed=true;disconnect();h.removeCallbacksAndMessages(null);}
 }

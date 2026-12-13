@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import java.lang.ref.WeakReference;
 
 /** Foreground microphone lease for the existing, single activity-owned voice engine.
@@ -21,6 +23,13 @@ public final class OdinContinuityService extends Service {
     private static WeakReference<MainActivity> owner=new WeakReference<>(null);
     private static long generation;
     private long lease=-1;
+    private final Handler guard=new Handler(Looper.getMainLooper());
+    private final Runnable checkLease=this::verifyLease;
+    private void verifyLease(){
+        MainActivity a=owner.get();if(lease!=generation||a==null){stopSelf();return;}
+        if(!a.odinContinuityRequested()||!notificationAllowed(this)){++generation;owner.clear();a.odinContinuityEnded(false);stopForeground(true);stopSelf();return;}
+        guard.postDelayed(checkLease,2000);
+    }
     static boolean notificationAllowed(Context c){
         NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
         if(nm==null||!nm.areNotificationsEnabled())return false;
@@ -58,10 +67,10 @@ public final class OdinContinuityService extends Service {
                 .addAction(new Notification.Action.Builder(null,"Detener Odín",stop).build()).build();
             if(Build.VERSION.SDK_INT>=30)startForeground(ID,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(ID,n);
-            lease=token;a.odinContinuityStarted();
+            lease=token;a.odinContinuityStarted();guard.removeCallbacks(checkLease);guard.postDelayed(checkLease,2000);
         }catch(RuntimeException e){++generation;owner.clear();a.odinContinuityEnded(false);stopSelf();}
         return START_NOT_STICKY;
     }
-    @Override public void onDestroy(){MainActivity a=owner.get();if(a!=null&&lease==generation){++generation;owner.clear();a.odinContinuityEnded(false);}stopForeground(true);super.onDestroy();}
+    @Override public void onDestroy(){guard.removeCallbacksAndMessages(null);MainActivity a=owner.get();if(a!=null&&lease==generation){++generation;owner.clear();a.odinContinuityEnded(false);}stopForeground(true);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }

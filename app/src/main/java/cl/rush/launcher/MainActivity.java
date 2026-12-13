@@ -165,6 +165,8 @@ public class MainActivity extends Activity implements LocationListener {
     private RushVoiceAssistant voiceAssistant;
     private static final int VOICE_PERMISSION_REQUEST=1103, ODIN_NOTIFICATION_PERMISSION=1109;
     private boolean odinLeaseRequested,odinLeaseActive;
+    private final Runnable odinLeaseTimeout=this::expireOdinLease;
+    private void expireOdinLease(){if(odinLeaseRequested&&!odinLeaseActive){stopOdinLease();if(!odinForeground()&&voiceAssistant!=null)voiceAssistant.cancel();voiceState("Odín: el servicio no confirmó inicio; vuelve a Rush para reintentar.");}}
     private boolean odinBackgroundEnabled(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("background",false);}
     private boolean odinInteractive(){android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);return pm==null||pm.isInteractive();}
     private boolean odinAlive(){return pageLoaded&&!activityClosing&&!isFinishing()&&!isDestroyed();}
@@ -175,17 +177,17 @@ public class MainActivity extends Activity implements LocationListener {
         if(odinLeaseRequested||!odinForeground()||!odinBackgroundEnabled()||!odinEnabled()||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return;
         if(!OdinContinuityService.notificationAllowed(this)){voiceState("Odín: permite notificaciones para escuchar en segundo plano.");odinContinuityState();return;}
         odinLeaseRequested=true;
-        try{OdinContinuityService.start(this);}catch(RuntimeException e){odinLeaseRequested=false;voiceState("Odín: Android no permitió la continuidad del micrófono.");}
+        try{OdinContinuityService.start(this);mainHandler.removeCallbacks(odinLeaseTimeout);mainHandler.postDelayed(odinLeaseTimeout,8000);}catch(RuntimeException e){odinLeaseRequested=false;voiceState("Odín: Android no permitió la continuidad del micrófono.");}
     }
-    private void stopOdinLease(){odinLeaseRequested=false;odinLeaseActive=false;OdinContinuityService.stop(this);odinContinuityState();}
+    private void stopOdinLease(){mainHandler.removeCallbacks(odinLeaseTimeout);odinLeaseRequested=false;odinLeaseActive=false;OdinContinuityService.stop(this);odinContinuityState();}
     void odinContinuityStarted(){
         if(!odinContinuityRequested()){stopOdinLease();return;}
-        odinLeaseActive=true;odinContinuityState();if(!navFocusHeld&&odinAvailable()){RushVoiceAssistant assistant=odin();assistant.backgroundMode(!startupForeground);assistant.arm();}
+        odinLeaseActive=true;mainHandler.removeCallbacks(odinLeaseTimeout);odinContinuityState();if(!navSpeechPriority&&odinAvailable()){RushVoiceAssistant assistant=odin();assistant.backgroundMode(!startupForeground);assistant.arm();}
     }
     void odinContinuityEnded(boolean userStop){
-        odinLeaseRequested=false;odinLeaseActive=false;
+        mainHandler.removeCallbacks(odinLeaseTimeout);odinLeaseRequested=false;odinLeaseActive=false;
         if(userStop)getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",false).putBoolean("background",false).apply();
-        if(userStop||!odinForeground()){if(voiceAssistant!=null)voiceAssistant.cancel();}
+        if(userStop||!odinForeground()||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){if(voiceAssistant!=null)voiceAssistant.cancel();}
         odinContinuityState();voiceState(userStop?"Odín detenido desde la notificación.":"Odín: continuidad detenida por Android.");
     }
     private void setOdinBackground(boolean enabled){
@@ -212,8 +214,8 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void voiceFeedback(String message){voiceState("Resultado: "+message);if(voiceAssistant!=null&&odinAvailable())voiceAssistant.read(message);}
     private void voiceAction(String action){
-        if(!odinAvailable()){voiceState("Resultado: Odín no está disponible.");return;}
-        if(!startupForeground&&!OdinContinuityPolicy.backgroundCommand(action)){voiceFeedback("Vuelve a Rush para esta acción.");return;}
+        if(!odinAvailable()||navSpeechPriority){voiceState("Resultado: Odín no está disponible durante la indicación GPS.");return;}
+        if(!OdinContinuityPolicy.canDispatch(true,navSpeechPriority,startupForeground,action)){voiceFeedback("Vuelve a Rush para esta acción.");return;}
         if(!startupForeground&&("play".equals(action)||"pause".equals(action)||"next".equals(action)||"previous".equals(action))){mediaKey(action);voiceState("Resultado: orden enviada al reproductor activo de Android.");return;}
         if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceFeedback("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
         switch(action){
@@ -238,7 +240,7 @@ public class MainActivity extends Activity implements LocationListener {
         return voiceAssistant;
     }
     private void armOdin(){
-        if(!odinForeground()||!odinEnabled()||navFocusHeld)return;
+        if(!odinForeground()||!odinEnabled()||navSpeechPriority)return;
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){voiceState("Odín: pulsa el micrófono una vez para conceder permiso.");return;}
         requestOdinLease();odin().arm();odinContinuityState();
     }
@@ -261,7 +263,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},VOICE_PERMISSION_REQUEST);return;
         }
-        if(navFocusHeld){voiceState("Odín: espera la indicación de navegación.");return;}
+        if(navSpeechPriority){voiceState("Odín: espera la indicación de navegación.");return;}
         getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",true).apply();
         requestOdinLease();odin().start();odinContinuityState();
     }
@@ -396,9 +398,14 @@ public class MainActivity extends Activity implements LocationListener {
         if(!startupForeground||startupInterrupted||isFinishing()||isDestroyed())return;
         if(startupPrefs().getBoolean("projection",false)&&claimStartup("projection"))launchAutoKit();
     };
+    private final Runnable startupMusicRetry=this::retryStartupMusic;
+    private void retryStartupMusic(){startupMusic.run();}
     private final Runnable startupMusic=()->{
         if(!startupForeground||isFinishing()||isDestroyed())return;
-        if(startupPrefs().getBoolean("music",true)&&spotifyConnect!=null&&claimStartup("music"))startSpotifyAutomatically(false);
+        if(!startupPrefs().getBoolean("music",true)||spotifyConnect==null)return;
+        if(voiceAssistant!=null&&voiceAssistant.isSpeaking()){mainHandler.postDelayed(startupMusicRetry,2500L);return;}
+        if(!localSpotifyEnabled()&&!spotifyConnect.voiceTargetConfigured()){startupOpenStatus="Pendiente de vincular Spotify";sendStartupSettings();return;}
+        if(claimStartup("music"))startSpotifyAutomatically(false);
     };
     private boolean spotifyInstalled(){
         try{return getPackageManager().getLaunchIntentForPackage("com.spotify.music")!=null;}catch(RuntimeException e){return false;}
@@ -472,14 +479,14 @@ public class MainActivity extends Activity implements LocationListener {
         if(!startupForeground||!pageLoaded||isFinishing()||isDestroyed())return;
         Intent incoming=getIntent();if(incoming!=null&&incoming.getData()!=null)return;
         loadStartupBoot();startupRanInProcess=true;
-        if(startupWakeDeferred){startupWakeDeferred=false;if(startupPrefs().getBoolean("music",true)){mainHandler.removeCallbacks(startupMusic);startSpotifyAutomatically(true);}}
+        if(startupWakeDeferred){startupWakeDeferred=false;if(startupPrefs().getBoolean("music",true)){mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);startSpotifyAutomatically(true);}}
         // Only actual dispatch consumes the boot slot. Pausing before dispatch permits foreground rescheduling.
-        mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+        mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);mainHandler.removeCallbacks(startupProjection);
         if(startupPrefs().getBoolean("music",true)&&!mediaStartup.done("music"))mainHandler.postDelayed(startupMusic,3500L);
         if(!startupInterrupted&&startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection"))mainHandler.postDelayed(startupProjection,15000L);
     }
     private void cancelPendingStartupMusic(){
-        startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);loadStartupBoot();if(!mediaStartup.done("music"))claimStartup("music");
+        startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);loadStartupBoot();if(!mediaStartup.done("music"))claimStartup("music");
         if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();
     }
     @Override public void onUserInteraction(){
@@ -489,7 +496,7 @@ public class MainActivity extends Activity implements LocationListener {
         @Override public void onReceive(Context context,Intent intent){
             long now=android.os.SystemClock.elapsedRealtime();
             if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
-                lastScreenOff=now;stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+                lastScreenOff=now;stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);mainHandler.removeCallbacks(startupProjection);
                 if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();startupWakeDeferred=false;
             }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
                 long gap=lastScreenOff==0?0:now-lastScreenOff;lastScreenOff=0;
@@ -497,7 +504,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(startupForeground){connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();armOdin();}
                 if(gap>=90000L&&startupRanInProcess&&startupPrefs().getBoolean("wake",true)
                     &&startupPrefs().getBoolean("music",true)&&spotifyConnect!=null){
-                    mainHandler.removeCallbacks(startupMusic);if(!mediaStartup.done("music"))claimStartup("music");
+                    mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);if(!mediaStartup.done("music"))claimStartup("music");
                     startSpotifyAutomatically(true);
                 }else if(startupForeground)scheduleVehicleStartup();
             }
@@ -616,6 +623,7 @@ public class MainActivity extends Activity implements LocationListener {
     private Runnable navSpeechDeadline=null;
     private String navFallbackType=null,navFallbackModifier=null;private double navFallbackMeters=0;
     private boolean navFocusHeld = false;
+    private boolean navSpeechPriority=false;
     private String pendingNavSpeech = null;
     private WebView webView;
     private LocationManager locationManager;
@@ -934,7 +942,7 @@ public class MainActivity extends Activity implements LocationListener {
             @Override
             public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
                 if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
-                pageLoaded=false;stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+                pageLoaded=false;stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);mainHandler.removeCallbacks(startupProjection);
                 setNavigationSessionActive(false);pauseNavigationSensors();if(rushUpdater!=null)rushUpdater.pause();if(spotifyConnect!=null){spotifyConnect.cancelStartup();spotifyConnect.pause();}
                 // Renderer is unusable. Do not reload the active route silently.
                 if(view==webView){
@@ -2560,6 +2568,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     // Voz 4.20.5: audio multimedia, test de ruta y diagnóstico TTS/audio separado.
     private void acquireNavigationAudioFocus(){
+        navSpeechPriority=true;
         if(voiceAssistant!=null)voiceAssistant.navigationPriority();
         if(!navVoiceDuck||navFocusHeld)return;
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
@@ -2571,12 +2580,10 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ignored){}
     }
     private void releaseNavigationAudioFocus(){
+        navSpeechPriority=false;
+        if(navFocusHeld){navFocusHeld=false;AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);if(audio!=null)try{audio.abandonAudioFocus(navAudioFocusListener);}catch(Exception ignored){}}
         if(voiceAssistant!=null)voiceAssistant.navigationFinished();
-        if(!navFocusHeld)return;
-        navFocusHeld=false;
-        AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
-        if(audio!=null)try{audio.abandonAudioFocus(navAudioFocusListener);}
-            catch(Exception ignored){}
+        if(odinAvailable()){if(startupForeground)armOdin();else if(odinLeaseActive){RushVoiceAssistant assistant=odin();assistant.backgroundMode(true);assistant.arm();}}
     }
     private void diagnoseNavigationAudio() {
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);
@@ -2970,7 +2977,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(recovery!=null)recovery.flush();nmeaRecovery.reset();obdRecovery.reset();
         if(voiceAssistant!=null){if(odinLeaseActive&&odinInteractive())voiceAssistant.backgroundMode(true);else voiceAssistant.cancel();}
         if(tripHistory!=null)tripHistory.checkpoint();
-        startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
+        startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);mainHandler.removeCallbacks(coreTick);
         if(rushUpdater!=null)rushUpdater.pause();
         stopCabinSensor();
         obdInForeground = false;
@@ -3011,7 +3018,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(recovery!=null)recovery.flush();
         if(voiceAssistant!=null){voiceAssistant.close();voiceAssistant=null;}
         if(tripHistory!=null){tripHistory.checkpoint();tripHistory=null;}
-        mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+        mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);mainHandler.removeCallbacks(startupProjection);
         if(coreReceiverRegistered){try{unregisterReceiver(coreScreenReceiver);}catch(Exception ignored){}coreReceiverRegistered=false;}
         if(rushUpdater!=null)rushUpdater.close();
         stopCabinSensor();
@@ -3279,7 +3286,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.9");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3371,13 +3378,13 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}
         @JavascriptInterface public void setStartupOption(String name,boolean enabled){
             runUi(()->{if("projection".equals(name)||"music".equals(name)||"wake".equals(name)||"openSpotify".equals(name)){
-                startupPrefs().edit().putBoolean(name,enabled).commit();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();}sendStartupSettings();
+                startupPrefs().edit().putBoolean(name,enabled).commit();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();}sendStartupSettings();
             }});
         }
         @JavascriptInterface public void listStartupSpotify(){runUi(()->spotifyConnect.listStartupDevices());}
         @JavascriptInterface public void selectStartupSpotify(String id){runUi(()->spotifyConnect.selectStartupDevice(id));}
         @JavascriptInterface public void testStartupSpotify(){runUi(()->{cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().start(false);else spotifyConnect.playRandomTopAtStart();});}
-        @JavascriptInterface public void authorizeSpotifyLocal(){runUi(()->{if(!startupForeground||!voiceStopped()){spotifyConnect.reportAutomaticStartup("Estaciona con lectura de velocidad reciente para autorizar.");return;}cancelPendingStartupMusic();localSpotify().authorize();});}
+        @JavascriptInterface public void authorizeSpotifyLocal(){runUi(()->{if(!startupForeground||!voiceStopped()){spotifyConnect.reportAutomaticStartup("Estaciona con lectura de velocidad reciente para autorizar.");return;}mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupMusicRetry);spotifyConnect.cancelStartup();localSpotify().authorize();});}
         @JavascriptInterface public void disableSpotifyLocal(){runUi(()->{localSpotify().disable();sendStartupSettings();});}
         @JavascriptInterface public void testSpotifyAutoOpen(){runUi(()->{
             if(!startupForeground||!voiceStopped()){startupOpenStatus="Estaciona y espera una lectura de velocidad para probar";sendStartupSettings();return;}

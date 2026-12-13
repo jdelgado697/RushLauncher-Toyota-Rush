@@ -3,6 +3,7 @@ package cl.rush.launcher;
 final class RushPendingAction<T>{
     private T action;private long deadline;private int attempts;private boolean automatic;
     boolean offer(T value,boolean auto,long now){
+        if(value==null)return false;
         if(action!=null&&now<deadline&&!automatic&&auto)return false;
         action=value;automatic=auto;deadline=now+45000;attempts=0;return true;
     }

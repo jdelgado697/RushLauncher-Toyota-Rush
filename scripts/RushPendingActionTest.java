@@ -3,6 +3,7 @@ public class RushPendingActionTest{
  static void check(boolean ok){if(!ok)throw new AssertionError();}
  public static void main(String[] args){
   RushPendingAction<String> p=new RushPendingAction<>();
+  check(!p.offer(null,true,0));check(!p.pending(0));
   check(p.offer("auto",true,0));check(p.offer("pause",false,1));
   check(!p.offer("auto",true,2));check(p.retry(3));check(p.retry(4));check(!p.retry(5));
   check("pause".equals(p.take(6)));check(p.take(7)==null);
