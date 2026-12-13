@@ -14,7 +14,8 @@ function phrase(step,d){
 }
 function allowed(stage,frequency){return stage==='short'||(stage==='near'&&frequency!=='short')}
 function adaptiveStage(distance,speed,previous,mode,frequency,wazeEarly){
- if(!Number.isFinite(distance)||distance<0||!Number.isFinite(speed)||speed<=5||previous==='short')return null;
+ if(!Number.isFinite(distance)||distance<0||!Number.isFinite(speed)||speed<=1||previous==='short')return null;
+ if(speed<=5)return distance<=35?'short':null;
  var v=Math.min(150,speed)/3.6,early=Math.min(500,Math.max(120,v*20)),near=Math.min(220,Math.max(35,v*8));
  if(mode==='waze'){
   if(distance<=85&&distance<=near)return 'short';

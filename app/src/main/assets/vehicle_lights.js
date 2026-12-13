@@ -27,7 +27,7 @@ function clock(){return performance.now()}
 function persistVerified(){try{localStorage.setItem(verifyKey,JSON.stringify(verified));return localStorage.getItem(verifyKey)===JSON.stringify(verified)}catch(e){return false}}
 function resetSignal(k){gates[k].reset();delete readings[k];delete lastValidAt[k];delete indicatorHighAt[k]}
 function resetAll(){SIGNALS.forEach(resetSignal);review={type:null,step:0}}
-function usable(k){return !!(profiles[k]&&verified[k]===policy.signature(profiles[k])&&!policy.conflict(k,profiles))}
+function usable(k){var sig=policy.signature(profiles[k]);return !!(sig&&verified[k]===sig&&!policy.conflict(k,profiles))}
 function stopped(){try{return native&&window.Rush.voiceIsStopped()===true}catch(e){return false}}
 function isSettings(){var panel=el('settingsPanel'),section=el('vehicleLightsSettings');return !!(panel&&!panel.hidden&&section&&!section.classList.contains('rush-os-filtered')&&!document.hidden)}
 function verificationText(){var node=el('vehicleLightsVerifyStatus');if(!node)return;
@@ -184,7 +184,7 @@ window.rushLightCanProfiles=function(saved){
  if(!saved||typeof saved!=='object')return;
  SIGNALS.forEach(function(type){
   var next=saved[type]&&typeof saved[type].id==='string'?saved[type]:null;
-  if(policy.signature(next)!==policy.signature(profiles[type])){resetSignal(type);review={type:null,step:0};}profiles[type]=next;
+  if(policy.signature(next)!==policy.signature(profiles[type])){resetSignal(type);gates[type]=new policy.Gate(!!(next&&next.pulse===true));review={type:null,step:0};}profiles[type]=next;
   if(verified[type]&&verified[type]!==policy.signature(next)){delete verified[type];persistVerified();}
  });
  syncCalibration();render();
@@ -206,7 +206,7 @@ window.rushLightCanEvent=function(event){
    var hasValue=event.valid&&event.valid[signal]===true&&event.values&&typeof event.values[signal]==='boolean';
    if(!hasValue)return;
    if(!profiles[signal]||policy.conflict(signal,profiles)){resetSignal(signal);return}
-   var filtered=gates[signal].sample(event.values[signal],now);
+   var filtered=gates[signal].sample(event.values[signal],seq);
    if(filtered===null){delete readings[signal];delete lastValidAt[signal];return}
    readings[signal]=filtered;lastValidAt[signal]=now;
   });
@@ -251,6 +251,7 @@ if(verifyButton)verifyButton.onclick=function(){
 };
 window.RushVehicleLights={
  realStatus:function(){var out={};SIGNALS.forEach(function(k){out[k]=real(k)});return out;},
+ verifiedCount:function(){return SIGNALS.filter(usable).length;},
  refresh:render,
  onObdDisconnected:function(){
   resetAll();

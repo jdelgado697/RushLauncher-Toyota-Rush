@@ -22,3 +22,5 @@ assert.equal(v.adaptiveStage(190,100,'near','human','normal',false),'short');
 assert.equal(v.adaptiveStage(190,100,'short','human','normal',false),null);
 assert.equal(v.adaptiveStage(NaN,100,'','human','normal',false),null);
 console.log('8.2 adaptive speed timing and verified Waze windows passed');
+
+assert.equal(v.adaptiveStage(25,3,'','human','normal',false),'short');assert.equal(v.adaptiveStage(80,3,'','human','normal',false),null);assert.equal(v.adaptiveStage(15,0,'','human','normal',false),null);

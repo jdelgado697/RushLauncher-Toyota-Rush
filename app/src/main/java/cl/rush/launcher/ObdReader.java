@@ -351,6 +351,7 @@ public final class ObdReader {
                             pollFast(task,out,in,values);
                             lastEnginePoll=android.os.SystemClock.elapsedRealtime();
                             schedule.completed(task,lastEnginePoll);
+                            if("5E".equals(task))schedule.fuelResult(task,values.containsKey("5E"),lastEnginePoll);
                             data(snapshot(values,supported,known));
                         }
                         monitorConfigured=monitorLights(out,in,values,
@@ -445,6 +446,7 @@ public final class ObdReader {
             obj.put("speedSampleElapsedMs",obj.isNull("speed")?JSONObject.NULL:values.get("0DAt"));
             obj.put("rpmSampleElapsedMs",obj.isNull("rpm")?JSONObject.NULL:values.get("0CAt"));
             obj.put("coolantSampleElapsedMs",obj.isNull("coolant")?JSONObject.NULL:values.get("05At"));
+            obj.put("coolantAgeMs",obj.isNull("coolant")?JSONObject.NULL:now-values.get("05At"));
             obj.put("fuelLevelPct",values.containsKey("2F")?values.get("2F"):JSONObject.NULL);
             obj.put("ambientC",values.containsKey("46")?values.get("46"):JSONObject.NULL);
             obj.put("fuelLevelAgeMs",values.containsKey("2FAt")?now-values.get("2FAt"):JSONObject.NULL);
