@@ -78,26 +78,33 @@ final class OdinLocalSpeech {
         final float[] value=answer;h.post(()->{if(!closed&&ticket==generation.get())result.accept(value);else if(value!=null)java.util.Arrays.fill(value,0);});
     }
     private String verified(String raw,boolean wakeOnly,Result diagnostic,OdinVoiceWindow history){
-        String text=accepted(raw,wakeOnly,diagnostic);if(text.isEmpty()||!OdinVoiceProfile.enabled(context))return text;
+        String text=accepted(raw,wakeOnly,diagnostic);if(text.isEmpty())return text;
+        if(!OdinVoiceProfile.enabled(context)){diagnostic.accept("Etapa: reconocimiento aceptado · Voice ID desactivado");return text;}
         float[] audio=null,reference=null,candidate=null;
         try{
-            JSONArray words=new JSONObject(raw).getJSONArray("result");if(words.length()==0)return "";
+            JSONArray words=new JSONObject(raw).getJSONArray("result");if(words.length()==0){diagnostic.accept("Etapa: faltan tiempos de reconocimiento");return "";}
             audio=history.slice(words.getJSONObject(0).getDouble("start"),words.getJSONObject(words.length()-1).getDouble("end"));
-            reference=OdinVoiceProfile.load(context);candidate=speaker.embedding(context,audio);
+            if(audio==null){diagnostic.accept("Etapa: frase demasiado corta, larga o fuera del búfer · di Odín y una instrucción completa");return "";}
+            if(!OdinVoiceIdentity.enoughSpeech(audio)){diagnostic.accept("Etapa: voz insuficiente tras filtrado · habla cerca del micrófono");return "";}
+            reference=OdinVoiceProfile.load(context);if(reference==null){diagnostic.accept("Etapa: perfil cifrado no disponible · vuelve a registrar tu voz");return "";}
+            candidate=speaker.embedding(context,audio);if(candidate==null){diagnostic.accept("Etapa: modelo no obtuvo huella vocal · repite frase completa");return "";}
             double score=OdinVoiceIdentity.similarity(reference,candidate);boolean ok=score>=OdinVoiceIdentity.THRESHOLD;
-            diagnostic.accept("Perfil vocal: "+(ok?"voz aceptada":"voz rechazada o muestra insuficiente")+(score<0?"":" · similitud "+Math.round(score*100)+"%"));return ok?text:"";
+            diagnostic.accept("Perfil vocal: "+(ok?"voz aceptada":"voz rechazada")+(score<0?"":" · similitud "+Math.round(score*100)+"% (mínimo 60%)"));
+            diagnostic.accept(ok?"Etapa: propietario verificado":"Etapa: identidad no coincide · prueba en silencio; si persiste registra nuevamente");return ok?text:"";
         }catch(Exception|LinkageError e){diagnostic.accept("Perfil vocal: verificación no disponible; orden bloqueada.");return "";}
         finally{if(audio!=null)java.util.Arrays.fill(audio,0);if(reference!=null)java.util.Arrays.fill(reference,0);if(candidate!=null)java.util.Arrays.fill(candidate,0);}
     }
     private static String accepted(String raw,boolean wakeOnly,Result diagnostic){
         try{
             JSONObject result=new JSONObject(raw);String text=result.optString("text","").trim();if(text.isEmpty())return "";
-            if(wakeOnly&&OdinWake.afterWake(text)==null)return "";
+            if(wakeOnly&&OdinWake.afterWake(text)==null){diagnostic.accept("Etapa: voz detectada · falta palabra Odín");return "";}
+            diagnostic.accept("Transcripción: "+(text.length()>160?text.substring(0,160):text));
             JSONArray words=result.optJSONArray("result");if(words==null)return "";
             double[] conf=new double[words.length()];double sum=0;
             for(int i=0;i<conf.length;i++){JSONObject word=words.optJSONObject(i);if(word==null)return "";conf[i]=word.optDouble("conf",Double.NaN);sum+=conf[i];}
             boolean ok=OdinVoiceQuality.accepts(text,conf,wakeOnly);
             diagnostic.accept("Confianza: "+(conf.length==0||!Double.isFinite(sum)?"sin datos":Math.round(sum/conf.length*100)+"%")+" · "+(ok?"aceptada":"rechazada"));
+            if(!ok)diagnostic.accept("Etapa: confianza del reconocimiento insuficiente · repite despacio");
             return ok?text:"";
         }catch(Exception e){return "";}
     }

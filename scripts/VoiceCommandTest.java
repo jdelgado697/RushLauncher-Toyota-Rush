@@ -10,6 +10,10 @@ public class VoiceCommandTest {
   if(!"destination:gimnasio municipal de loncoche".equals(d)||!VoiceCommand.requiresStop(d))throw new AssertionError("Destination search safety");
   if(!"destination:manuel bulnes 271 loncoche".equals(VoiceCommand.parse("Busca destino Manuel Bulnes 271 Loncoche")))throw new AssertionError("Numbered voice search");
   if(!"".equals(VoiceCommand.parse("Busca destino")))throw new AssertionError("Empty destination");
+  if(!"volumedown".equals(VoiceCommand.parse("Oye Odín, bájale un poco al volumen")))throw new AssertionError("Natural volume");
+  if(!"next".equals(VoiceCommand.parse("Cámbiame la canción")))throw new AssertionError("Natural music");
+  if(!"play".equals(VoiceCommand.parse("Odín ponme música")))throw new AssertionError("Natural playback");
+  if(!"".equals(VoiceCommand.parse("No cambies la canción")))throw new AssertionError("Negation");
   System.out.println("Voice command tests passed");
  }
 }

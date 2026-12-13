@@ -176,8 +176,9 @@ final class OdinRealtime {
                 turnCapturing=false;if(closed)return;if(!allowed()){close();return;}
                 if(phrase.isEmpty()||audio==null){status.accept("IA protegida: sin turno vocal verificado");return;}
                 h.removeCallbacks(idle);h.postDelayed(idle,90000);
-                if(OdinWake.sleep(phrase)){close();return;}
-                String cmd=VoiceCommand.parse(phrase);
+                String wake=OdinWake.afterWake(phrase);String instruction=wake==null?phrase:wake;
+                if(OdinWake.sleep(instruction)){close();return;}
+                String cmd=VoiceCommand.parse(instruction);
                 if(!cmd.isEmpty()&&!OdinVerifiedTurn.readOnly(cmd)){status.accept("Comando: "+cmd);try{action.accept(cmd);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar comando local.");}return;}
                 send(obj("type","input_audio_buffer.clear"));
                 for(int at=0;at<audio.length;at+=9600){byte[] chunk=java.util.Arrays.copyOfRange(audio,at,Math.min(audio.length,at+9600));try{send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(chunk,Base64.NO_WRAP)));}finally{java.util.Arrays.fill(chunk,(byte)0);}}

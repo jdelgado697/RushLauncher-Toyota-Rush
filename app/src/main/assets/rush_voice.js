@@ -8,6 +8,8 @@ try{read.checked=R&&R.odinReadReplies?R.odinReadReplies():localStorage.getItem('
 read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no');if(R&&R.odinSetReadReplies)R.odinSetReadReplies(read.checked)}catch(e){}};
 function status(msg){
  msg=String(msg||'').slice(0,280);
+ if(msg.indexOf('Etapa: ')===0){if($('odinStage'))$('odinStage').textContent=msg;return}
+ if(msg.indexOf('Transcripción: ')===0){if($('odinTranscript'))$('odinTranscript').textContent=msg;return}
  if(msg.indexOf('IA protegida: ')===0){if($('odinProtectedCloudStatus'))$('odinProtectedCloudStatus').textContent=msg;return}
  if(msg.indexOf('Brain: ')===0){if($('odinBrainStatus'))$('odinBrainStatus').textContent=msg;return}
  if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
@@ -83,7 +85,7 @@ window.rushVoiceAction=function(action){
  default:status('Comando no admitido.');
  }
 };
-function listen(){if($('odinHeard'))$('odinHeard').textContent='Escuché: esperando frase';if($('odinCommand'))$('odinCommand').textContent='Comando: pendiente';if($('odinResult'))$('odinResult').textContent='Resultado: pendiente';if(!R||typeof R.voiceListen!=='function'){status('El asistente requiere la APK Android.');return}R.voiceListen()}
+function listen(){if($('odinStage'))$('odinStage').textContent='Etapa: iniciando prueba de micrófono';if($('odinTranscript'))$('odinTranscript').textContent='Transcripción: esperando';if($('odinHeard'))$('odinHeard').textContent='Escuché: esperando frase';if($('odinCommand'))$('odinCommand').textContent='Comando: pendiente';if($('odinResult'))$('odinResult').textContent='Resultado: pendiente';if(!R||typeof R.voiceListen!=='function'){status('El asistente requiere la APK Android.');return}R.voiceListen()}
 $('rushVoiceMic').onclick=listen;$('rushVoiceTest').onclick=listen;
 $('rushVoiceCancel').onclick=function(){if(R)R.voiceCancel()};
 if($('odinConfigure'))$('odinConfigure').onclick=function(){if(R&&R.odinConfigure)R.odinConfigure()};

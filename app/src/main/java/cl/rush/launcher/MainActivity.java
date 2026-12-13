@@ -214,16 +214,17 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void voiceFeedback(String message){voiceState("Resultado: "+message);if(voiceAssistant!=null&&odinAvailable())voiceAssistant.read(message);}
     private void voiceAction(String action){
-        if(!odinAvailable()||navSpeechPriority){voiceState("Resultado: Odín no está disponible durante la indicación GPS.");return;}
+        if(!odinAvailable()||navSpeechPriority){voiceState("Etapa: ejecución bloqueada · "+(navSpeechPriority?"prioridad GPS":"permiso, pantalla o continuidad"));voiceState("Resultado: Odín no está disponible para ejecutar en este momento.");return;}
         if(action!=null&&action.startsWith("brain:")){
             String proposed=action.substring(6);
             if(!OdinBrain.isMedia(proposed)||!startupForeground||!voiceStopped()){voiceFeedback("Para una orden inferida, usa el comando exacto o estaciona para confirmar.");return;}
-            if(voiceAssistant!=null)voiceAssistant.cancel();
-            new android.app.AlertDialog.Builder(this).setTitle("Odín Brain · confirmar").setMessage("Entendí que quieres "+OdinBrain.label(proposed)+". ¿Es correcto?").setNegativeButton("Cancelar",(d,w)->armOdin()).setPositiveButton("Confirmar",(d,w)->{if(odinForeground()&&odinAvailable()&&voiceStopped()&&!navSpeechPriority){voiceAction(proposed);}armOdin();}).setOnCancelListener(d->armOdin()).show();return;
+            if(voiceAssistant!=null)voiceAssistant.holdConfirmation();
+            new android.app.AlertDialog.Builder(this).setTitle("Odín Brain · confirmar").setMessage("Entendí que quieres "+OdinBrain.label(proposed)+". ¿Es correcto?").setNegativeButton("Cancelar",(d,w)->resumeOdinConfirmation()).setPositiveButton("Confirmar",(d,w)->{if(odinForeground()&&odinAvailable()&&voiceStopped()&&!navSpeechPriority){voiceAction(proposed);}resumeOdinConfirmation();}).setOnCancelListener(d->resumeOdinConfirmation()).show();return;
         }
         if(!OdinContinuityPolicy.canDispatch(true,navSpeechPriority,startupForeground,action)){voiceFeedback("Vuelve a Rush para esta acción.");return;}
         if(!startupForeground&&("play".equals(action)||"pause".equals(action)||"next".equals(action)||"previous".equals(action))){mediaKey(action);voiceState("Resultado: orden enviada al reproductor activo de Android.");return;}
         if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceFeedback("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
+        voiceState("Etapa: orden autorizada · "+action);
         switch(action){
             case "volumeup":case "volumedown":
                 if(voiceAssistant!=null)voiceAssistant.beforeVolumeChange();
@@ -235,10 +236,11 @@ public class MainActivity extends Activity implements LocationListener {
             case "openautokit":launchAutoKit();return;
             case "favorite": cancelPendingStartupMusic();if(localSpotifyEnabled()){localSpotify().start(false);return;}if(spotifyConnect==null||!spotifyConnect.voiceTargetConfigured()){voiceFeedback("Vincula Spotify y selecciona tu dispositivo en Smart Start para reproducir favoritas.");return;}spotifyConnect.playRandomTopAtStart();voiceState("Resultado: solicitando favoritas a Spotify.");return;
             case "next":case "previous":case "pause":case "play":
-                cancelPendingStartupMusic();if(localSpotifyEnabled()){localSpotify().command(action);return;}if(spotifyConnect!=null&&spotifyConnect.voiceTargetConfigured()){voiceState("Resultado: solicitando comando a Spotify.");spotifyConnect.voiceCommand(action);}else{mediaKey(action);voiceState("Resultado: comando multimedia enviado al reproductor activo de Android.");}return;
+                cancelPendingStartupMusic();if(localSpotifyEnabled()){voiceState("Resultado: enviando comando a Spotify Local.");localSpotify().command(action);return;}if(spotifyConnect!=null&&spotifyConnect.voiceTargetConfigured()){voiceState("Resultado: solicitando comando a Spotify.");spotifyConnect.voiceCommand(action);}else{mediaKey(action);voiceState("Resultado: comando multimedia enviado al reproductor activo de Android.");}return;
             default:javascript("if(window.rushVoiceAction)window.rushVoiceAction("+JSONObject.quote(action)+");");
         }
     }
+    private void resumeOdinConfirmation(){if(voiceAssistant!=null)voiceAssistant.releaseConfirmation();if(odinForeground()&&odinEnabled())armOdin();}
     private boolean odinEnabled(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("enabled",true);}
     private boolean odinForeground(){return startupForeground&&odinAlive()&&odinInteractive();}
     private RushVoiceAssistant odin(){
@@ -3301,7 +3303,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.5");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.6");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
