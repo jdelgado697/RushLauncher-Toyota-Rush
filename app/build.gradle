@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 141
-        versionName '10.0.0-RushOTA'
+        versionCode 142
+        versionName '11.0.0-RushOTA'
     }
 
     buildFeatures { aidl true }
@@ -56,6 +56,7 @@ android {
 // Proveedor TLS actualizado mediante Google Play Services cuando está disponible.
 // No cambia los certificados de confianza ni permite conexiones inseguras.
 dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.android.gms:play-services-base:18.11.1'
     implementation 'org.maplibre.gl:android-sdk:13.7.1'

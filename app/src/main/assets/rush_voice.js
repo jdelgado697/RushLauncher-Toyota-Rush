@@ -4,11 +4,11 @@ var $=function(id){return document.getElementById(id)},R=window.Rush;
 if(!$('rushVoiceMic'))return;
 var toast=$('rushVoiceToast'),settings=$('rushVoiceSettingsStatus'),read=$('rushVoiceRead');
 var timer=null,lastFix=null,lastFixMeta=null,guardian=null,guardianAt=0,trip=null,tripAt=0;
-try{read.checked=localStorage.getItem('rush_voice_read')==='yes'}catch(e){}
+try{read.checked=localStorage.getItem('rush_voice_read')!=='no'}catch(e){read.checked=true}
 read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no')}catch(e){}};
 function status(msg){
  msg=String(msg||'').slice(0,280);
- settings.textContent=msg;toast.textContent=msg;toast.hidden=false;
+ settings.textContent=msg;toast.textContent=msg;toast.hidden=false; $('rushVoiceMic').setAttribute('aria-label',msg); $('rushVoiceMic').title=msg; $('rushVoiceMic').style.color=/desactivado|cerrado|no disponible|permiso/i.test(msg)?'':'#36d5a0';
  if(timer)clearTimeout(timer);timer=setTimeout(function(){toast.hidden=true},8500);
 }
 window.rushVoiceStatus=status;
@@ -25,7 +25,7 @@ function places(){var home=place('home'),work=place('work');$('rushVoicePlaces')
 function respond(msg){
  status(msg);
  var active=window.RushHomeNavigation&&window.RushHomeNavigation.isActive();
- if(read.checked&&!active&&R&&typeof R.voiceRead==='function')R.voiceRead(msg.slice(0,180));
+ if(R&&typeof R.voiceRead==='function')R.voiceRead(msg.slice(0,280));
 }
 function format(n,d,unit){return typeof n==='number'&&Number.isFinite(n)?n.toFixed(d)+' '+unit:'sin lectura'}
 window.rushVoiceAction=function(action){
@@ -72,6 +72,7 @@ window.rushVoiceAction=function(action){
 function listen(){if(!R||typeof R.voiceListen!=='function'){status('El asistente requiere la APK Android.');return}R.voiceListen()}
 $('rushVoiceMic').onclick=listen;$('rushVoiceTest').onclick=listen;
 $('rushVoiceCancel').onclick=function(){if(R)R.voiceCancel()};
+if($('odinConfigure'))$('odinConfigure').onclick=function(){if(R&&R.odinConfigure)R.odinConfigure()};
 function save(kind){
  if(!stop()||!freshFix()){status('Necesitas estar estacionado con posición GPS reciente.');return}
  if(!window.confirm('¿Guardar la ubicación actual como '+(kind==='home'?'Casa':'Trabajo')+'?'))return;

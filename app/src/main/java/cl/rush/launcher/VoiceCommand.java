@@ -24,6 +24,10 @@ final class VoiceCommand {
             case "activa modo noche":case "modo noche":return "night";
             case "activa modo dia":case "modo dia":return "day";
             case "modo automatico":return "auto";
+            case "sube el volumen":case "sube volumen":case "aumenta el volumen":return "volumeup";
+            case "baja el volumen":case "baja volumen":case "reduce el volumen":return "volumedown";
+            case "abre spotify":return "openspotify";
+            case "abre android auto":case "abre autokit":return "openautokit";
             case "ayuda":case "que puedes hacer":return "help";
             default:
                 String query="";

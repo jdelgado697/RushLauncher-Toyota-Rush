@@ -1,0 +1,140 @@
+package cl.rush.launcher;
+
+import android.content.Context;
+import android.media.*;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
+import android.os.*;
+import android.util.Base64;
+import okhttp3.*;
+import org.json.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+final class OdinRealtime {
+    private static final MediaType JSON=MediaType.get("application/json; charset=utf-8");
+    private static final int RATE=24000;
+    private final Context context;
+    private final String endpoint,token,initial;
+    private final RushVoiceAssistant.Output status,action;
+    private final Runnable ended;
+    private final Handler h=new Handler(Looper.getMainLooper());
+    private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(0,TimeUnit.SECONDS).build();
+    private final AudioManager audio;
+    private final ArrayBlockingQueue<byte[]> output=new ArrayBlockingQueue<>(100);
+    private volatile WebSocket ws;
+    private volatile AudioRecord recorder;
+    private volatile AudioTrack player;
+    private volatile boolean closed,streaming;
+    private volatile String outputItem;
+    private volatile long outputStart;
+    private volatile AcousticEchoCanceler aec;
+    private volatile NoiseSuppressor ns;
+    private final AtomicInteger epoch=new AtomicInteger();
+    private String pendingCall;
+    private final Runnable callTimeout=()->{if(pendingCall!=null)completeCall("No hay una lectura confirmada disponible.");};
+    private final Runnable idle=()->close();
+    private final AudioManager.OnAudioFocusChangeListener focus=change->{if(change<0)h.post(this::close);};
+    OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended){
+        context=c;this.endpoint=endpoint;this.token=token;this.initial=initial;this.status=status;this.action=action;this.ended=ended;
+        audio=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);
+    }
+    private static JSONObject obj(Object... kv){JSONObject j=new JSONObject();try{for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return j;}
+    void start(){
+        h.postDelayed(idle,90000);
+        new Thread(()->{
+            try{
+                Request req=new Request.Builder().url(endpoint).header("Authorization","Bearer "+token).post(RequestBody.create("{}",JSON)).build();
+                String secret;
+                try(Response r=http.newBuilder().readTimeout(15,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build().newCall(req).execute()){
+                    if(!r.isSuccessful()||r.body()==null)throw new IllegalStateException();
+                    secret=new JSONObject(r.body().string()).getString("value");
+                }
+                if(closed)return;
+                Request connect=new Request.Builder().url("wss://api.openai.com/v1/realtime?model=gpt-realtime").header("Authorization","Bearer "+secret).build();
+                WebSocket created=http.newWebSocket(connect,new WebSocketListener(){
+                    @Override public void onOpen(WebSocket w,Response r){
+                        if(closed){w.cancel();return;}ws=w;
+                        JSONObject tool=obj("type","function","name","rush_action","description","Solicita un comando autorizado de RushLauncher en español. Nunca confirma que se haya ejecutado.","parameters",obj("type","object","properties",obj("phrase",obj("type","string")),"required",new JSONArray().put("phrase"),"additionalProperties",false));
+                        JSONObject format=obj("type","audio/pcm","rate",RATE);
+                        JSONObject session=obj("type","realtime","instructions","Eres Odín, copiloto amable de Toyota Rush. Habla español de Chile con voz masculina profunda, respuestas breves y naturales. No inventes datos del vehículo, clima, tráfico, ubicación ni ejecución de acciones. Para acciones usa rush_action con una frase corta; respeta confirmaciones de pantalla y vehículo estacionado. Si se despide, invita a cerrar la sesión. No controles hardware crítico.","output_modalities",new JSONArray().put("audio"),"audio",obj("input",obj("format",format,"noise_reduction",obj("type","near_field"),"turn_detection",obj("type","server_vad","threshold",0.65,"prefix_padding_ms",300,"silence_duration_ms",650,"create_response",true,"interrupt_response",true)),"output",obj("format",format,"voice","cedar")),"tools",new JSONArray().put(tool),"tool_choice","auto");
+                        send(obj("type","session.update","session",session));
+                    }
+                    @Override public void onMessage(WebSocket w,String text){if(!closed)event(text);}
+                    @Override public void onFailure(WebSocket w,Throwable t,Response r){h.post(()->fail("Odín: conexión IA no disponible."));}
+                    @Override public void onClosed(WebSocket w,int code,String reason){h.post(OdinRealtime.this::close);}
+                });
+                ws=created;if(closed)created.cancel();
+            }catch(Exception e){h.post(()->fail("Odín: servidor de sesiones no disponible. Comandos locales activos."));}
+        },"odin-connect").start();
+    }
+    private void send(JSONObject j){WebSocket w=ws;if(!closed&&w!=null&&!w.send(j.toString()))h.post(this::close);}
+    private void event(String raw){
+        try{
+            JSONObject e=new JSONObject(raw);String type=e.optString("type");
+            switch(type){
+                case "session.updated":h.post(()->{if(closed||streaming)return;try{startAudio();status.accept("Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));send(obj("type","response.create"));}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
+                case "input_audio_buffer.speech_started":h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;
+                case "response.output_audio.delta":
+                    if(!streaming||closed)break;
+                    String item=e.optString("item_id");
+                    if(!item.equals(outputItem)){outputItem=item;AudioTrack p=player;outputStart=p==null?0:Integer.toUnsignedLong(p.getPlaybackHeadPosition());}
+                    byte[] pcm=Base64.decode(e.getString("delta"),Base64.DEFAULT);
+                    if(!output.offer(pcm))h.post(()->fail("Odín: audio saturado. Reinicia la conversación."));
+                    break;
+                case "response.function_call_arguments.done":
+                    h.post(()->function(e));break;
+                case "error":h.post(()->fail("Odín: la sesión IA rechazó una operación."));break;
+            }
+        }catch(Exception e){h.post(()->fail("Odín: respuesta IA no válida."));}
+    }
+    private void function(JSONObject e){
+        if(closed)return;
+        String id=e.optString("call_id");
+        if(id.isEmpty())return;
+        if(pendingCall!=null){sendOutput(id,"Hay una consulta pendiente.");return;}
+        String phrase="";
+        try{phrase=new JSONObject(e.optString("arguments")).optString("phrase");}catch(Exception ignored){}
+        if(!"rush_action".equals(e.optString("name"))){sendOutput(id,"Función no autorizada.");return;}
+        if(OdinWake.sleep(phrase)){sendOutput(id,"Cerrando sesión.");h.postDelayed(this::close,900);return;}
+        String cmd=VoiceCommand.parse(phrase);
+        if(cmd.isEmpty()){sendOutput(id,"Comando no admitido por el launcher.");return;}
+        if("health".equals(cmd)||"eta".equals(cmd)||"range".equals(cmd)||"trip".equals(cmd)){
+            pendingCall=id;h.postDelayed(callTimeout,3500);action.accept(cmd);
+        }else{action.accept(cmd);sendOutput(id,"Solicitud enviada al launcher. La ejecución no está confirmada; puede exigir vehículo estacionado o selección en pantalla.");}
+    }
+    void report(String value){if(!closed&&pendingCall!=null)completeCall(value);}
+    private void completeCall(String value){String id=pendingCall;pendingCall=null;h.removeCallbacks(callTimeout);if(id!=null)sendOutput(id,value);}
+    private void sendOutput(String id,String value){send(obj("type","conversation.item.create","item",obj("type","function_call_output","call_id",id,"output",value)));send(obj("type","response.create"));}
+    private void startAudio(){
+        if(audio!=null&&audio.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)throw new IllegalStateException();
+        int in=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
+        int out=AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
+        if(in<=0||out<=0)throw new IllegalStateException();
+        recorder=new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(in,4800));
+        player=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(out,4800)).setTransferMode(AudioTrack.MODE_STREAM).build();
+        if(recorder.getState()!=AudioRecord.STATE_INITIALIZED||player.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
+        if(AcousticEchoCanceler.isAvailable()){aec=AcousticEchoCanceler.create(recorder.getAudioSessionId());if(aec!=null)aec.setEnabled(true);}
+        if(NoiseSuppressor.isAvailable()){ns=NoiseSuppressor.create(recorder.getAudioSessionId());if(ns!=null)ns.setEnabled(true);}
+        recorder.startRecording();player.play();streaming=true;
+        new Thread(()->{byte[] buf=new byte[1920];try{while(!closed){AudioRecord r=recorder;if(r==null)break;int n=r.read(buf,0,buf.length);if(n<=0)throw new IllegalStateException();send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(buf,0,n,Base64.NO_WRAP)));}}catch(Exception e){if(!closed)h.post(()->fail("Odín: captura de micrófono interrumpida."));}},"odin-mic").start();
+        new Thread(()->{try{while(!closed){byte[] bytes=output.poll(250,TimeUnit.MILLISECONDS);if(bytes==null)continue;AudioTrack p=player;if(p==null)break;int stamp=epoch.get(),at=0;while(!closed&&stamp==epoch.get()&&at<bytes.length){int n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);if(n<0)throw new IllegalStateException();if(n==0){Thread.sleep(10);continue;}at+=n;}}}catch(Exception e){if(!closed)h.post(()->fail("Odín: reproducción interrumpida."));}},"odin-speaker").start();
+    }
+    private void interrupt(){
+        epoch.incrementAndGet();output.clear();AudioTrack p=player;String id=outputItem;outputItem=null;
+        if(p!=null)try{
+            long frames=Math.max(0,Integer.toUnsignedLong(p.getPlaybackHeadPosition())-outputStart);
+            p.pause();p.flush();p.play();
+            if(id!=null)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",frames*1000/RATE));
+        }catch(Exception ignored){}
+    }
+    private void fail(String msg){if(closed)return;status.accept(msg);close();}
+    void close(){
+        if(closed)return;closed=true;streaming=false;h.removeCallbacksAndMessages(null);output.clear();epoch.incrementAndGet();
+        WebSocket w=ws;ws=null;if(w!=null)w.cancel();
+        AudioRecord r=recorder;recorder=null;if(r!=null){try{r.stop();}catch(Exception ignored){}try{r.release();}catch(Exception ignored){}}
+        AudioTrack p=player;player=null;if(p!=null){try{p.pause();p.flush();p.release();}catch(Exception ignored){}}
+        if(aec!=null)aec.release();if(ns!=null)ns.release();if(audio!=null)audio.abandonAudioFocus(focus);
+        http.dispatcher().cancelAll();http.connectionPool().evictAll();ended.run();
+    }
+}
