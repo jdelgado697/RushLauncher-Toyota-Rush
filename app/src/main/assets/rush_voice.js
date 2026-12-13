@@ -82,6 +82,8 @@ function listen(){if($('odinHeard'))$('odinHeard').textContent='Escuché: espera
 $('rushVoiceMic').onclick=listen;$('rushVoiceTest').onclick=listen;
 $('rushVoiceCancel').onclick=function(){if(R)R.voiceCancel()};
 if($('odinConfigure'))$('odinConfigure').onclick=function(){if(R&&R.odinConfigure)R.odinConfigure()};
+window.rushOdinContinuity=function(enabled,active){if($('odinBackground'))$('odinBackground').checked=!!enabled;if($('odinContinuityState'))$('odinContinuityState').textContent=active?'Continuidad activa · notificación Odín':enabled?'Continuidad solicitada · permisos o servicio pendientes':'Continuidad desactivada'};
+if($('odinBackground')){try{window.rushOdinContinuity(R.odinBackground(),R.odinBackgroundActive())}catch(e){}$('odinBackground').onchange=function(){if(R&&R.odinSetBackground)R.odinSetBackground(this.checked)};}
 if($('odinStrictWake')&&$('odinWindowSeconds')){try{$('odinStrictWake').checked=R.odinStrictWake();$('odinWindowSeconds').value=String(R.odinWindowSeconds())}catch(e){}var applyPolicy=function(){if(R&&R.odinSetVoicePolicy)R.odinSetVoicePolicy($('odinStrictWake').checked,Number($('odinWindowSeconds').value))};$('odinStrictWake').onchange=applyPolicy;$('odinWindowSeconds').onchange=applyPolicy;}
 if($('odinDuckPercent')){try{$('odinDuckPercent').value=String(R.odinDuckPercent())}catch(e){}$('odinDuckPercent').onchange=function(){if(R&&R.odinSetDuckPercent)R.odinSetDuckPercent(Number(this.value))};}
 if($('odinAudioDiagnosis'))$('odinAudioDiagnosis').onclick=function(){if(R&&R.odinAudioDiagnosis)R.odinAudioDiagnosis()};

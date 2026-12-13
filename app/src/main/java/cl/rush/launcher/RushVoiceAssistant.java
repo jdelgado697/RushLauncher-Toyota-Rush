@@ -29,7 +29,9 @@ final class RushVoiceAssistant {
         h.postDelayed(captureWatchdog,2000);
     }
     private void bundledFailure(boolean explicit,String message){bundledFailed=true;show(message);h.removeCallbacks(recoverLocal);h.postDelayed(recoverLocal,Math.min(60000L,3000L*(++bundledFailures)));if(explicit)listen(true);}
-    private boolean strictWake(){return context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("strictWake",false);}
+    private boolean background;
+    void backgroundMode(boolean value){if(background==value)return;background=value;finishRecognition();activeUntil=0;if(value){closeCloud();stopSpeech();}if(armed&&!navBlocked)schedule(400);}
+    private boolean strictWake(){return background||context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("strictWake",false);}
     private long windowMillis(){return 1000L*OdinVoiceQuality.windowSeconds(context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getInt("windowSeconds",45));}
     private int ttsGeneration;
     private final Runnable recoverLocal=this::recoverBundled;
@@ -88,7 +90,7 @@ final class RushVoiceAssistant {
             return;
         }
         local=androidLocalAvailable();
-        if(!explicit){show("Odín: motor local incluido no disponible. Pulsa para usar reconocimiento Android; puede interrumpir música.");return;}
+        if(!explicit||background){show("Odín: motor local incluido no disponible. Pulsa para usar reconocimiento Android; puede interrumpir música.");return;}
         if(!local&&!SpeechRecognizer.isRecognitionAvailable(context)){show("Odín: no hay reconocimiento de voz instalado.");return;}
         final int ticket=++generation;
         try{
@@ -133,7 +135,7 @@ final class RushVoiceAssistant {
         if(!command.isEmpty()){status.accept("Comando: "+command);try{action.accept(command);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar el comando.");}schedule(900);return;}
         SharedPreferences p=context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE);
         String endpoint=p.getString("endpoint",""),token=p.getString("token","");
-        if(!endpoint.isEmpty()&&!token.isEmpty()){
+        if(!background&&!endpoint.isEmpty()&&!token.isEmpty()){
             cloudStarting=true;show("Odín conectando conversación IA…");
             cloud=new OdinRealtime(context,endpoint,token,phrase,this::show,action,()->{
                 cloud=null;cloudStarting=false;activeUntil=0;
