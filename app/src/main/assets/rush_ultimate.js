@@ -30,7 +30,7 @@ function classify(s,now,at,extra){
 function manualState(raw){return manual.map(function(_,i){return !!(Array.isArray(raw)&&raw[i]===true)})}
 if(typeof module!=='undefined'&&module.exports){module.exports={fresh:fresh,classify:classify,manualState:manualState,checks:checks,manual:manual};return}
 var $=function(id){return document.getElementById(id)},R=root.Rush,host=$('ultimateChecks'),panel=$('settingsPanel'),section=$('rushUltimateSetup');if(!host||!section)return;
-var state=null,at=null,extra={},key='rush_ultimate_manual_990',saved=manualState([]),nodes={},lastSignature='';
+var state=null,at=null,extra={},key='rush_ultimate_manual_1000',saved=manualState([]),nodes={},lastSignature='';
 try{saved=manualState(JSON.parse(localStorage.getItem(key)||'[]'))}catch(e){}
 function stopped(){try{return !!(R&&R.voiceIsStopped&&R.voiceIsStopped())}catch(e){return false}}
 function text(id,value){var n=$(id);if(n&&n.textContent!==value)n.textContent=value}

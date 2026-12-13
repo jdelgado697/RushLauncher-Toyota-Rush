@@ -29,6 +29,13 @@ function respond(msg){
 }
 function format(n,d,unit){return typeof n==='number'&&Number.isFinite(n)?n.toFixed(d)+' '+unit:'sin lectura'}
 window.rushVoiceAction=function(action){
+ if(typeof action==='string'&&action.startsWith('destination:')){
+  if(!stop()){status('Estaciona para buscar y confirmar el destino.');return}
+  var q=action.slice(12);
+  if(window.rushOpenEmbeddedMap)window.rushOpenEmbeddedMap('');
+  if(window.RushHomeNavigation&&window.RushHomeNavigation.searchVoice&&window.RushHomeNavigation.searchVoice(q))status('Busca y selecciona el destino correcto: '+q);
+  else status('No se pudo abrir la búsqueda de destino.');return;
+ }
  switch(action){
  case 'night':case 'day':case 'auto':
   var theme=action==='night'?'dark':action==='day'?'light':'auto',b=document.querySelector('[data-theme-choice="'+theme+'"]');
@@ -58,7 +65,7 @@ window.rushVoiceAction=function(action){
   if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('estación de servicio');status('Selecciona un resultado de estación de servicio estando estacionado.');}return;
  case 'cancelroute':
   if(stop()&&window.confirm('¿Finalizar la ruta?')&&stop()&&window.RushHomeNavigation){window.RushHomeNavigation.clearRoute();status('Ruta finalizada.');}return;
- case 'help':status('Di: pon mis favoritas, pausa Spotify, estado del vehículo, modo noche, consumo de combustible cuánto falta para llegar o llévame a casa.');return;
+ case 'help':status('Di: pon mis favoritas, pausa Spotify, estado del vehículo, modo noche, consumo de combustible, cuánto falta para llegar, busca destino seguido del lugar o llévame a casa.');return;
  default:status('Comando no admitido.');
  }
 };

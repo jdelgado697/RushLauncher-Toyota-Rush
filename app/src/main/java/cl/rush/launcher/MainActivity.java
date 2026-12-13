@@ -1739,10 +1739,10 @@ public class MainActivity extends Activity implements LocationListener {
         suggestionsExecutor.execute(()->{
             if(requestId!=latestSuggestionRequest)return;
             try{
-                long delay=1200L-(System.currentTimeMillis()-lastSuggestionFetchAt);
+                long delay=1200L-(android.os.SystemClock.elapsedRealtime()-lastSuggestionFetchAt);
                 if(delay>0)Thread.sleep(delay);
                 if(requestId!=latestSuggestionRequest)return;
-                lastSuggestionFetchAt=System.currentTimeMillis();
+                lastSuggestionFetchAt=android.os.SystemClock.elapsedRealtime();
                 JSONArray nearby=photonFeatures(q,near,biasLat,biasLon);
                 JSONArray rows=suggestionsFromFeatures(nearby,5);
                 if(rows.length()==0 && near && requestId==latestSuggestionRequest) {
@@ -1851,10 +1851,10 @@ public class MainActivity extends Activity implements LocationListener {
             if(!navInternet()){offlinePlaceReply(callback,q,lat,lon,requestId);return;}
             JSONArray rows=new JSONArray();boolean responded=false;
             try{
-                long delay=1300L-(System.currentTimeMillis()-lastSuggestionFetchAt);
+                long delay=1300L-(android.os.SystemClock.elapsedRealtime()-lastSuggestionFetchAt);
                 if(delay>0)Thread.sleep(delay);
                 if(requestId!=latestHomeSuggestionRequest)return;
-                lastSuggestionFetchAt=System.currentTimeMillis();
+                lastSuggestionFetchAt=android.os.SystemClock.elapsedRealtime();
                 if(!safeKey.isEmpty()){
                     try{rows=tomtomPlaceSearch(q,lat,lon,safeKey,predictive);responded=true;}catch(Exception ignored){}
                 }
@@ -1896,10 +1896,10 @@ public class MainActivity extends Activity implements LocationListener {
             if(requestId!=latestHomeSuggestionRequest)return;
             if(!navInternet()){offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);return;}
             try{
-                long delay=1300L-(System.currentTimeMillis()-lastSuggestionFetchAt);
+                long delay=1300L-(android.os.SystemClock.elapsedRealtime()-lastSuggestionFetchAt);
                 if(delay>0)Thread.sleep(delay);
                 if(requestId!=latestHomeSuggestionRequest)return;
-                lastSuggestionFetchAt=System.currentTimeMillis();
+                lastSuggestionFetchAt=android.os.SystemClock.elapsedRealtime();
                 JSONArray rows=suggestionsFromFeatures(photonFeatures(q,near,lat,lon),5);
                 if(rows.length()==0&&near&&requestId==latestHomeSuggestionRequest)
                     rows=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),5);
@@ -3158,7 +3158,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.9.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","10.0.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

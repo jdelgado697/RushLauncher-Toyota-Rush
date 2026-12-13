@@ -25,10 +25,15 @@ final class VoiceCommand {
             case "activa modo dia":case "modo dia":return "day";
             case "modo automatico":return "auto";
             case "ayuda":case "que puedes hacer":return "help";
-            default:return "";
+            default:
+                String query="";
+                if(s.startsWith("busca destino "))query=s.substring("busca destino ".length());
+                else if(s.startsWith("llevame a "))query=s.substring("llevame a ".length());
+                else if(s.startsWith("llevame al "))query=s.substring("llevame al ".length());
+                return query.length()>=3&&query.length()<=100?"destination:"+query:"";
         }
     }
     static boolean requiresStop(String action){
-        return "home".equals(action)||"work".equals(action)||"fuelstop".equals(action)||"cancelroute".equals(action);
+        return action!=null&&action.startsWith("destination:")||"home".equals(action)||"work".equals(action)||"fuelstop".equals(action)||"cancelroute".equals(action);
     }
 }

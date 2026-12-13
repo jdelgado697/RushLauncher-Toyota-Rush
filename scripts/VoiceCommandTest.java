@@ -6,6 +6,10 @@ public class VoiceCommandTest {
   if(!"".equals(VoiceCommand.parse("Borra todos los datos")))throw new AssertionError("Unknown");
   if(!VoiceCommand.requiresStop("home")||VoiceCommand.requiresStop("health"))throw new AssertionError("Safety");
   if(!"eta".equals(VoiceCommand.parse("¿Cuánto falta para llegar?"))||VoiceCommand.requiresStop("eta"))throw new AssertionError("ETA");
+  String d=VoiceCommand.parse("Llévame al gimnasio municipal de Loncoche");
+  if(!"destination:gimnasio municipal de loncoche".equals(d)||!VoiceCommand.requiresStop(d))throw new AssertionError("Destination search safety");
+  if(!"destination:manuel bulnes 271 loncoche".equals(VoiceCommand.parse("Busca destino Manuel Bulnes 271 Loncoche")))throw new AssertionError("Numbered voice search");
+  if(!"".equals(VoiceCommand.parse("Busca destino")))throw new AssertionError("Empty destination");
   System.out.println("Voice command tests passed");
  }
 }
