@@ -2,7 +2,7 @@
 'use strict';
 var R=window.Rush,$=function(id){return document.getElementById(id)};
 if(!R)return;
-window.rushStartupSettings=function(s){if(!s)return;$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;var state=$('startupMultimediaState');if(state)state.textContent='Sesión · Spotify '+(s.musicDispatched?'solicitud registrada':'pendiente')+' · AutoKit '+(s.projectionDispatched?'solicitud registrada':s.projection?'pendiente':'adicional desactivado')+'. No confirma conexión del firmware.';};
+window.rushStartupSettings=function(s){if(!s)return;$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;if($('startupOpenSpotify'))$('startupOpenSpotify').checked=!!s.openSpotify;if($('startupOpenStatus'))$('startupOpenStatus').textContent=s.openStatus||'Pendiente';var state=$('startupMultimediaState');if(state)state.textContent='Sesión · Spotify '+(s.musicDispatched?'solicitud registrada':'pendiente')+' · AutoKit '+(s.projectionDispatched?'solicitud registrada':s.projection?'pendiente':'adicional desactivado')+'. No confirma conexión del firmware.';};
 window.rushStartupSpotifyState=function(s){
  if(!s)return;var select=$('startupSpotifyDevice');
  $('startupSpotifyStatus').textContent=String(s.message||'');
@@ -18,6 +18,8 @@ window.rushStartupSpotifyState=function(s){
 $('startupProjection').onchange=function(){R.setStartupOption('projection',this.checked)};
 $('startupMusic').onchange=function(){R.setStartupOption('music',this.checked)};
 $('startupWake').onchange=function(){R.setStartupOption('wake',this.checked)};
+if($('startupOpenSpotify'))$('startupOpenSpotify').onchange=function(){R.setStartupOption('openSpotify',this.checked)};
+if($('startupSpotifyAutoTest'))$('startupSpotifyAutoTest').onclick=function(){R.testSpotifyAutoOpen()};
 window.rushCoreHealth=function(s){if(!s)return;[['coreNetwork','Red',s.network],['coreGps','GPS',s.gps],['coreObd','OBD',s.obd],['coreCan','CAN',s.can],['coreSpotify','Spotify',s.spotify],['coreProjection','Proyección',s.projection]].forEach(function(a){$(a[0]).textContent=a[1]+': '+(a[2]||'Sin datos')})};
 $('coreRefresh').onclick=function(){R.refreshCoreHealth()};$('coreExportCan').onclick=function(){R.exportCoreCan()};$('coreImportCan').onclick=function(){R.importCoreCan()};
 $('startupSpotifyList').onclick=function(){R.listStartupSpotify()};

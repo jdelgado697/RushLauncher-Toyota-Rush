@@ -401,6 +401,7 @@ final class SpotifyConnectClient {
         }catch(Exception ignored){}
         emit("rushStartupSpotifyState",o);
     }
+    void reportAutomaticStartup(String message){startupState(message,null);}
     void startupUiReady(){startupState(!startupLastStatus.isEmpty()?startupLastStatus:prefs.getString("startup_device","").isEmpty()?"Selecciona el dispositivo Spotify del vehículo.":"Destino Spotify: "+prefs.getString("startup_device_name",""),knownStartupDevices);}
     private JSONArray availableStartupDevices() throws Exception{
         ApiResponse r=spotifyRequest("GET",PLAYER+"/devices");
@@ -439,14 +440,14 @@ final class SpotifyConnectClient {
     private volatile String startupLastStatus="";
     String startupHealth(){return startupBusy?"Consultando Spotify":startupLastStatus.isEmpty()?"Sin prueba de arranque":startupLastStatus;}
     void cancelStartup(){startupGeneration++;startupDeadline=0;}
-    private void beginStartup(boolean automatic){cancelStartup();startupDeadline=android.os.SystemClock.elapsedRealtime()+120000L;playRandomTopAtStart(startupGeneration,0,automatic);}
+    private void beginStartup(boolean automatic){cancelStartup();startupDeadline=android.os.SystemClock.elapsedRealtime()+120000L;int generation=startupGeneration;if(automatic){startupState("Esperando a que Spotify esté disponible…",null);main.postDelayed(()->playRandomTopAtStart(generation,0,true),2500L);}else playRandomTopAtStart(generation,0,false);}
     void playRandomTopAtStart(){beginStartup(false);}
     void playAutomaticStartup(boolean wake){beginStartup(true);}
     private boolean startupCurrent(int generation){return !destroyed&&generation==startupGeneration&&startupDeadline>0&&android.os.SystemClock.elapsedRealtime()<startupDeadline;}
     private void retryStartup(int generation,int attempt,boolean wake,String reason){
         if(!startupCurrent(generation))return;
-        if(attempt>=4){startupState(reason+" · reintentos agotados",null);return;}
-        long delay=Math.max(10000L*(attempt+1),waitUntil-System.currentTimeMillis());
+        if(attempt>=6){startupState(reason+" · reintentos agotados",null);return;}
+        long delay=Math.max(4000L*(attempt+1),waitUntil-System.currentTimeMillis());
         if(delay>90000L||android.os.SystemClock.elapsedRealtime()+delay>=startupDeadline){startupState(reason+" · límite temporal, prueba manualmente",null);return;}
         startupState(reason+" · nuevo intento automático",null);
         main.postDelayed(()->playRandomTopAtStart(generation,attempt+1,wake),delay);

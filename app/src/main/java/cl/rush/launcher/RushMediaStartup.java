@@ -14,6 +14,9 @@ final class RushMediaStartup {
         if("projection".equals(action)&&!projection){projection=true;return true;}
         return false;
     }
+    static boolean shouldOpenSpotify(boolean enabled,boolean foreground,boolean installed,boolean playing,boolean projectionPending){
+        return enabled&&foreground&&installed&&!playing&&!projectionPending;
+    }
     static String playbackDecision(boolean playing,String active,String target){
         if(!playing)return "start";
         return target!=null&&!target.isEmpty()&&target.equals(active)?"target":"other";
