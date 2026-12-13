@@ -2487,6 +2487,7 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ignored){}
     }
     private void releaseNavigationAudioFocus(){
+        if(voiceAssistant!=null)voiceAssistant.navigationFinished();
         if(!navFocusHeld)return;
         navFocusHeld=false;
         AudioManager audio=(AudioManager)getSystemService(AUDIO_SERVICE);

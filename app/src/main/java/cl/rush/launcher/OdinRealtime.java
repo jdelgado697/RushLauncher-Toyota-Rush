@@ -27,7 +27,9 @@ final class OdinRealtime {
     private volatile AudioTrack player;
     private volatile boolean closed,streaming;
     private volatile String outputItem;
-    private volatile long outputStart;
+    private volatile long outputStart,outputFrames;
+    private volatile String activeResponseId="",blockedResponseId="";
+    private boolean responseActive,followupRequested;
     private volatile AcousticEchoCanceler aec;
     private volatile NoiseSuppressor ns;
     private final AtomicInteger epoch=new AtomicInteger();
@@ -73,13 +75,15 @@ final class OdinRealtime {
         try{
             JSONObject e=new JSONObject(raw);String type=e.optString("type");
             switch(type){
-                case "session.updated":h.post(()->{if(closed||streaming)return;try{startAudio();status.accept("Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));send(obj("type","response.create"));}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
-                case "input_audio_buffer.speech_started":h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;
+                case "session.updated":h.post(()->{if(closed||streaming)return;try{startAudio();status.accept("Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));responseActive=true;send(obj("type","response.create"));}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
+                case "response.created":activeResponseId=e.optJSONObject("response")==null?"":e.optJSONObject("response").optString("id");h.post(()->responseActive=true);break;
+                case "response.done":h.post(()->{responseActive=false;maybeFollowup();});break;
+                case "input_audio_buffer.speech_started":blockedResponseId=activeResponseId;h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;
                 case "response.output_audio.delta":
-                    if(!streaming||closed)break;
+                    if(!streaming||closed||(!blockedResponseId.isEmpty()&&blockedResponseId.equals(e.optString("response_id"))))break;
                     String item=e.optString("item_id");
-                    if(!item.equals(outputItem)){outputItem=item;AudioTrack p=player;outputStart=p==null?0:Integer.toUnsignedLong(p.getPlaybackHeadPosition());}
-                    byte[] pcm=Base64.decode(e.getString("delta"),Base64.DEFAULT);
+                    if(!item.equals(outputItem)){outputItem=item;AudioTrack p=player;outputStart=p==null?0:Integer.toUnsignedLong(p.getPlaybackHeadPosition());outputFrames=0;h.post(()->{if(!closed)status.accept("Odín respondiendo…");});}
+                    byte[] pcm=Base64.decode(e.getString("delta"),Base64.DEFAULT);outputFrames+=pcm.length/2;
                     if(!output.offer(pcm))h.post(()->fail("Odín: audio saturado. Reinicia la conversación."));
                     break;
                 case "response.function_call_arguments.done":
@@ -105,7 +109,8 @@ final class OdinRealtime {
     }
     void report(String value){if(!closed&&pendingCall!=null)completeCall(value);}
     private void completeCall(String value){String id=pendingCall;pendingCall=null;h.removeCallbacks(callTimeout);if(id!=null)sendOutput(id,value);}
-    private void sendOutput(String id,String value){send(obj("type","conversation.item.create","item",obj("type","function_call_output","call_id",id,"output",value)));send(obj("type","response.create"));}
+    private void sendOutput(String id,String value){send(obj("type","conversation.item.create","item",obj("type","function_call_output","call_id",id,"output",value)));followupRequested=true;maybeFollowup();}
+    private void maybeFollowup(){if(!closed&&followupRequested&&!responseActive&&pendingCall==null){followupRequested=false;responseActive=true;send(obj("type","response.create"));}}
     private void startAudio(){
         if(audio!=null&&audio.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)throw new IllegalStateException();
         int in=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
@@ -125,7 +130,7 @@ final class OdinRealtime {
         if(p!=null)try{
             long frames=Math.max(0,Integer.toUnsignedLong(p.getPlaybackHeadPosition())-outputStart);
             p.pause();p.flush();p.play();
-            if(id!=null)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",frames*1000/RATE));
+            if(id!=null&&frames<outputFrames)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",Math.min(frames,outputFrames)*1000/RATE));
         }catch(Exception ignored){}
     }
     private void fail(String msg){if(closed)return;status.accept(msg);close();}
