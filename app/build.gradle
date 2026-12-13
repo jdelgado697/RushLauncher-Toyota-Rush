@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 153
-        versionName '11.1.1-RushOTA'
+        versionCode 154
+        versionName '11.1.2-RushOTA'
     }
 
     buildFeatures { aidl true }
@@ -57,7 +57,7 @@ android {
 // No cambia los certificados de confianza ni permite conexiones inseguras.
 dependencies {
     implementation files('libs/spotify-app-remote-release-0.8.0.aar')
-    implementation files('libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar')
+    implementation files('libs/sherpa-onnx-2.0.4.aar')
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
     implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

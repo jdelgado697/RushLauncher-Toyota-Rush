@@ -11,6 +11,7 @@ function status(msg){
  if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
  if(msg.indexOf('Entrada: ')===0){if($('odinAudioInput'))$('odinAudioInput').textContent=msg;return}
  if(msg.indexOf('Audio: ')===0){if($('odinAudioRoute'))$('odinAudioRoute').textContent=msg;return}
+ if(msg.indexOf('Aislamiento: ')===0){if($('odinIsolationStatus'))$('odinIsolationStatus').textContent=msg;return}
  if(msg.indexOf('Perfil vocal: ')===0){if($('odinVoiceIdStatus'))$('odinVoiceIdStatus').textContent=msg;syncVoiceId();return}
  if(msg.indexOf('Confianza: ')===0){if($('odinConfidence'))$('odinConfidence').textContent=msg;return}
  if(msg.indexOf('Escuché: ')===0){if($('odinHeard'))$('odinHeard').textContent=msg;return}
@@ -87,6 +88,8 @@ window.rushOdinContinuity=function(enabled,active){if($('odinBackground'))$('odi
 if($('odinBackground')){try{window.rushOdinContinuity(R.odinBackground(),R.odinBackgroundActive())}catch(e){}$('odinBackground').onchange=function(){if(R&&R.odinSetBackground)R.odinSetBackground(this.checked)};}
 function syncVoiceId(){try{if($('odinVoiceIdEnabled'))$('odinVoiceIdEnabled').checked=R.odinVoiceIdEnabled();if($('odinEraseVoiceId'))$('odinEraseVoiceId').disabled=!R.odinVoiceIdExists();}catch(e){}}
 if($('odinVoiceIdEnabled')){syncVoiceId();try{$('odinVoiceIdStatus').textContent=R.odinVoiceIdExists()?'Perfil vocal registrado':'Perfil vocal sin registrar'}catch(e){}$('odinVoiceIdEnabled').onchange=function(){R.odinSetVoiceId(this.checked)};}
+if($('odinPrepareIsolation'))$('odinPrepareIsolation').onclick=function(){R.odinPrepareIsolation()};
+if($('odinStopIsolation'))$('odinStopIsolation').onclick=function(){R.odinStopIsolation()};
 if($('odinEnrollVoiceId'))$('odinEnrollVoiceId').onclick=function(){R.odinEnrollVoiceId()};
 if($('odinEraseVoiceId'))$('odinEraseVoiceId').onclick=function(){R.odinEraseVoiceId()};
 if($('odinHiFi')){try{$('odinHiFi').checked=R.odinHiFi()}catch(e){}$('odinHiFi').onchange=function(){R.odinSetHiFi(this.checked)};}

@@ -3289,7 +3289,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.1");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.2");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3334,6 +3334,11 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void recoverySpotify(){runUi(()->{if(recovery!=null)recovery.event("spotify_check",0);if(spotifyConnect!=null)spotifyConnect.refreshPlayback(true);});}
         @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}
         @JavascriptInterface public void voiceCancel(){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",false).putBoolean("background",false).apply();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();voiceState("Odín desactivado. Pulsa el micrófono para reactivar.");});}
+        @JavascriptInterface public void odinPrepareIsolation(){runUi(()->{
+            if(!odinForeground()||!voiceStopped()||navSpeechPriority||!OdinVoiceProfile.enabled(MainActivity.this)||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){voiceState("Aislamiento: requiere Voice ID activo, micrófono y vehículo estacionado.");return;}
+            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Preparar aislamiento VoxLock").setMessage("Pausa Spotify manualmente. Habla durante seis segundos cuando se indique. Se compara con tu perfil cifrado; una referencia temporal se conserva solo en memoria durante esta sesión. No se guarda ninguna grabación. Al apagar pantalla o detener Odín hay que preparar nuevamente.").setNegativeButton("Cancelar",null).setPositiveButton("Preparar",(d,w)->{if(!odinForeground()||!voiceStopped()||navSpeechPriority)return;odin().prepareIsolation(()->odinForeground()&&voiceStopped()&&!navSpeechPriority&&OdinVoiceProfile.enabled(MainActivity.this));}).show();
+        });}
+        @JavascriptInterface public void odinStopIsolation(){runUi(()->{if(voiceAssistant!=null)voiceAssistant.stopIsolation();});}
         @JavascriptInterface public boolean odinVoiceIdEnabled(){return OdinVoiceProfile.enabled(MainActivity.this);}
         @JavascriptInterface public boolean odinVoiceIdExists(){return OdinVoiceProfile.exists(MainActivity.this);}
         @JavascriptInterface public boolean odinHiFi(){return OdinVoiceProfile.hiFi(MainActivity.this);}
