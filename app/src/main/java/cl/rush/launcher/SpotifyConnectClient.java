@@ -589,6 +589,24 @@ final class SpotifyConnectClient {
         });
     }
 
+    String localClientId(){return prefs.getString("client_id","");}
+    void localFavoritePlayed(String uri){if(uri.matches("spotify:track:[A-Za-z0-9]{22}"))prefs.edit().putString("startup_last_track",uri).apply();}
+    void localFavorite(java.util.function.Consumer<String> callback){
+        if(destroyed||prefs.getString("refresh_encrypted","").isEmpty()){callback.accept("");return;}
+        worker.execute(()->{
+            String selected="";
+            try{
+                ApiResponse response=spotifyRequest("GET","https://api.spotify.com/v1/me/top/tracks?time_range=medium_term&limit=20");
+                if(response.code==200){
+                    JSONArray items=new JSONObject(response.body).optJSONArray("items");java.util.ArrayList<String> tracks=new java.util.ArrayList<>();
+                    if(items!=null)for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item==null||item.optBoolean("is_local")||!item.optBoolean("is_playable",true))continue;String uri=item.optString("uri");if(uri.matches("spotify:track:[A-Za-z0-9]{22}")&&!tracks.contains(uri))tracks.add(uri);}
+                    if(tracks.size()>1)tracks.remove(prefs.getString("startup_last_track",""));
+                    if(!tracks.isEmpty())selected=tracks.get(random.nextInt(tracks.size()));
+                }
+            }catch(Exception ignored){}
+            String value=selected;main.post(()->{if(!destroyed)callback.accept(value);});
+        });
+    }
     boolean voiceTargetConfigured(){return !prefs.getString("startup_device","").isEmpty()&&!prefs.getString("refresh_encrypted","").isEmpty();}
     void voiceCommand(String command){
         cancelStartup();

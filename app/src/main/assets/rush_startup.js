@@ -2,7 +2,7 @@
 'use strict';
 var R=window.Rush,$=function(id){return document.getElementById(id)};
 if(!R)return;
-window.rushStartupSettings=function(s){if(!s)return;$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;if($('startupOpenSpotify'))$('startupOpenSpotify').checked=!!s.openSpotify;if($('startupOpenStatus'))$('startupOpenStatus').textContent=s.openStatus||'Pendiente';var state=$('startupMultimediaState');if(state)state.textContent='Sesión · Spotify '+(s.musicDispatched?'solicitud registrada':'pendiente')+' · AutoKit '+(s.projectionDispatched?'solicitud registrada':s.projection?'pendiente':'adicional desactivado')+'. No confirma conexión del firmware.';};
+window.rushStartupSettings=function(s){if(!s)return;$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;if($('startupOpenSpotify'))$('startupOpenSpotify').checked=!!s.openSpotify;if($('startupOpenStatus'))$('startupOpenStatus').textContent=s.openStatus||'Pendiente';if($('spotifyLocalState'))$('spotifyLocalState').textContent=s.spotifyLocal?'Spotify Local activado':'Spotify Connect / Local no autorizado';if($('spotifyLocalFingerprint'))$('spotifyLocalFingerprint').textContent=(s.spotifyPackage||'cl.rush.launcher.ota')+' · SHA-1: '+(s.spotifySha1||'no disponible');var state=$('startupMultimediaState');if(state)state.textContent='Sesión · Spotify '+(s.musicDispatched?'solicitud registrada':'pendiente')+' · AutoKit '+(s.projectionDispatched?'solicitud registrada':s.projection?'pendiente':'adicional desactivado')+'. No confirma conexión del firmware.';};
 window.rushStartupSpotifyState=function(s){
  if(!s)return;var select=$('startupSpotifyDevice');
  $('startupSpotifyStatus').textContent=String(s.message||'');
@@ -25,4 +25,6 @@ $('coreRefresh').onclick=function(){R.refreshCoreHealth()};$('coreExportCan').on
 $('startupSpotifyList').onclick=function(){R.listStartupSpotify()};
 $('startupSpotifyDevice').onchange=function(){R.selectStartupSpotify(this.value)};
 $('startupSpotifyTest').onclick=function(){R.testStartupSpotify()};
+if($('spotifyLocalAuthorize'))$('spotifyLocalAuthorize').onclick=function(){R.authorizeSpotifyLocal()};
+if($('spotifyLocalDisable'))$('spotifyLocalDisable').onclick=function(){R.disableSpotifyLocal()};
 })();

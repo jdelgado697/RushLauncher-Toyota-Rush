@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 146
-        versionName '11.0.4-RushOTA'
+        versionCode 147
+        versionName '11.0.5-RushOTA'
     }
 
     buildFeatures { aidl true }
@@ -56,6 +56,8 @@ android {
 // Proveedor TLS actualizado mediante Google Play Services cuando está disponible.
 // No cambia los certificados de confianza ni permite conexiones inseguras.
 dependencies {
+    implementation files('libs/spotify-app-remote-release-0.8.0.aar')
+    implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'net.java.dev.jna:jna:5.13.0@aar'
     implementation 'com.alphacephei:vosk-android:0.3.47@aar'
