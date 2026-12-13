@@ -6,7 +6,25 @@ final class VoiceCommand {
         if(raw==null||raw.length()>160)return "";
         String s=Normalizer.normalize(raw,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT)
             .replaceAll("[^a-z0-9 ]"," ").replaceAll("\\s+"," ").trim();
-        s=s.replaceFirst("^rush\\s+","");
+        s=s.replaceFirst("^(?:rush|odin|o din)\\s+","").replaceFirst("^(?:por favor|puedes|podrias|quiero que)\\s+","").replaceFirst("\\s+por favor$","").trim();
+        // Match whole phrases rather than unsafe substring guesses.
+        if(s.matches(".*\\b(?:no|nunca|jamas|tampoco)\\b.*")&&!s.startsWith("llevame ")&&!s.startsWith("busca destino "))return "";
+        if(s.matches("(?:pon|ponme|reproduce|coloca|colocame) (?:mi musica favorita|mis favoritas|mis canciones favoritas|mis temas favoritos|una cancion favorita|las canciones que mas escucho|mis canciones mas escuchadas)(?: en spotify)?"))return "favorite";
+        if(s.matches("(?:(?:pon|ponme|pasa|cambia|salta) (?:a )?(?:la )?)?(?:siguiente(?: cancion| tema)?|proxima cancion|proximo tema|otra cancion)"))return "next";
+        if(s.matches("(?:(?:pon|ponme|vuelve|regresa) (?:a )?(?:la )?)?(?:cancion anterior|anterior|tema anterior)"))return "previous";
+        if(s.matches("(?:pausa|pausar|deten|para|parar) (?:la )?(?:musica|spotify|cancion|reproduccion)"))return "pause";
+        if(s.matches("(?:continua|continuar|reanuda|reanudar|reproduce|reproducir|pon|ponme) (?:la )?(?:musica|spotify|cancion|reproduccion)"))return "play";
+        if(s.matches("(?:sube|subir|aumenta|aumentar|incrementa) (?:el )?(?:volumen|sonido)"))return "volumeup";
+        if(s.matches("(?:baja|bajar|reduce|reducir|disminuye) (?:el )?(?:volumen|sonido)"))return "volumedown";
+        if(s.matches("(?:abre|abrir|inicia|iniciar|activa) (?:spotify|espotifai|espoti|spoty|spotifai)"))return "openspotify";
+        if(s.matches("(?:abre|abrir|muestra|mostrar) (?:el )?(?:mapa|navegador|gps)"))return "openmap";
+        if(s.matches("(?:(?:activa|activar|pon|cambia a|coloca) (?:el )?)?(?:modo noche|modo nocturno|tema oscuro)"))return "night";
+        if(s.matches("(?:(?:activa|activar|pon|cambia a|coloca) (?:el )?)?(?:modo dia|modo diurno|tema claro)"))return "day";
+        if(s.matches("(?:como esta (?:el |mi )?(?:motor|vehiculo|auto)|como va (?:el |mi )?motor|(?:cual es )?la temperatura del motor|temperatura del motor|revisa (?:el )?motor)"))return "health";
+        if(s.matches("(?:cuanto tiempo falta(?: para llegar)?|cuando llegamos|a que hora llegamos)"))return "eta";
+        if(s.matches("(?:busca|buscar|encuentra) (?:una |la )?(?:bencinera|gasolinera|estacion de servicio)(?: cercana| mas cercana)?"))return "fuelstop";
+        if(s.matches("(?:cancela|cancelar|finaliza|termina) (?:la )?(?:ruta|navegacion)"))return "cancelroute";
+        if(s.matches("(?:que sabes hacer|comandos|prueba de voz|estas ahi|me escuchas)"))return "help";
         switch(s){
             case "pon mis favoritas":case "reproduce mis favoritas":case "musica aleatoria":return "favorite";
             case "siguiente cancion":case "siguiente":return "next";

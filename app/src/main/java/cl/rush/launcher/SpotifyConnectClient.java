@@ -588,6 +588,7 @@ final class SpotifyConnectClient {
         });
     }
 
+    boolean voiceTargetConfigured(){return !prefs.getString("startup_device","").isEmpty()&&!prefs.getString("refresh_encrypted","").isEmpty();}
     void voiceCommand(String command){
         cancelStartup();
         String device=prefs.getString("startup_device","");

@@ -178,19 +178,21 @@ public class MainActivity extends Activity implements LocationListener {
     private void voiceState(String message){
         javascript("if(window.rushVoiceStatus)window.rushVoiceStatus("+JSONObject.quote(message)+");");
     }
+    private void voiceFeedback(String message){voiceState("Resultado: "+message);if(voiceAssistant!=null&&odinForeground())voiceAssistant.read(message);}
     private void voiceAction(String action){
-        if(!startupForeground||isFinishing()||isDestroyed())return;
-        if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceState("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
+        if(!odinForeground()){voiceState("Resultado: Rush no está en primer plano.");return;}
+        if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceFeedback("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
         switch(action){
             case "volumeup":case "volumedown":
                 AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);
                 if(a!=null)a.adjustStreamVolume(AudioManager.STREAM_MUSIC,"volumeup".equals(action)?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,0);
-                voiceState("Volumen multimedia ajustado.");return;
-            case "openspotify":launchPackage("com.spotify.music","Spotify");return;
+                if(a==null){voiceFeedback("No hay control de volumen multimedia disponible.");return;}
+                voiceFeedback("Volumen multimedia ajustado.");return;
+            case "openspotify":voiceState("Resultado: abriendo Spotify.");launchPackage("com.spotify.music","Spotify");return;
             case "openautokit":launchAutoKit();return;
-            case "favorite": cancelPendingStartupMusic();if(spotifyConnect!=null)spotifyConnect.playRandomTopAtStart();voiceState("Solicitando tus favoritas al dispositivo Spotify configurado.");return;
+            case "favorite": cancelPendingStartupMusic();if(spotifyConnect==null||!spotifyConnect.voiceTargetConfigured()){voiceFeedback("Vincula Spotify y selecciona tu dispositivo en Smart Start para reproducir favoritas.");return;}spotifyConnect.playRandomTopAtStart();voiceState("Resultado: solicitando favoritas a Spotify.");return;
             case "next":case "previous":case "pause":case "play":
-                cancelPendingStartupMusic();if(spotifyConnect!=null)spotifyConnect.voiceCommand(action);return;
+                cancelPendingStartupMusic();if(spotifyConnect!=null&&spotifyConnect.voiceTargetConfigured()){voiceState("Resultado: solicitando comando a Spotify.");spotifyConnect.voiceCommand(action);}else{mediaKey(action);voiceState("Resultado: comando multimedia enviado al reproductor activo de Android.");}return;
             default:javascript("if(window.rushVoiceAction)window.rushVoiceAction("+JSONObject.quote(action)+");");
         }
     }
@@ -1553,6 +1555,8 @@ public class MainActivity extends Activity implements LocationListener {
         cancelPendingStartupMusic();
         int code;
         switch (command) {
+            case "play": code = KeyEvent.KEYCODE_MEDIA_PLAY; break;
+            case "pause": code = KeyEvent.KEYCODE_MEDIA_PAUSE; break;
             case "previous": code = KeyEvent.KEYCODE_MEDIA_PREVIOUS; break;
             case "next": code = KeyEvent.KEYCODE_MEDIA_NEXT; break;
             case "toggle":
@@ -3192,7 +3196,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.1");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.2");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

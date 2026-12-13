@@ -2,18 +2,17 @@ package cl.rush.launcher;
 import java.text.Normalizer;
 import java.util.Locale;
 final class OdinWake {
+    static String normalize(String raw){
+        return raw==null?"":Normalizer.normalize(raw,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9 ]"," ").replaceAll("\\s+"," ").trim();
+    }
     static String afterWake(String raw){
-        if(raw==null)return null;
-        String s=raw.trim();
-        String norm=Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(?:oye\\s+|hola\\s+)?odin(?:[\\s,.:!?]+|$)").matcher(norm);
-        if(!m.find())return null;
-        // Indexes correspond for the precomposed Spanish wake words.
-        return s.substring(Math.min(m.end(),s.length())).trim();
+        String s=normalize(raw);
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(?:(?:oye|hola|ok|hey|escucha) )?(?:odin|o din|oh din)(?: |$)").matcher(s);
+        return m.find()?s.substring(m.end()).trim():null;
     }
     static boolean sleep(String raw){
-        if(raw==null)return false;
-        String s=Normalizer.normalize(raw,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^a-z ]"," ").trim().replaceAll("\\s+"," ");
-        return s.equals("descansa")||s.equals("hasta luego")||s.equals("cierra la conversacion")||s.equals("silencio");
+        String s=normalize(raw);
+        return s.equals("descansa")||s.equals("hasta luego")||s.equals("cierra la conversacion")||s.equals("silencio")||s.equals("adios");
     }
 }

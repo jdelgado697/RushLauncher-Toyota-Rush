@@ -32,12 +32,12 @@ final class OdinLocalSpeech {
     private volatile boolean closed;
     private Model model;
     OdinLocalSpeech(Context c){context=c.getApplicationContext();}
-    void start(boolean wakeOnly,Result result,Runnable failed){
+    void start(boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
         if(closed)return;
         cancel();int ticket=generation.get();
-        worker.execute(()->capture(ticket,wakeOnly,result,failed));
+        worker.execute(()->capture(ticket,wakeOnly,result,diagnostic,failed));
     }
-    private void capture(int ticket,boolean wakeOnly,Result result,Runnable failed){
+    private void capture(int ticket,boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
         String phrase="";boolean error=false;
         AudioRecord r=null;
         try{
@@ -49,7 +49,7 @@ final class OdinLocalSpeech {
             if(closed||ticket!=generation.get())return;
             int buffer=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
             if(buffer<=0)throw new IOException("microphone");
-            r=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(buffer,6400));
+            r=new AudioRecord(MediaRecorder.AudioSource.MIC,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(buffer,6400));
             if(r.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("microphone");
             recorder=r;
             if(closed||ticket!=generation.get())return;
@@ -57,10 +57,18 @@ final class OdinLocalSpeech {
                 r.startRecording();
                 if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");
                 byte[] pcm=new byte[3200];
-                long deadline=SystemClock.elapsedRealtime()+15000L;
+                long deadline=SystemClock.elapsedRealtime()+15000L, nextMeter=0;
                 while(!closed&&ticket==generation.get()&&(wakeOnly||SystemClock.elapsedRealtime()<deadline)){
                     int n=r.read(pcm,0,pcm.length);
                     if(n<=0){if(ticket!=generation.get()||closed)break;throw new IOException("audio");}
+                    long now=SystemClock.elapsedRealtime();
+                    if(now>=nextMeter){
+                        nextMeter=now+1000;double sum=0;int samples=n/2;
+                        for(int j=0;j+1<n;j+=2){int v=(short)((pcm[j]&255)|(pcm[j+1]<<8));sum+=(double)v*v;}
+                        int level=(int)Math.min(100,Math.sqrt(sum/Math.max(1,samples))*100/3500);
+                        String meter="Micrófono: "+level+"% · "+(wakeOnly?"esperando Odín":"comando activo");
+                        h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(meter);});
+                    }
                     if(decoder.acceptWaveForm(pcm,n)){
                         String text=new JSONObject(decoder.getResult()).optString("text","").trim();
                         if(!text.isEmpty()&&(!wakeOnly||OdinWake.afterWake(text)!=null)){phrase=text;break;}

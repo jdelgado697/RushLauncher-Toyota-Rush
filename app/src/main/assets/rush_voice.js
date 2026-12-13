@@ -8,11 +8,15 @@ try{read.checked=localStorage.getItem('rush_voice_read')!=='no'}catch(e){read.ch
 read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no')}catch(e){}};
 function status(msg){
  msg=String(msg||'').slice(0,280);
+ if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
+ if(msg.indexOf('Escuché: ')===0){if($('odinHeard'))$('odinHeard').textContent=msg;return}
+ if(msg.indexOf('Comando: ')===0){if($('odinCommand'))$('odinCommand').textContent=msg;return}
+ if(msg.indexOf('Resultado: ')===0&&$('odinResult'))$('odinResult').textContent=msg;
  settings.textContent=msg;toast.textContent=msg;toast.hidden=false; $('rushVoiceMic').setAttribute('aria-label',msg); $('rushVoiceMic').title=msg; $('rushVoiceMic').style.color=/desactivado|cerrado|no disponible|permiso/i.test(msg)?'':'#36d5a0';
  if(timer)clearTimeout(timer);timer=setTimeout(function(){toast.hidden=true},8500);
 }
 window.rushVoiceStatus=status;
-window.rushVoiceSpotifyResult=function(s){status(s&&s.message||'Sin respuesta de Spotify')};
+window.rushVoiceSpotifyResult=function(s){respond(s&&s.message||'Sin respuesta de Spotify')};
 function wrap(name,fn){var old=window[name];window[name]=function(){if(typeof old==='function')old.apply(this,arguments);fn.apply(this,arguments)}}
 wrap('rushPosition',function(lat,lon,acc){if(Number.isFinite(lat)&&Number.isFinite(lon)){lastFix={lat:lat,lon:lon,acc:acc,at:performance.now()};lastFixMeta=null;}});
 wrap('rushGpsFixMeta',function(source){if(lastFix)lastFixMeta=String(source)});
@@ -23,7 +27,7 @@ function stop(){try{return R&&typeof R.voiceIsStopped==='function'&&R.voiceIsSto
 function place(kind){try{return JSON.parse(R.voicePlace(kind)||'null')}catch(e){return null}}
 function places(){var home=place('home'),work=place('work');$('rushVoicePlaces').textContent='Casa: '+(home?'guardada':'sin configurar')+' · Trabajo: '+(work?'guardado':'sin configurar')}
 function respond(msg){
- status(msg);
+ status('Resultado: '+msg);
  var active=window.RushHomeNavigation&&window.RushHomeNavigation.isActive();
  if(R&&typeof R.voiceRead==='function')R.voiceRead(msg.slice(0,280));
 }
@@ -39,7 +43,9 @@ window.rushVoiceAction=function(action){
  switch(action){
  case 'night':case 'day':case 'auto':
   var theme=action==='night'?'dark':action==='day'?'light':'auto',b=document.querySelector('[data-theme-choice="'+theme+'"]');
-  if(b)b.click();status('Apariencia '+(action==='night'?'noche':action==='day'?'día':'automática'));return;
+  if(!b){respond('No se encontró el selector de apariencia.');return}b.click();respond('Apariencia '+(action==='night'?'noche':action==='day'?'día':'automática'));return;
+ case 'openmap':
+  if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('');respond('Mapa abierto.');}else respond('Mapa no disponible.');return;
  case 'health':
   if(!guardian||performance.now()-guardianAt>15000||!guardian.fresh){respond('Sin datos OBD recientes. No se puede evaluar el vehículo.');return}
   var alerts=Array.isArray(guardian.alerts)?guardian.alerts:[];
@@ -65,11 +71,11 @@ window.rushVoiceAction=function(action){
   if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('estación de servicio');status('Selecciona un resultado de estación de servicio estando estacionado.');}return;
  case 'cancelroute':
   if(stop()&&window.confirm('¿Finalizar la ruta?')&&stop()&&window.RushHomeNavigation){window.RushHomeNavigation.clearRoute();status('Ruta finalizada.');}return;
- case 'help':status('Di: pon mis favoritas, pausa Spotify, estado del vehículo, modo noche, consumo de combustible, cuánto falta para llegar, busca destino seguido del lugar o llévame a casa.');return;
+ case 'help':respond('Te escucho. Puedes decir baja el volumen, abre Spotify, modo noche, estado del vehículo o busca destino seguido del lugar.');return;
  default:status('Comando no admitido.');
  }
 };
-function listen(){if(!R||typeof R.voiceListen!=='function'){status('El asistente requiere la APK Android.');return}R.voiceListen()}
+function listen(){if($('odinHeard'))$('odinHeard').textContent='Escuché: esperando frase';if($('odinCommand'))$('odinCommand').textContent='Comando: pendiente';if($('odinResult'))$('odinResult').textContent='Resultado: pendiente';if(!R||typeof R.voiceListen!=='function'){status('El asistente requiere la APK Android.');return}R.voiceListen()}
 $('rushVoiceMic').onclick=listen;$('rushVoiceTest').onclick=listen;
 $('rushVoiceCancel').onclick=function(){if(R)R.voiceCancel()};
 if($('odinConfigure'))$('odinConfigure').onclick=function(){if(R&&R.odinConfigure)R.odinConfigure()};

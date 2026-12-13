@@ -17,3 +17,6 @@ No se ha validado físicamente el hardware ni desplegado un servidor con credenc
 
 ## Distribución del modelo
 La compilación obtiene el ZIP de la URL versionada del proveedor oficial mediante HTTPS, valida tamaño, integridad ZIP y estructura, y registra SHA-256. No se dispone de una huella publicada por el proveedor para comparación independiente. El modelo y la biblioteca son Apache 2.0; conservar el contenido de licencia original del archivo y las atribuciones. El motor incrementa tamaño de APK y uso de memoria; medirlo antes de promover a estable.
+
+## 11.0.2 – Ejecución y diagnóstico
+Se amplía el catálogo con frases naturales, se acepta la activación separada «o din», se conserva el turno si vence mientras se reconoce, se usa la fuente MIC de Android y se muestran nivel aproximado de audio, frase, comando y resultado sin guardarlos. Si no hay un dispositivo Spotify configurado se envían controles básicos al reproductor multimedia activo. Las favoritas requieren Spotify autorizado y dispositivo elegido. La IA generativa sigue necesitando el servidor. No se eliminan bloqueos de seguridad de navegación. Publicación OTA estable por petición del propietario, sujeta a prueba física.

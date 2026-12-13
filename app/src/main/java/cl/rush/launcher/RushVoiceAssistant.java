@@ -14,6 +14,7 @@ final class RushVoiceAssistant {
     interface Output{void accept(String value);}
     private final Context context;
     private final Output status,action;
+    private boolean activeAtListen;
     private final Handler h=new Handler(Looper.getMainLooper());
     private SpeechRecognizer rec;
     private OdinLocalSpeech localSpeech;
@@ -25,7 +26,7 @@ final class RushVoiceAssistant {
     private String pending, lastStatus="";
     private OdinRealtime cloud;
     private final AudioManager audio;
-    private final AudioManager.OnAudioFocusChangeListener focus=change->{if(change<0)h.post(()->{if(talking)stopSpeech();});};
+    private final AudioManager.OnAudioFocusChangeListener focus=change->{if(change<0)h.post(()->{if(talking){stopSpeech();schedule(700);}});};
     private final Runnable retry=()->listen(false);
     private final Runnable timeout=()->{if(listening){finishRecognition();schedule(700);}};
     private final Runnable speechDeadline=()->{stopSpeech();schedule(400);};
@@ -54,16 +55,17 @@ final class RushVoiceAssistant {
     }
     private void listen(boolean explicit){
         if(!armed||navBlocked||talking||cloud!=null||cloudStarting||listening)return;
+        activeAtListen=explicit||SystemClock.elapsedRealtime()<activeUntil;
         if(!bundledFailed){
             final int ticket=++generation;
-            boolean wakeOnly=!explicit&&SystemClock.elapsedRealtime()>=activeUntil;
+            boolean wakeOnly=!activeAtListen;
             listening=true;local=true;
-            show(wakeOnly?"Odín atento · escucha local":"Odín escuchando…");
+            show(wakeOnly?"Odín atento · esperando nombre":"Odín escuchando comando…");
             localSpeech.start(wakeOnly,phrase->{
                 if(ticket!=generation)return;finishRecognition();failures=0;
-                if(phrase.isEmpty()){schedule(300);return;}
+                if(phrase.isEmpty()){if(activeAtListen)status.accept("Resultado: no se reconoció ninguna frase. Habla cerca del micrófono.");schedule(350);return;}
                 handle(phrase);
-            },()->{
+            },diagnostic->{if(ticket==generation)status.accept(diagnostic);},()->{
                 if(ticket!=generation)return;finishRecognition();bundledFailed=true;
                 show("Odín: motor incluido no disponible. Probando reconocimiento Android.");
                 if(explicit)listen(true);else schedule(800);
@@ -105,14 +107,15 @@ final class RushVoiceAssistant {
         }catch(Exception e){finishRecognition();show("Odín: no se pudo abrir el micrófono.");}
     }
     private void handle(String raw){
-        boolean active=SystemClock.elapsedRealtime()<activeUntil;
+        boolean active=activeAtListen||SystemClock.elapsedRealtime()<activeUntil;
         String wake=OdinWake.afterWake(raw);
         if(!active&&wake==null){show("Odín atento · espera por nombre local");schedule(650);return;}
         String phrase=wake==null?raw:wake;
+        status.accept("Escuché: "+(raw.length()>160?raw.substring(0,160):raw));
         if(OdinWake.sleep(phrase)){activeUntil=0;manual=false;speak("Aquí estaré cuando me necesites.");return;}
         activeUntil=SystemClock.elapsedRealtime()+45000;
         String command=VoiceCommand.parse(phrase);
-        if(!command.isEmpty()){action.accept(command);schedule(900);return;}
+        if(!command.isEmpty()){status.accept("Comando: "+command);try{action.accept(command);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar el comando.");}schedule(900);return;}
         SharedPreferences p=context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE);
         String endpoint=p.getString("endpoint",""),token=p.getString("token","");
         if(!endpoint.isEmpty()&&!token.isEmpty()){
@@ -122,7 +125,8 @@ final class RushVoiceAssistant {
                 if(armed&&!navBlocked){schedule(1800);}
             });cloud.start();cloudStarting=false;return;
         }
-        speak(phrase.trim().isEmpty()?"Te escucho. ¿Qué necesitas?":"No tengo conversación IA configurada. Puedo ejecutar los comandos locales.");
+        if(phrase.trim().isEmpty()){status.accept("Resultado: Odín activado. Di tu comando.");speak("Te escucho.");}
+        else{status.accept("Resultado: frase no reconocida como comando. Prueba: baja el volumen, modo noche o abre Spotify.");speak("No entendí el comando. Intenta de nuevo.");}
     }
     void read(String text){
         if(cloud!=null){cloud.report(text);return;}
