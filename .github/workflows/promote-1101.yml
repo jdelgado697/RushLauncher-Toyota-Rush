@@ -1,0 +1,37 @@
+name: Promover RushLauncher 11.0.1 a OTA estable
+on:
+  push:
+    branches: [rush-promote-1101-stable]
+    paths: ['.github/workflows/promote-1101.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: v11.0.1-ota
+      EXPECTED_SHA: f0b5be5a95b39813b4938e2268aae3148f483875
+      EXPECTED_APK_SHA256: 3468bdfe04ac3422e2a69faf1bf06176d9fb3a5f092b8c3eddab086a52f13b0c
+    steps:
+      - name: Verificar compilación y artefactos antes de promover
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/49106360519" > /tmp/run.json
+          jq -e --arg sha "$EXPECTED_SHA" '.conclusion == "success" and .head_sha == $sha' /tmp/run.json
+          gh api "repos/$REPO/releases/tags/$TAG" > /tmp/release.json
+          jq -e --arg sha "$EXPECTED_SHA" --arg digest "sha256:$EXPECTED_APK_SHA256" '.draft == false and .target_commitish == $sha and any(.assets[]; .name == "RushLauncher-11.0.1-OTA-Chile-Offline.apk" and .digest == $digest and .size == 354667326) and any(.assets[]; .name == "rush-ota.json")' /tmp/release.json
+          mkdir -p /tmp/rush-manifest
+          gh release download "$TAG" --repo "$REPO" --pattern rush-ota.json --dir /tmp/rush-manifest
+          jq -e --arg sha "$EXPECTED_APK_SHA256" --arg url "https://github.com/$REPO/releases/download/$TAG/RushLauncher-11.0.1-OTA-Chile-Offline.apk" '.packageName == "cl.rush.launcher.ota" and .versionCode == 143 and .versionName == "11.0.1" and .sha256 == $sha and .size == 354667326 and .apkUrl == $url' /tmp/rush-manifest/rush-ota.json
+      - name: Publicar la misma APK en canal estable
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -r '.body // ""' /tmp/release.json > /tmp/notes.md
+          printf '\n\nPromovida al canal OTA estable por solicitud del propietario. Compilación, firma y comprobaciones automáticas correctas; validación física del Carlinkit y configuración del servidor de conversación IA aún pendientes. No se reemplazan la APK ni su manifiesto.\n' >> /tmp/notes.md
+          gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest --notes-file /tmp/notes.md
+          gh api "repos/$REPO/releases/tags/$TAG" | jq -e '.draft == false and .prerelease == false'
