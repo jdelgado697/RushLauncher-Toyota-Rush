@@ -20,7 +20,8 @@ final class RushVoiceAssistant {
     private OdinLocalSpeech localSpeech;
     private boolean bundledFailed;
     private int bundledFailures;
-    private final Runnable recoverLocal=()->{bundledFailed=false;if(armed&&!navBlocked)schedule(400);};
+    private final Runnable recoverLocal=this::recoverBundled;
+    private void recoverBundled(){bundledFailed=false;if(armed&&!navBlocked)schedule(400);}
     private TextToSpeech tts;
     private boolean armed, listening, talking, local, ttsReady, manual, cloudStarting, navBlocked;
     private int generation, failures, navGeneration;
