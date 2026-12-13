@@ -24,7 +24,7 @@
    dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 11.1.2 · Odín · Copiloto AI</title>
+<title>Rush Launcher 11.1.3 · Odín · Copiloto AI</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1308,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 11.1.2 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 11.1.3 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1528,7 +1528,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">11.1.2</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">11.1.3</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
  <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
@@ -1716,7 +1716,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 11.1.2 RC · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 11.1.3 RC · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1891,12 +1891,12 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <p class="muted" id="startupOpenStatus">Pendiente</p><p class="muted">Abre Spotify una vez por arranque de Android si no hay música activa. Conecta Premium y elige Carlinkit una vez; se respetan otras reproducciones y AutoKit adicional. Android puede dejar Spotify en pantalla; vuelve a Inicio para ver Rush.</p>
    <label class="muted"><input type="checkbox" id="startupWake" checked/> Reintentar música al despertar de una suspensión prolongada</label>
    <p class="muted">Conexión Android Auto de la radio gestionada por Carlinkit. No abras AutoKit adicional si no lo necesitas. Spotify espera conexión y conserva cualquier reproducción activa, incluso en otro dispositivo. Reintenta de forma limitada sin cambiar la canción si ya está sonando. Los controles manuales cancelan el arranque musical pendiente. Reactivación opcional tras pantalla apagada 90 segundos: no equivale a detectar el contacto.</p>
-   <div class="set-line"><h3>Spotify Local (sin dispositivo Connect)</h3><p id="spotifyLocalState" class="muted">No autorizado</p><p id="spotifyLocalFingerprint" class="muted" style="user-select:text;overflow-wrap:anywhere">SHA-1 pendiente</p><p class="muted">Registra el paquete y SHA-1 en Spotify Developer Dashboard, usa el Client ID existente y autoriza estacionado. Las favoritas requieren autorización Web API; si no están disponibles, se intenta reanudar la última reproducción. Sin autorización local, usa Connect.</p><button id="spotifyLocalAuthorize" type="button" class="actionbtn highlight">Autorizar Spotify Local</button> <button id="spotifyLocalDisable" type="button" class="actionbtn">Usar Spotify Connect</button></div>
+   <div class="set-line"><h3>Spotify Local (sin dispositivo Connect)</h3><p id="spotifyLocalState" class="muted">No autorizado</p><p id="spotifyLocalFingerprint" class="muted" style="user-select:text;overflow-wrap:anywhere">SHA-1 pendiente</p><p class="muted">Registra paquete y SHA-1 en Spotify Developer Dashboard y autoriza estacionado. Las favoritas requieren autorización Web API. Si no están disponibles, usa una playlist de respaldo o reanuda la última canción. El estado de arranque confirma avance real de una canción.</p><label class="muted"><input id="spotifyTransferLocal" type="checkbox" checked/> Transferir reproducción a Carlinkit al iniciar (puede trasladar una sesión de otro equipo)</label><label class="muted">Playlist, álbum o canción de respaldo <input id="spotifyFallback" class="nameinput" type="text" placeholder="https://open.spotify.com/playlist/..." /></label><button id="spotifyFallbackSave" class="actionbtn" type="button">Guardar respaldo</button><button id="spotifyLocalAuthorize" type="button" class="actionbtn highlight">Autorizar Spotify Local</button> <button id="spotifyLocalDisable" type="button" class="actionbtn">Usar Spotify Connect</button></div>
     <label class="muted">Dispositivo Spotify del vehículo <select id="startupSpotifyDevice" class="nameinput"><option value="">Seleccionar dispositivo</option></select></label>
    <div class="tile-buttons">
      <button type="button" id="startupSpotifyList" class="actionbtn">Buscar dispositivos Spotify</button>
      <button type="button" id="startupSpotifyTest" class="actionbtn highlight">Probar música aleatoria</button>
-      <button type="button" id="startupSpotifyAutoTest" class="actionbtn">Probar apertura automática</button>
+      <button type="button" id="startupSpotifyAutoTest" class="actionbtn">Probar arranque automático completo</button>
      <button type="button" data-action="autokit" class="actionbtn">Abrir AutoKit</button>
    </div>
    <p id="startupMultimediaState" class="muted" role="status">Inicio pendiente de comprobar.</p><p id="startupSpotifyStatus" class="muted" role="status">Conecta Spotify Premium en Música y autoriza nuevamente el acceso a tus favoritas. Elige tu Carlinkit o tu teléfono conectado al vehículo.</p>
@@ -1980,7 +1980,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
    <p id="vehicleLightsProfile" class="muted">Sin señal CAN calibrada</p>
    <p id="vehicleLightsVerifyStatus" class="muted" role="status">Perfil pendiente de comprobar</p>
    <button type="button" class="actionbtn highlight" id="vehicleLightsVerify">Confirmar APAGADA (1/4)</button>
-   <p class="muted">11.1.2: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
+   <p class="muted">11.1.3: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
    <p id="vehicleLightsSaveStatus" class="muted" role="status">Los perfiles se guardan de forma permanente al activar la señal. Espera la confirmación antes de apagar.</p>
    <div class="tile-buttons">
     <label class="muted" for="vehicleLightsSignals">Señal candidata

@@ -18,6 +18,15 @@ final class RushSpotifyLocal {
     private final Consumer<String> status;
     private SpotifyAppRemote remote;
     private boolean connecting,closed,foreground;
+    private boolean autoStartup,openedForStartup,transferLocal;
+    private java.util.function.BooleanSupplier coldOpen;
+    private String startupFallback="";
+    private long autoDeadline;
+    private final Runnable autoExpiry=this::expireAuto;
+    private void expireAuto(){if(autoStartup){show("Spotify: no se confirmó el arranque dentro del plazo. Comprueba autorización y conexión.");cancelPlayback();if(!foreground)disconnect();}}
+    private boolean autoWindow(){return autoStartup&&now()<autoDeadline;}
+    private boolean current(SpotifyAppRemote r,int op){return !closed&&op==operation&&ready()&&remote==r;}
+    private void finishAuto(){autoStartup=false;openedForStartup=false;coldOpen=null;h.removeCallbacks(autoExpiry);if(!foreground){h.removeCallbacks(backgroundClose);h.postDelayed(backgroundClose,1000);}}
     private int generation,operation;
     private Runnable timeout;
     private boolean authorizing;
@@ -35,20 +44,25 @@ final class RushSpotifyLocal {
     private void show(String s){if(!closed)status.accept(s);}
     boolean ready(){return remote!=null&&remote.isConnected();}
     void foreground(boolean value){if(foreground==value)return;foreground=value;h.removeCallbacks(backgroundClose);if(value)pump();else h.postDelayed(backgroundClose,45000);}
-    void authorize(){disconnect();connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");});}
+    void authorize(Runnable after){disconnect();connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");if(after!=null)after.run();});}
+    void authorize(){authorize(null);}
     void disable(){activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",false).apply();disconnect();show("Spotify Local desactivado.");}
-    void cancelPlayback(){operation++;pending.clear();h.removeCallbacks(reconnect);h.removeCallbacks(manualExpiry);manualInFlight=false;}
+    void cancelPlayback(){operation++;pending.clear();h.removeCallbacks(reconnect);h.removeCallbacks(manualExpiry);manualInFlight=false;finishAuto();}
     private void submit(boolean automatic,Runnable task){if(closed||!enabled())return;if(pending.offer(task,automatic,now()))pump();}
-    private void pump(){if(closed||connecting||!pending.pending(now()))return;if(ready()){Runnable task=pending.take(now());if(task!=null)task.run();return;}if(!foreground){show("Spotify Local pendiente hasta volver a Rush.");return;}connect(false,null);}
-    private void failed(String message){connecting=false;authorizing=false;authorizedAction=null;if(timeout!=null)h.removeCallbacks(timeout);generation++;show(message);if(pending.retry(now())){h.removeCallbacks(reconnect);h.postDelayed(reconnect,2500);}else pending.clear();}
+    private void pump(){if(closed||connecting||!pending.pending(now()))return;if(ready()){Runnable task=pending.take(now());if(task!=null)task.run();return;}if(!foreground&&!(autoWindow()&&openedForStartup)){show("Spotify Local pendiente hasta volver a Rush.");return;}connect(false,null);}
+    private void failed(String message){
+        boolean auth=authorizing;connecting=false;authorizing=false;authorizedAction=null;if(timeout!=null)h.removeCallbacks(timeout);generation++;show(message);
+        if(!auth&&autoWindow()&&pending.pending(now())&&foreground&&!openedForStartup&&coldOpen!=null){try{openedForStartup=coldOpen.getAsBoolean();}catch(RuntimeException ignored){}if(openedForStartup)show("Spotify: aplicación abierta, esperando reproductor local.");}
+        if(pending.retry(now())){h.removeCallbacks(reconnect);h.postDelayed(reconnect,openedForStartup?5000:2500);}else{pending.clear();if(autoStartup){show("Spotify: conexión local no conseguida. Autoriza Spotify Local y verifica internet.");finishAuto();}}
+    }
     private void connect(boolean auth,Runnable readyAction){
         if(closed)return;
         String id=web.localClientId();
-        if(!id.matches("[A-Za-z0-9]{32}")){pending.clear();show("Guarda primero el Client ID en Música.");return;}
+        if(!id.matches("[A-Za-z0-9]{32}")){pending.clear();finishAuto();show("Guarda primero el Client ID en Música.");return;}
         if(ready()){if(readyAction!=null)readyAction.run();else pump();return;}
-        if(!foreground){show("Abre Rush para conectar Spotify Local.");return;}
+        if(!foreground&&(auth||!autoWindow()||!openedForStartup)){show("Abre Rush para conectar Spotify Local.");return;}
         if(connecting)return;
-        if(!SpotifyAppRemote.isSpotifyInstalled(activity)){pending.clear();show("Instala Spotify oficial en Carlinkit.");return;}
+        if(!SpotifyAppRemote.isSpotifyInstalled(activity)){pending.clear();finishAuto();show("Instala Spotify oficial en Carlinkit.");return;}
         connecting=true;authorizing=auth;authorizedAction=readyAction;int ticket=++generation;show(auth?"Autoriza Rush en Spotify…":"Conectando Spotify Local…");
         timeout=()->{if(ticket==generation&&connecting)failed("Spotify Local sin respuesta. Reintentando si procede.");};
         h.postDelayed(timeout,auth?60000:10000);
@@ -65,40 +79,78 @@ final class RushSpotifyLocal {
             });
         }catch(RuntimeException ex){failed("No se pudo conectar Spotify Local.");}
     }
+    void startAutomatic(java.util.function.BooleanSupplier open,boolean transfer,String fallback){
+        if(!enabled()||manualInFlight||autoWindow()||(pending.pending(now())&&!pending.automatic()))return;
+        autoStartup=true;openedForStartup=false;transferLocal=transfer;coldOpen=open;startupFallback=RushSpotifyBootPolicy.fallback(fallback);autoDeadline=now()+90000;
+        h.removeCallbacks(autoExpiry);h.postDelayed(autoExpiry,90000);
+        show("Spotify: iniciando conexión local automática.");start(true);
+    }
+    private void stopped(String msg){show(msg);finishAuto();}
     void start(boolean automatic){
         if(!enabled()||(automatic&&(manualInFlight||pending.pending(now())&&!pending.automatic())))return;
-        if(!automatic)markManual();
+        if(!automatic){finishAuto();markManual();}
         final int op=++operation;
         submit(automatic,()->{
             if(op!=operation||!ready())return;
             SpotifyAppRemote r=remote;
-            r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
-                if(op!=operation||!ready()||remote!=r)return;
-                if(automatic&&!state.isPaused){show("Spotify ya reproduce; se conserva la canción.");return;}
-                web.localFavorite(uri->h.post(()->{
-                    if(op!=operation||!ready()||remote!=r)return;
-                    if(uri.isEmpty()){
-                        show("Favoritas no disponibles. Intentando continuar última reproducción de Spotify.");
-                        r.getPlayerApi().getPlayerState().setResultCallback(latest->h.post(()->{
-                            if(op!=operation||remote!=r||!ready())return;
-                            if(automatic&&!latest.isPaused){show("Spotify ya reproduce; se conserva la canción.");return;}
-                            result(r.getPlayerApi().resume(),"Spotify Local: reanudación solicitada");
-                        })).setErrorCallback(e->show("No se pudo verificar reproducción local."));
-                        return;
-                    }
-                    r.getPlayerApi().getPlayerState().setResultCallback(latest->h.post(()->{
-                        if(op!=operation||remote!=r||!ready())return;
-                        if(automatic&&!latest.isPaused){show("Spotify ya reproduce; se conserva la canción.");return;}
-                        r.getPlayerApi().play(uri).setResultCallback(ok->h.post(()->{web.localFavoritePlayed(uri);if(op==operation)show("Spotify Local: favorita aleatoria iniciada.");}))
-                            .setErrorCallback(e->h.post(()->show("Spotify Local no pudo reproducir la favorita: "+e.getClass().getSimpleName())));
-                    })).setErrorCallback(e->show("No se pudo verificar reproducción local."));
-                }));
-            })).setErrorCallback(e->show("No se pudo consultar estado de Spotify Local."));
+            if(automatic&&autoWindow()&&transferLocal){
+                show("Spotify: solicitando salida del Carlinkit.");
+                try{r.getConnectApi().connectSwitchToLocalDevice().setResultCallback(x->h.post(()->{
+                    if(current(r,op))h.postDelayed(()->chooseTrack(r,op,true),1000);
+                })).setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify: no se pudo confirmar cambio a salida local ("+e.getClass().getSimpleName()+").");}));}
+                catch(RuntimeException e){if(current(r,op))stopped("Spotify: cambio de salida local no disponible.");}
+            }else chooseTrack(r,op,automatic);
         });
+    }
+    private void chooseTrack(SpotifyAppRemote r,int op,boolean automatic){
+        if(!current(r,op))return;
+        r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
+            if(!current(r,op))return;
+            String track=state.track==null?"":state.track.uri;
+            if(automatic&&RushSpotifyBootPolicy.playing(state.isPaused,track)){verifyPlayback(r,op,0,track,state.playbackPosition);return;}
+            show("Spotify: buscando canción favorita.");
+            final boolean[] selected={false};
+            Consumer<String> choose=uri->h.post(()->{
+                if(selected[0]||!current(r,op))return;selected[0]=true;
+                String value=uri==null?"":uri;
+                if(value.isEmpty()&&automatic)value=startupFallback;
+                playSelected(r,op,automatic,value);
+            });
+            h.postDelayed(()->choose.accept(""),8000);
+            web.localFavorite(choose);
+        })).setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify: no pudo consultar reproductor local.");}));
+    }
+    private void playSelected(SpotifyAppRemote r,int op,boolean automatic,String uri){
+        if(!current(r,op))return;
+        r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
+            if(!current(r,op))return;
+            String track=state.track==null?"":state.track.uri;
+            if(automatic&&RushSpotifyBootPolicy.playing(state.isPaused,track)){verifyPlayback(r,op,0,track,state.playbackPosition);return;}
+            if(uri.isEmpty()&&track.isEmpty()){stopped("Spotify: no hay canción anterior ni favoritas accesibles. Configura una playlist de respaldo en Smart Start.");return;}
+            show(uri.isEmpty()?"Spotify: reanudando última canción.":"Spotify: solicitando reproducción.");
+            CallResult<Empty> call=uri.isEmpty()?r.getPlayerApi().resume():r.getPlayerApi().play(uri);
+            call.setResultCallback(ok->h.post(()->{if(current(r,op)){if(!uri.isEmpty())web.localFavoritePlayed(uri);verifyPlayback(r,op,0,"",-1);}}))
+                .setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify rechazó reproducción: "+e.getClass().getSimpleName()+".");}));
+        })).setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify: estado no disponible antes de reproducir.");}));
+    }
+    private void verifyPlayback(SpotifyAppRemote r,int op,int attempt,String previous,long position){
+        if(!current(r,op))return;
+        if(attempt>=6){stopped("Spotify: solicitud enviada, pero no se confirmó avance de canción.");return;}
+        h.postDelayed(()->{
+            if(!current(r,op))return;
+            r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
+                if(!current(r,op))return;String uri=state.track==null?"":state.track.uri;
+                boolean playing=RushSpotifyBootPolicy.playing(state.isPaused,uri);
+                if(playing&&!previous.isEmpty()&&RushSpotifyBootPolicy.progress(previous,position,uri,state.playbackPosition)){
+                    stopped("Spotify: reproducción confirmada por avance de canción.");return;
+                }
+                verifyPlayback(r,op,attempt+1,playing?uri:"",playing?state.playbackPosition:-1);
+            })).setErrorCallback(e->h.post(()->{if(current(r,op))verifyPlayback(r,op,attempt+1,"",-1);}));
+        },1500);
     }
     private void result(CallResult<Empty> call,String message){call.setResultCallback(x->h.post(()->show(message))).setErrorCallback(e->h.post(()->show("Spotify Local rechazó la orden: "+e.getClass().getSimpleName())));}
     void command(String cmd){
-        if(!enabled())return;markManual();
+        if(!enabled())return;finishAuto();markManual();
         int op=++operation;
         submit(false,()->{
             if(op!=operation||!ready())return;
@@ -111,7 +163,7 @@ final class RushSpotifyLocal {
             }
         });
     }
-    void seek(long millis){if(millis<0||!enabled())return;markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
+    void seek(long millis){if(millis<0||!enabled())return;finishAuto();markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
     void disconnect(){generation++;cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
     void close(){closed=true;disconnect();h.removeCallbacksAndMessages(null);}
 }
