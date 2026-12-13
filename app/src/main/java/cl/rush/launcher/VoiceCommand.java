@@ -25,6 +25,9 @@ final class VoiceCommand {
         if(s.matches("(?:busca|buscar|encuentra) (?:una |la )?(?:bencinera|gasolinera|estacion de servicio)(?: cercana| mas cercana)?"))return "fuelstop";
         if(s.matches("(?:cancela|cancelar|finaliza|termina) (?:la )?(?:ruta|navegacion)"))return "cancelroute";
         if(s.matches("(?:que sabes hacer|comandos|prueba de voz|estas ahi|me escuchas)"))return "help";
+        if(s.matches("(?:cuanta bencina (?:me )?queda|cuantos kilometros (?:me quedan|puedo recorrer)|cuanto combustible me queda)"))return "range";
+        if(s.matches("(?:como va el consumo|consumo de bencina|cuanto he recorrido)"))return "trip";
+        if(s.matches("(?:pon|activa|cambia a) (?:el )?modo automatico"))return "auto";
         switch(s){
             case "pon mis favoritas":case "reproduce mis favoritas":case "musica aleatoria":return "favorite";
             case "siguiente cancion":case "siguiente":return "next";

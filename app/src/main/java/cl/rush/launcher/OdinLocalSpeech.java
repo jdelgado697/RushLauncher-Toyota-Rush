@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 import org.vosk.LibVosk;
@@ -31,6 +32,18 @@ final class OdinLocalSpeech {
     private volatile AudioRecord recorder;
     private volatile boolean closed;
     private Model model;
+    private static String accepted(String raw,boolean wakeOnly,Result diagnostic){
+        try{
+            JSONObject result=new JSONObject(raw);String text=result.optString("text","").trim();if(text.isEmpty())return "";
+            if(wakeOnly&&OdinWake.afterWake(text)==null)return "";
+            JSONArray words=result.optJSONArray("result");if(words==null)return "";
+            double[] conf=new double[words.length()];double sum=0;
+            for(int i=0;i<conf.length;i++){JSONObject word=words.optJSONObject(i);if(word==null)return "";conf[i]=word.optDouble("conf",Double.NaN);sum+=conf[i];}
+            boolean ok=OdinVoiceQuality.accepts(text,conf,wakeOnly);
+            diagnostic.accept("Confianza: "+(conf.length==0||!Double.isFinite(sum)?"sin datos":Math.round(sum/conf.length*100)+"%")+" · "+(ok?"aceptada":"rechazada"));
+            return ok?text:"";
+        }catch(Exception e){return "";}
+    }
     OdinLocalSpeech(Context c){context=c.getApplicationContext();}
     void start(boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
         if(closed)return;
@@ -51,6 +64,8 @@ final class OdinLocalSpeech {
             recorder=r;
             if(closed||ticket!=generation.get())return;
             try(Recognizer decoder=new Recognizer(model,RATE)){
+                decoder.setWords(true);
+                Result safeDiagnostic=msg->h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(msg);});
                 r.startRecording();
                 if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");
                 byte[] pcm=new byte[3200];
@@ -67,12 +82,12 @@ final class OdinLocalSpeech {
                         h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(meter);});
                     }
                     if(decoder.acceptWaveForm(pcm,n)){
-                        String text=new JSONObject(decoder.getResult()).optString("text","").trim();
-                        if(!text.isEmpty()&&(!wakeOnly||OdinWake.afterWake(text)!=null)){phrase=text;break;}
+                        String text=accepted(decoder.getResult(),wakeOnly,safeDiagnostic);
+                        if(!text.isEmpty()){phrase=text;break;}
                     }
                 }
                 if(!wakeOnly&&phrase.isEmpty()&&!closed&&ticket==generation.get())
-                    phrase=new JSONObject(decoder.getFinalResult()).optString("text","").trim();
+                    phrase=accepted(decoder.getFinalResult(),false,safeDiagnostic);
             }
         }catch(Exception|LinkageError e){error=true;}
         finally{
