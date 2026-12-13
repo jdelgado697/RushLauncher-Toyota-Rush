@@ -22,3 +22,5 @@ assert.equal(v.reviewState(curr,now-1,30),null);
 assert.equal(v.reviewDays(0),30);
 assert.equal(v.reviewDays(14),14);
 console.log('Vehicle Care tests passed');
+
+assert.equal(v.recent({coolant:90,coolantAgeMs:14000},'coolant','coolantAgeMs',1500,-40,150,15000),null);

@@ -6,3 +6,5 @@ assert.equal(m.normalizeStyle('invalid'),'premium');assert.equal(m.normalizeColo
 console.log('MultiStyle model tests passed');
 
 assert.equal(m.normalizeStyle('viking'),'viking');assert.equal(m.resolveColor('viking','default').id,'bronze');assert.equal(m.resolveColor('viking','blue').id,'blue');
+
+assert.equal(m.resolveColor('viking','copper').id,'copper');assert.equal(m.resolveColor('viking','steel').id,'steel');

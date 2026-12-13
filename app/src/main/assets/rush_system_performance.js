@@ -9,8 +9,8 @@ SystemBudget.prototype.sample=function(s){
  var low=s.memoryTrim===true||s.lowMemory===true||ram&&s.ramAvailableMiB<384,hot=thermal&&s.thermalStatus>=3;
  var cpu=finite(s.processCpuPct)&&s.processCpuPct>=0,loaded=cpu&&s.processCpuPct>=125;
  var good=s.memoryTrim!==true&&s.lowMemory===false&&ram&&s.ramAvailableMiB>=512&&(!thermal||s.thermalStatus<=1)&&(!cpu||s.processCpuPct<=75);
- if(low||hot||loaded){this.bad++;this.good=0;if(hot||s.memoryTrim===true||s.lowMemory===true||this.bad>=2){this.pressure=true;this.reason=hot?'Estado térmico elevado':low?(s.memoryTrim===true?'Android solicitó liberar memoria':'Memoria disponible baja'):'CPU del proceso elevada'}}
- else if(good){this.bad=0;this.good++;if(this.good>=3){this.pressure=false;this.reason=''}}
+ if(low||hot||loaded){this.bad=Math.min(3,this.bad+1);this.good=0;if(hot||s.memoryTrim===true||s.lowMemory===true||this.bad>=2){this.pressure=true;this.reason=hot?'Estado térmico elevado':low?(s.memoryTrim===true?'Android solicitó liberar memoria':'Memoria disponible baja'):'CPU del proceso elevada'}}
+ else if(good){this.bad=0;this.good=Math.min(3,this.good+1);if(this.good>=3){this.pressure=false;this.reason=''}}
  else{this.bad=0;this.good=0}
  return this.pressure;
 };

@@ -950,6 +950,7 @@ window.RushHomeNavigation={
   if(q.fraction<.03||q.fraction>.97)return null;
   return {lat:a[1]+(b[1]-a[1])*q.fraction,lon:a[0]+(b[0]-a[0])*q.fraction};
  },
+ etaMessage:function(){if(!route||!freshGps())return 'Sin ruta o posición reciente para estimar la llegada.';var e=etaForCurrentFix();return e&&e.offset<=35?'Quedan aproximadamente '+distanceLabel(e.meters)+' y '+Math.max(0,e.minutes)+' minutos.':'Posición en ruta no confirmada; tiempo pendiente.';},
  isActive:function(){return !!route}
 };
 if($('rushStabilityTest'))$('rushStabilityTest').onclick=function(){if(!stopped()){write($('rushStabilityResult'),'Estaciona con velocidad confirmada para la autoprueba.');return}var results=stability.simulation();write($('rushStabilityResult'),results.filter(function(r){return r.ok}).length+'/'+results.length+' pruebas aisladas aprobadas · '+results.map(function(r){return (r.ok?'✓ ':'✕ ')+r.name}).join(' · '));};

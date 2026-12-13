@@ -23,3 +23,5 @@ assert.equal(s.choose('auto',true,true,true),'navigation');assert.equal(s.choose
 console.log('Smart Cockpit: eight layouts, display tiers, CAN freshness and media priorities passed');
 
 let viking=c.layout('viking',1024,480);assert(viking.car);assert.equal(viking.rows.length,3);assert.equal(viking.areas[0],'gauge map');assert.equal(viking.areas[1],'car map');assert.equal(viking.areas[2],'music map');assert(!c.layout('viking',800,340).car);
+
+let minimum=c.layout('viking',2,2);assert(minimum.rows.every(n=>n>=0)&&minimum.columns.every(n=>n>=0));

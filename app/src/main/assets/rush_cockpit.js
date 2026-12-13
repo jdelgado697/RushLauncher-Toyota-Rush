@@ -6,7 +6,7 @@ function tier(w,h){if(!finite(w)||!finite(h)||w<=0||h<=0)return null;return h<23
 // The grid and visibility budget have one source of truth. Sizes are CSS px.
 function layout(style,w,h){
  style=ids.indexOf(style)>=0?style:'premium';var size=tier(w,h);if(!size)return null;
- var left=style==='premium'||style==='carbon',gap=size==='wide'?6:4;
+ var left=style==='premium'||style==='carbon',gap=Math.max(0,Math.min(size==='wide'?6:4,Math.floor(Math.min(w,h)/4)));
  var car=size==='wide'&&style!=='premium'&&style!=='hybrid'&&h>=420&&w>=800;
  var col=size==='wide'?(style==='cockpit'?0.49:style==='modern'?0.38:style==='sport'?0.43:style==='ultra'?0.39:style==='carbon'?0.42:style==='hybrid'?0.35:style==='viking'?0.43:0.37):0.42;
  var panel=Math.floor((w-gap)*col),mapW=Math.max(0,w-gap-panel);

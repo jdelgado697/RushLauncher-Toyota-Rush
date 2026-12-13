@@ -13,6 +13,9 @@ public class ObdPollScheduleTest {
   s.reset();for(String k:new String[]{"0D","0C","05","5E","RV","01","2F"})s.completed(k,1000);
   s.fuelResult("5E",false,1000);check("10".equals(s.next(2000,p,true)));
   s.completed("10",2000);s.fuelResult("5E",true,31000);check(!"10".equals(s.next(32000,p,true)));
-  System.out.println("CAN Precision: critical samples, fuel fallback and freshness passed");
+  s.reset();s.next(1000,p,true);
+  s.completed("0D",90000);s.completed("0C",90000);s.completed("05",90000);s.completed("5E",90000);s.completed("RV",90000);s.completed("01",90000);
+  check("2F".equals(s.next(90001,p,true)));
+  System.out.println("CAN Precision: critical samples, secondary aging, fuel fallback and freshness passed");
  }
 }

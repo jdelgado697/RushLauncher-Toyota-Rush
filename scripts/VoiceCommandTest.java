@@ -5,6 +5,7 @@ public class VoiceCommandTest {
   if(!"favorite".equals(VoiceCommand.parse("Pon mis favoritas")))throw new AssertionError("Music");
   if(!"".equals(VoiceCommand.parse("Borra todos los datos")))throw new AssertionError("Unknown");
   if(!VoiceCommand.requiresStop("home")||VoiceCommand.requiresStop("health"))throw new AssertionError("Safety");
+  if(!"eta".equals(VoiceCommand.parse("¿Cuánto falta para llegar?"))||VoiceCommand.requiresStop("eta"))throw new AssertionError("ETA");
   System.out.println("Voice command tests passed");
  }
 }

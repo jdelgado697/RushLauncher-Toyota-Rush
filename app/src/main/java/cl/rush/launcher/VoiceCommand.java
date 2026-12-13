@@ -18,6 +18,7 @@ final class VoiceCommand {
             case "busca una bencinera":case "busca bencinera":case "busca una estacion de servicio":return "fuelstop";
             case "cancela ruta":case "finaliza ruta":return "cancelroute";
             case "estado del vehiculo":case "estado del motor":return "health";
+            case "cuanto falta":case "cuanto falta para llegar":case "hora de llegada":return "eta";
             case "cuanto combustible queda":case "autonomia":return "range";
             case "consumo de combustible":case "rendimiento":case "estado del viaje":return "trip";
             case "activa modo noche":case "modo noche":return "night";

@@ -291,3 +291,9 @@ html.rush-os-lite #rushScreen[data-rush-style="viking"] .topbar::after{display:n
 .rush-style-option[data-style="viking"] .rush-preview-gauge{background:#303637;color:#e5bd78}
 .rush-style-option[data-style="viking"] .rush-preview-car{background:repeating-linear-gradient(95deg,#493529 0 5px,#5b4432 5px 7px)}
 .rush-style-option[data-style="viking"] .rush-preview-music{background:#35302a;color:#e5bd78}
+
+/* Valhalla refinement: static forged edge without changing measured layout. */
+#rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{box-shadow:inset 0 0 0 2px var(--ms-bg),inset 0 0 0 3px var(--ms-border)}
+#rushScreen[data-rush-style="viking"] .musicctrl button.primary{border:1px solid var(--viking-edge)}
+#rushScreen[data-rush-style="viking"] .rush-brand strong{letter-spacing:.8px}
+html.rush-os-lite #rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{box-shadow:none}

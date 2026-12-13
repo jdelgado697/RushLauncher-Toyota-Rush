@@ -102,7 +102,7 @@ function render(force){
  put('vpFuel',fmt(f,0,'%'));put('vpLiters',fmt(f!==null&&tank!==null?f*tank/100:null,1,'L'));
  put('vpRange',r===null?'—':'≈ '+r+' km');
  put('vpAmbient',fmt(reading('ambientC','ambientAgeMs',-40,85,65000),0,'°C'));
- put('vpCoolant',fmt(frame&&num(elapsed,0,15000)&&num(frame.coolant,-40,150)?frame.coolant:null,0,'°C'));
+ put('vpCoolant',fmt(recent(frame,'coolant','coolantAgeMs',elapsed,-40,150,15000),0,'°C'));
  put('vpVoltage',fmt(reading('voltage','voltageAgeMs',0,20,30000),1,'V'));
  put('vpEconomy',eff?eff.kmL.toFixed(1)+' km/L':'—');
  put('vpSource',f!==null?'ECU PID 2F':'Sin nivel ECU');

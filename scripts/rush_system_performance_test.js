@@ -9,3 +9,5 @@ assert.equal(s.cpuPct(2000,5000,1000,4000),100);assert.equal(s.cpuPct(2500,5000,
 console.log('System Performance: distinct sample hysteresis, CPU and thermal pressure, cache budget passed');
 
 let trim=new s.SystemBudget();assert(trim.sample({...ok,sampleId:1,memoryTrim:true}));assert.equal(trim.reason,'Android solicitó liberar memoria');assert(trim.sample({...ok,sampleId:2,memoryTrim:true}));assert(trim.sample({...ok,sampleId:3}));assert(trim.sample({...ok,sampleId:4}));assert(!trim.sample({...ok,sampleId:5}));assert.equal(s.tileBatchMs(false),70);assert.equal(s.tileBatchMs(true),140);assert.equal(s.retainedLimit(true),24);let removed=0,items=[{safe:true,remove(){removed++}},{safe:false,remove(){removed++}},{safe:true,remove(){removed++}}];assert.equal(s.trimRetained(items,1,x=>x.safe),2);assert.equal(removed,1);assert(items.every(x=>x.safe));console.log('8.4 immediate trim pressure, tile batching and protected raster budget passed');
+
+for(let i=7;i<200;i++)p.sample({...low,sampleId:i});assert(p.bad<=3);for(let i=200;i<300;i++)p.sample({...ok,sampleId:i});assert(p.good<=3&&!p.pressure);

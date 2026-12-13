@@ -14,11 +14,11 @@ function status(msg){
 window.rushVoiceStatus=status;
 window.rushVoiceSpotifyResult=function(s){status(s&&s.message||'Sin respuesta de Spotify')};
 function wrap(name,fn){var old=window[name];window[name]=function(){if(typeof old==='function')old.apply(this,arguments);fn.apply(this,arguments)}}
-wrap('rushPosition',function(lat,lon,acc){if(Number.isFinite(lat)&&Number.isFinite(lon)){lastFix={lat:lat,lon:lon,acc:acc,at:Date.now()};lastFixMeta=null;}});
+wrap('rushPosition',function(lat,lon,acc){if(Number.isFinite(lat)&&Number.isFinite(lon)){lastFix={lat:lat,lon:lon,acc:acc,at:performance.now()};lastFixMeta=null;}});
 wrap('rushGpsFixMeta',function(source){if(lastFix)lastFixMeta=String(source)});
-wrap('rushGuardianState',function(s){guardian=s;guardianAt=Date.now()});
-wrap('rushTripHistoryState',function(s){trip=s;tripAt=Date.now()});
-function freshFix(){return lastFix&&Date.now()-lastFix.at<6000&&((lastFixMeta==='GPS'&&Number.isFinite(lastFix.acc)&&lastFix.acc>=0&&lastFix.acc<=80)||lastFixMeta==='iPhone NMEA')}
+wrap('rushGuardianState',function(s){guardian=s;guardianAt=performance.now()});
+wrap('rushTripHistoryState',function(s){trip=s;tripAt=performance.now()});
+function freshFix(){return lastFix&&performance.now()-lastFix.at<6000&&((lastFixMeta==='GPS'&&Number.isFinite(lastFix.acc)&&lastFix.acc>=0&&lastFix.acc<=80)||lastFixMeta==='iPhone NMEA')}
 function stop(){try{return R&&typeof R.voiceIsStopped==='function'&&R.voiceIsStopped()}catch(e){return false}}
 function place(kind){try{return JSON.parse(R.voicePlace(kind)||'null')}catch(e){return null}}
 function places(){var home=place('home'),work=place('work');$('rushVoicePlaces').textContent='Casa: '+(home?'guardada':'sin configurar')+' · Trabajo: '+(work?'guardado':'sin configurar')}
@@ -34,13 +34,15 @@ window.rushVoiceAction=function(action){
   var theme=action==='night'?'dark':action==='day'?'light':'auto',b=document.querySelector('[data-theme-choice="'+theme+'"]');
   if(b)b.click();status('Apariencia '+(action==='night'?'noche':action==='day'?'día':'automática'));return;
  case 'health':
-  if(!guardian||Date.now()-guardianAt>15000||!guardian.fresh){respond('Sin datos OBD recientes. No se puede evaluar el vehículo.');return}
+  if(!guardian||performance.now()-guardianAt>15000||!guardian.fresh){respond('Sin datos OBD recientes. No se puede evaluar el vehículo.');return}
   var alerts=Array.isArray(guardian.alerts)?guardian.alerts:[];
   respond('Refrigerante: '+format(guardian.temperature,0,'grados')+'. Voltaje ELM: '+format(guardian.voltage,1,'voltios')+'. '+(alerts.length?alerts[0]: 'Sin avisos activos en lecturas disponibles.'));return;
- case 'range':
+ case 'eta':
+   respond(window.RushHomeNavigation&&window.RushHomeNavigation.etaMessage?window.RushHomeNavigation.etaMessage():'Sin estimación de llegada disponible.');return;
+  case 'range':
   respond(window.RushVehiclePro?window.RushVehiclePro.rangeMessage():'Autonomía sin datos recientes.');return;
  case 'trip':
-  if(!trip||Date.now()-tripAt>15000||!trip.active){respond('Sin viaje automático activo.');return}
+  if(!trip||performance.now()-tripAt>15000||!trip.active){respond('Sin viaje automático activo.');return}
   var t=trip.active,l=Number(t.liters||0),ok=Number(t.fuelSeconds)>0;
   respond('Viaje: '+format(t.km,1,'kilómetros')+'. '+(ok?'Combustible registrado: '+format(l,2,'litros')+(l>.001?', rendimiento parcial '+format(t.fuelKm/l,1,'kilómetros por litro'):'')+(t.estimated?', incluye estimación':''):'Sin lectura de combustible'));return;
  case 'home':case 'work':
@@ -56,7 +58,7 @@ window.rushVoiceAction=function(action){
   if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('estación de servicio');status('Selecciona un resultado de estación de servicio estando estacionado.');}return;
  case 'cancelroute':
   if(stop()&&window.confirm('¿Finalizar la ruta?')&&stop()&&window.RushHomeNavigation){window.RushHomeNavigation.clearRoute();status('Ruta finalizada.');}return;
- case 'help':status('Di: pon mis favoritas, pausa Spotify, estado del vehículo, modo noche, consumo de combustible o llévame a casa.');return;
+ case 'help':status('Di: pon mis favoritas, pausa Spotify, estado del vehículo, modo noche, consumo de combustible cuánto falta para llegar o llévame a casa.');return;
  default:status('Comando no admitido.');
  }
 };
