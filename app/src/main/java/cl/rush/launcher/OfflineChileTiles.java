@@ -38,7 +38,7 @@ final class OfflineChileTiles {
     };
     private volatile boolean ready=false;
     private volatile boolean assetPresent=false;
-    private volatile long nextOpenAt=0L;private int openFailures=0;private boolean closed=false;
+    private volatile long nextOpenAt=0L;private int openFailures=0;private boolean closed=false,recoveredCorruptCopy=false;
     OfflineChileTiles(Context c){
         context=c.getApplicationContext();
         try(InputStream in=context.getAssets().open(ASSET)){assetPresent=true;}
@@ -70,10 +70,18 @@ final class OfflineChileTiles {
                 SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS);
             try(Cursor cur=db.rawQuery("SELECT COUNT(*) FROM roads",null)){
                 if(!cur.moveToFirst()||cur.getInt(0)<20000)
-                    throw new IllegalStateException("BD de Chile incompleta");
+                    throw new android.database.sqlite.SQLiteDatabaseCorruptException("BD de Chile incompleta");
             }
             ready=true;openFailures=0;nextOpenAt=0L;
-        }catch(Exception e){openFailures=Math.min(5,openFailures+1);nextOpenAt=android.os.SystemClock.elapsedRealtime()+Math.min(120000L,10000L*(1L<<(openFailures-1)));if(db!=null){try{db.close();}catch(Exception ignored){}}db=null;}
+        }catch(Exception e){
+            openFailures=Math.min(5,openFailures+1);nextOpenAt=android.os.SystemClock.elapsedRealtime()+Math.min(120000L,10000L*(1L<<(openFailures-1)));
+            if(db!=null){try{db.close();}catch(Exception ignored){}}db=null;ready=false;
+            // Only the bundled, reproducible map copy may be rebuilt; never
+            // delete preferences, voice packs, routes, or other user data.
+            if(e instanceof android.database.sqlite.SQLiteDatabaseCorruptException&&!recoveredCorruptCopy){
+                recoveredCorruptCopy=true;cache.evictAll();if(file.exists())file.delete();
+            }
+        }
     }
     synchronized org.json.JSONArray searchPlaces(String query,double lat,double lon){
         org.json.JSONArray items=new org.json.JSONArray();
@@ -94,6 +102,7 @@ final class OfflineChileTiles {
             for(OfflinePlaceRank.Hit h:top.sorted()){
                 org.json.JSONObject item=new org.json.JSONObject();
                 item.put("lat",h.lat);item.put("lon",h.lon);item.put("name",h.name);
+                item.put("source","OSM offline");item.put("precision","place");
                 item.put("detail","Población OSM offline"+(bias?" · "+Math.round(h.km)+" km en línea recta":""));
                 items.put(item);
             }

@@ -39,8 +39,10 @@ function monitor(){
  if(state!==lastMap){event(state,Math.max(0,stats.total-stats.ready));lastMap=state}
  if(hasState&&enabled&&gate.update(performance.now(),bad)&&m&&m.recoverLayer){event('map_retry',gate.attempts);m.recoverLayer()}
 }
-root.addEventListener('error',function(e){if(e&&typeof e.message==='string')event('js_error',0)});
-root.addEventListener('unhandledrejection',function(){event('js_error',0)});
+var lastJsError=null;
+function reportJsError(){var now=performance.now();if(lastJsError!==null&&now-lastJsError<5000)return;lastJsError=now;event('js_error',0)}
+root.addEventListener('error',function(e){if(e&&typeof e.message==='string')reportJsError()});
+root.addEventListener('unhandledrejection',reportJsError);
 toggle.onchange=function(){enabled=toggle.checked;gate.reset();R.recoveryEnable(enabled)};
 $('recoveryMap').onclick=function(){if(root.RushHomeMap&&root.RushHomeMap.recoverLayer){event('map_manual',0);root.RushHomeMap.recoverLayer();gate.reset()}};
 $('recoveryServices').onclick=function(){if(R.refreshCoreHealth)R.refreshCoreHealth()};

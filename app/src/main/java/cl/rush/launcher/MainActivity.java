@@ -448,6 +448,9 @@ public class MainActivity extends Activity implements LocationListener {
             boolean nmea=nmeaSettings().getBoolean(NMEA_ENABLED,false);
             long gpsAt=nmea?lastExternalNmeaFixMs:lastFixReceivedMs;
             readiness.put("gpsSource",nmea?"NMEA iPhone":"Android / Connector");
+            readiness.put("gpsAgeMs",gpsAt>0&&now>=gpsAt?now-gpsAt:JSONObject.NULL);
+            readiness.put("wifi",caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
+            readiness.put("defaultHome",isDefaultHome());
             readiness.put("gps",gpsAt>0&&now>=gpsAt&&now-gpsAt<10000L);
             readiness.put("ecu",lastCoreObd>0&&now>=lastCoreObd&&now-lastCoreObd<20000L&&obdReader!=null&&obdReader.isActive());
             readiness.put("canProfiles",profiles);
@@ -484,6 +487,7 @@ public class MainActivity extends Activity implements LocationListener {
                 osDeviceHealth=device;lastOsDeviceAt=now;
             }
             o.put("device",osDeviceHealth);
+            o.put("deviceAgeMs",lastOsDeviceAt>0&&now>=lastOsDeviceAt?now-lastOsDeviceAt:JSONObject.NULL);
         }catch(Exception ignored){}
         javascript("if(window.rushCoreHealth)window.rushCoreHealth("+o.toString()+");");
     }
@@ -3154,7 +3158,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.1.0");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.9.0");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
