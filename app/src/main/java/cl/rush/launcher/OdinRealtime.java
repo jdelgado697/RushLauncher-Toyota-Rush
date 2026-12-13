@@ -47,6 +47,7 @@ final class OdinRealtime {
     private String pendingCall;
     private final Runnable callTimeout=()->{if(pendingCall!=null)completeCall("No hay una lectura confirmada disponible.");};
     private final Runnable idle=()->close();
+    private final Runnable handshakeDeadline=()->{if(!closed&&!streaming)fail("Odín: la sesión IA no confirmó conexión. Comandos locales disponibles.");};
 
     OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended){
         this(c,endpoint,token,initial,status,action,ended,null,()->true);
@@ -58,6 +59,7 @@ final class OdinRealtime {
     private static JSONObject obj(Object... kv){JSONObject j=new JSONObject();try{for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return j;}
     void start(){
         h.postDelayed(idle,90000);
+        h.postDelayed(handshakeDeadline,30000);
         new Thread(()->{
             try{
                 Request req=new Request.Builder().url(endpoint).header("Authorization","Bearer "+token).post(RequestBody.create("{}",JSON)).build();
@@ -89,7 +91,7 @@ final class OdinRealtime {
         try{
             JSONObject e=new JSONObject(raw);String type=e.optString("type");
             switch(type){
-                case "session.updated":h.post(()->{if(closed||streaming)return;if(!allowed()){close();return;}try{startAudio();status.accept(protectedMode()?"IA protegida: conversación por turnos verificados":"Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));responseActive=true;send(obj("type","response.create"));if(protectedMode())h.postDelayed(turnTick,300);}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
+                case "session.updated":h.post(()->{if(closed||streaming)return;if(!allowed()){close();return;}try{startAudio();h.removeCallbacks(handshakeDeadline);status.accept(protectedMode()?"IA protegida: conversación por turnos verificados":"Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));responseActive=true;send(obj("type","response.create"));if(protectedMode())h.postDelayed(turnTick,300);}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
                 case "response.created":activeResponseId=e.optJSONObject("response")==null?"":e.optJSONObject("response").optString("id");h.post(()->responseActive=true);break;
                 case "response.done":h.post(()->{responseActive=false;maybeFollowup();});break;
                 case "input_audio_buffer.speech_started":if(protectedMode())break;blockedResponseId=activeResponseId;h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;

@@ -18,6 +18,13 @@ public class RushMediaStartupTest {
   check(!RushMediaStartup.shouldOpenSpotify(true,true,false,false,false));
   check(!RushMediaStartup.shouldOpenSpotify(true,true,true,true,false));
   check(!RushMediaStartup.shouldOpenSpotify(true,true,true,false,true));
+  check(RushMediaStartup.resumeDeferred(true,true,true,true,true,false));
+  check(!RushMediaStartup.resumeDeferred(true,true,true,true,true,true));
+  check(!RushMediaStartup.resumeDeferred(false,true,true,true,true,false));
+  check(!RushMediaStartup.resumeDeferred(true,false,true,true,true,false));
+  check(!RushMediaStartup.resumeDeferred(true,true,false,true,true,false));
+  check(!RushMediaStartup.resumeDeferred(true,true,true,false,true,false));
+  check(!RushMediaStartup.resumeDeferred(true,true,true,true,false,false));
   System.out.println("Multimedia Pro: independent boot slots, migration and playback protection passed");
  }
 }

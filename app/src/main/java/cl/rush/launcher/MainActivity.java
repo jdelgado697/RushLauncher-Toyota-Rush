@@ -508,8 +508,14 @@ public class MainActivity extends Activity implements LocationListener {
         startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);loadStartupBoot();if(!mediaStartup.done("music"))claimStartup("music");
         if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();
     }
+    private void resumeDeferredMusic(){
+        if(RushMediaStartup.resumeDeferred(startupWakeDeferred,startupForeground,pageLoaded,odinInteractive(),startupPrefs().getBoolean("music",true),startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted)){
+            mainHandler.removeCallbacks(startupMusic);mainHandler.postDelayed(startupMusic,500L);
+        }
+    }
     @Override public void onUserInteraction(){
-        super.onUserInteraction();startupInterrupted=true;mainHandler.removeCallbacks(startupProjection);
+        super.onUserInteraction();boolean first=!startupInterrupted;startupInterrupted=true;mainHandler.removeCallbacks(startupProjection);
+        if(first)resumeDeferredMusic();
     }
     private final BroadcastReceiver coreScreenReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
@@ -3304,7 +3310,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.8");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.9");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3416,7 +3422,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}
         @JavascriptInterface public void setStartupOption(String name,boolean enabled){
             runUi(()->{if("projection".equals(name)||"music".equals(name)||"wake".equals(name)||"openSpotify".equals(name)||"spotifyTransferLocal".equals(name)){
-                startupPrefs().edit().putBoolean(name,enabled).commit();if("music".equals(name)&&enabled&&startupForeground)scheduleVehicleStartup();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();}sendStartupSettings();
+                startupPrefs().edit().putBoolean(name,enabled).commit();if("projection".equals(name)&&!enabled){mainHandler.removeCallbacks(startupProjection);resumeDeferredMusic();}if("music".equals(name)&&enabled&&startupForeground)scheduleVehicleStartup();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();}sendStartupSettings();
             }});
         }
         @JavascriptInterface public void setSpotifyFallback(String value){runUi(()->{if(!startupForeground||!voiceStopped()){spotifyConnect.reportAutomaticStartup("Estaciona para configurar la playlist de respaldo.");sendStartupSettings();return;}String uri=RushSpotifyBootPolicy.fallback(value);if(value!=null&&!value.trim().isEmpty()&&uri.isEmpty()){spotifyConnect.reportAutomaticStartup("Enlace inválido. Copia el enlace Spotify de playlist, álbum o canción.");return;}startupPrefs().edit().putString("spotifyFallback",uri).apply();sendStartupSettings();spotifyConnect.reportAutomaticStartup(uri.isEmpty()?"Respaldo eliminado.":"Respaldo Spotify guardado.");});}

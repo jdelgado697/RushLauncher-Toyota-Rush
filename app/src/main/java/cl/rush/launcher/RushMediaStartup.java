@@ -14,6 +14,9 @@ final class RushMediaStartup {
         if("projection".equals(action)&&!projection){projection=true;return true;}
         return false;
     }
+    static boolean resumeDeferred(boolean deferred,boolean foreground,boolean pageReady,boolean interactive,boolean musicEnabled,boolean projectionPending){
+        return deferred&&foreground&&pageReady&&interactive&&musicEnabled&&!projectionPending;
+    }
     static boolean shouldOpenSpotify(boolean enabled,boolean foreground,boolean installed,boolean playing,boolean projectionPending){
         return enabled&&foreground&&installed&&!playing&&!projectionPending;
     }

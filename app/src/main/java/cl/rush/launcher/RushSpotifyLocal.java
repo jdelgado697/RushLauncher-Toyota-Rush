@@ -162,7 +162,7 @@ final class RushSpotifyLocal {
                 case "pause":result(remote.getPlayerApi().pause(),"Spotify Local: pausa");break;
                 case "next":result(remote.getPlayerApi().skipNext(),"Spotify Local: siguiente");break;
                 case "previous":result(remote.getPlayerApi().skipPrevious(),"Spotify Local: anterior");break;
-                case "toggle":remote.getPlayerApi().getPlayerState().setResultCallback(s->h.post(()->{if(op==operation&&ready())result(s.isPaused?remote.getPlayerApi().resume():remote.getPlayerApi().pause(),"Spotify Local: control aplicado");})).setErrorCallback(e->show("No se pudo consultar Spotify Local."));break;
+                case "toggle":{SpotifyAppRemote r=remote;r.getPlayerApi().getPlayerState().setResultCallback(s->h.post(()->{if(current(r,op))result(s.isPaused?r.getPlayerApi().resume():r.getPlayerApi().pause(),"Spotify Local: control aplicado");})).setErrorCallback(e->h.post(()->{if(current(r,op))show("No se pudo consultar Spotify Local.");}));break;}
             }
         });
     }
