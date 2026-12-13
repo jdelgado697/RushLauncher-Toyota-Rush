@@ -63,6 +63,8 @@ final class RushSpotifyLocal {
         if(ready()){if(readyAction!=null)readyAction.run();else pump();return;}
         if(!foreground&&(auth||!autoWindow()||!openedForStartup)){show("Abre Rush para conectar Spotify Local.");return;}
         if(connecting)return;
+        // Release a disconnected remote before starting a new connection attempt.
+        SpotifyAppRemote stale=remote;remote=null;if(stale!=null)try{SpotifyAppRemote.disconnect(stale);}catch(RuntimeException ignored){}
         if(!SpotifyAppRemote.isSpotifyInstalled(activity)){pending.clear();finishAuto();show("Instala Spotify oficial en Carlinkit.");return;}
         connecting=true;authorizing=auth;authorizedAction=readyAction;int ticket=++generation;show(auth?"Autoriza Rush en Spotify…":"Conectando Spotify Local…");
         timeout=()->{if(ticket==generation&&connecting)failed("Spotify Local sin respuesta. Reintentando si procede.");};
@@ -114,7 +116,7 @@ final class RushSpotifyLocal {
             Consumer<String> choose=uri->h.post(()->{
                 if(selected[0]||!current(r,op))return;selected[0]=true;
                 String value=uri==null?"":uri;
-                if(value.isEmpty()&&automatic)value=startupFallback;
+                if(value.isEmpty())value=automatic?startupFallback:RushSpotifyBootPolicy.fallback(activity.getSharedPreferences("rush_startup_v1",0).getString("spotifyFallback",""));
                 playSelected(r,op,automatic,value);
             });
             h.postDelayed(()->choose.accept(""),8000);

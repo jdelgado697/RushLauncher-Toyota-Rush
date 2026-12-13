@@ -172,7 +172,14 @@ final class OdinLocalSpeech {
                 }
                 java.util.Arrays.fill(pcm,(byte)0);
             }
-        }catch(Exception|LinkageError e){error=true;if(isolationRequired){isolationReady=false;isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; vuelve a preparar o detén aislamiento. No se envía audio sin filtrar.");});}}
+        }catch(Exception|LinkageError e){
+            // AudioRecord.stop() during a normal cancellation can interrupt a blocking read.
+            // A superseded capture must not revoke the next session or its verified reference.
+            if(!closed&&ticket==generation.get()){
+                error=true;
+                if(isolationRequired){isolationReady=false;isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; vuelve a preparar o detén aislamiento. No se envía audio sin filtrar.");});}
+            }
+        }
         finally{
             if(recorder==r)recorder=null;
             if(mic!=null)mic.close();history.clear();

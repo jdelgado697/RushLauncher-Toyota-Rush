@@ -42,7 +42,7 @@ public final class ObdReader {
     private volatile boolean diagnosticRequested=false;
     private volatile boolean diagnosticInProgress=false;
     private void diagnosisMessage(JSONObject info){
-        ui.post(()->listener.onDiagnostic(info));
+        postCurrent(()->listener.onDiagnostic(info));
     }
     private void diagnosisStatus(String kind,String message){
         JSONObject o=new JSONObject();
@@ -65,6 +65,12 @@ public final class ObdReader {
     }
     private volatile BluetoothSocket socket;
     private volatile Thread worker;
+    private volatile long connectionEpoch;
+    private final ThreadLocal<Long> workerEpoch=new ThreadLocal<>();
+    private void postCurrent(Runnable task){
+        Long token=workerEpoch.get();final long epoch=token==null?connectionEpoch:token;
+        ui.post(()->{if(epoch==connectionEpoch)task.run();});
+    }
     // Perfiles identificados SOLO mediante calibración de cuatro estados.
     // ELM327 comparte un único canal serial; el worker prioriza CAN y reduce
     // las lecturas de motor, para que cambios de luces no esperen 3-5 s.
@@ -77,7 +83,7 @@ public final class ObdReader {
     private final LightCanMonitor.Capture[] learning=new LightCanMonitor.Capture[4];
     private volatile java.util.ArrayList<LightCanMonitor.Profile> foundSignals=
             new java.util.ArrayList<>();
-    private void lightMessage(JSONObject info){ui.post(() -> listener.onLightCan(info));}
+    private void lightMessage(JSONObject info){postCurrent(() -> listener.onLightCan(info));}
     private static boolean validTarget(String type) {
         return "low".equals(type)||"high".equals(type)||"left".equals(type)||
             "right".equals(type)||"hazard".equals(type);
@@ -213,8 +219,8 @@ public final class ObdReader {
     public ObdReader(Listener listener) { this.listener=listener; }
     /** Conexión Bluetooth o lectura en curso; evita múltiples RFCOMM simultáneos. */
     public boolean isActive() { return running; }
-    private void status(String msg) { ui.post(() -> listener.onStatus(msg)); }
-    private void data(JSONObject snapshot) { ui.post(() -> listener.onData(snapshot)); }
+    private void status(String msg) { postCurrent(() -> listener.onStatus(msg)); }
+    private void data(JSONObject snapshot) { postCurrent(() -> listener.onData(snapshot)); }
 
     @SuppressWarnings("MissingPermission")
     public JSONArray pairedDevices() {
@@ -245,13 +251,18 @@ public final class ObdReader {
             status("Bluetooth desactivado en Android"); return;
         }
         running=true;
+        final long epoch=connectionEpoch;
         worker = new Thread(() -> {
+            workerEpoch.set(epoch);
             BluetoothSocket local = null;
             try {
                 status("Conectando ELM327...");
                 BluetoothDevice device = adapter.getRemoteDevice(macAddress);
                 local = device.createRfcommSocketToServiceRecord(SERIAL_PORT);
-                socket=local;
+                synchronized(ObdReader.this){
+                    if(!running||Thread.currentThread()!=worker||epoch!=connectionEpoch)return;
+                    socket=local;
+                }
                 local.connect();
                 InputStream in = local.getInputStream();
                 OutputStream out = local.getOutputStream();
@@ -366,7 +377,7 @@ public final class ObdReader {
                     }
                     // Sin perfiles CAN calibrados: conservar tablero OBD.
                     for(String pid:new String[]{"0D","0C","05"}){
-                        if(!running)break;
+                        if(!running||Thread.currentThread()!=worker)break;
                         if(known&&!supported.contains(pid)){
                             recordPid(values,pid,null);continue;
                         }
@@ -374,7 +385,7 @@ public final class ObdReader {
                         recordPid(values,pid,v);
                     }
                     String extra=EXTRA[cycle%EXTRA.length];
-                    if(running){
+                    if(running&&Thread.currentThread()==worker){
                         if(!"RV".equals(extra)&&(!known||supported.contains(extra))){
                             Double v=readPid(out,in,extra,1500);
                             if(v==null)values.remove(extra);else values.put(extra,v);
@@ -392,14 +403,18 @@ public final class ObdReader {
                     status("OBD no disponible: "+shortMessage(ex));
             } finally {
                 closeSocket(local);
-                if(socket==local)socket=null;
-                if(Thread.currentThread()==worker){running=false;worker=null;data(new JSONObject());reportLight("offline","OBD sin conexión: lecturas no disponibles.");}
+                synchronized(ObdReader.this){
+                    if(socket==local)socket=null;
+                    if(Thread.currentThread()==worker){running=false;worker=null;data(new JSONObject());reportLight("offline","OBD sin conexión: lecturas no disponibles.");}
+                }
+                workerEpoch.remove();
             }
         },"Rush-OBD-ReadOnly");
         worker.start();
     }
 
     public synchronized void disconnect() {
+        ++connectionEpoch;
         diagnosticRequested=false;
         diagnosticInProgress=false;
         running=false;

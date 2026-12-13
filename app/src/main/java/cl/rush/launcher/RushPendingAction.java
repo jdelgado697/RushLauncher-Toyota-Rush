@@ -5,11 +5,11 @@ final class RushPendingAction<T>{
     boolean offer(T value,boolean auto,long now){
         if(value==null)return false;
         if(action!=null&&now<deadline&&!automatic&&auto)return false;
-        action=value;automatic=auto;deadline=now+45000;attempts=0;return true;
+        action=value;automatic=auto;deadline=now+(auto?90000L:45000L);attempts=0;return true;
     }
     boolean pending(long now){if(action!=null&&now>=deadline)clear();return action!=null;}
     boolean automatic(){return automatic;}
-    boolean retry(long now){return pending(now)&&++attempts<3;}
+    boolean retry(long now){return pending(now)&&++attempts<(automatic?6:3);}
     T take(long now){if(!pending(now))return null;T value=action;clear();return value;}
     void clear(){action=null;deadline=0;attempts=0;automatic=false;}
 }
