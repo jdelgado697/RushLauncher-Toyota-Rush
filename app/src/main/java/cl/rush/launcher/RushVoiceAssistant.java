@@ -16,6 +16,8 @@ final class RushVoiceAssistant {
     private final Output status,action;
     private final Handler h=new Handler(Looper.getMainLooper());
     private SpeechRecognizer rec;
+    private OdinLocalSpeech localSpeech;
+    private boolean bundledFailed;
     private TextToSpeech tts;
     private boolean armed, listening, talking, local, ttsReady, manual, cloudStarting, navBlocked;
     private int generation, failures, navGeneration;
@@ -29,11 +31,12 @@ final class RushVoiceAssistant {
     private final Runnable speechDeadline=()->{stopSpeech();schedule(400);};
     RushVoiceAssistant(Context context,Output status,Output action){
         this.context=context;this.status=status;this.action=action;
-        audio=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
+        audio=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);localSpeech=new OdinLocalSpeech(context);
     }
     private void show(String s){if(!s.equals(lastStatus)){lastStatus=s;status.accept(s);}}
     boolean isListening(){return listening||cloud!=null;}
-    private boolean localAvailable(){try{return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(context);}catch(Exception e){return false;}}
+    private boolean androidLocalAvailable(){try{return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(context);}catch(Exception e){return false;}}
+    private boolean localAvailable(){return !bundledFailed||androidLocalAvailable();}
     void arm(){
         if(armed)return;
         armed=true;failures=0;
@@ -51,7 +54,23 @@ final class RushVoiceAssistant {
     }
     private void listen(boolean explicit){
         if(!armed||navBlocked||talking||cloud!=null||cloudStarting||listening)return;
-        local=localAvailable();
+        if(!bundledFailed){
+            final int ticket=++generation;
+            boolean wakeOnly=!explicit&&SystemClock.elapsedRealtime()>=activeUntil;
+            listening=true;local=true;
+            show(wakeOnly?"Odín atento · escucha local":"Odín escuchando…");
+            localSpeech.start(wakeOnly,phrase->{
+                if(ticket!=generation)return;finishRecognition();failures=0;
+                if(phrase.isEmpty()){schedule(300);return;}
+                handle(phrase);
+            },()->{
+                if(ticket!=generation)return;finishRecognition();bundledFailed=true;
+                show("Odín: motor incluido no disponible. Probando reconocimiento Android.");
+                if(explicit)listen(true);else schedule(800);
+            });
+            return;
+        }
+        local=androidLocalAvailable();
         if(!local&&!explicit){show("Odín: reconocimiento local no disponible. Pulsa para hablar.");return;}
         if(!local&&!SpeechRecognizer.isRecognitionAvailable(context)){show("Odín: no hay reconocimiento de voz instalado.");return;}
         final int ticket=++generation;
@@ -153,7 +172,7 @@ final class RushVoiceAssistant {
         if(audio!=null)audio.abandonAudioFocus(focus);
     }
     private void finishRecognition(){
-        ++generation;listening=false;h.removeCallbacks(timeout);
+        ++generation;listening=false;h.removeCallbacks(timeout);if(localSpeech!=null)localSpeech.cancel();
         SpeechRecognizer old=rec;rec=null;if(old!=null){try{old.cancel();old.destroy();}catch(Exception ignored){}}
     }
     private void closeCloud(){OdinRealtime old=cloud;cloud=null;cloudStarting=false;if(old!=null)old.close();}
@@ -169,5 +188,5 @@ final class RushVoiceAssistant {
         if(armed)schedule(800);
     }
     void cancel(){armed=false;navBlocked=false;manual=false;activeUntil=0;++navGeneration;h.removeCallbacks(retry);finishRecognition();closeCloud();stopSpeech();show("Odín: micrófono cerrado.");}
-    void close(){cancel();h.removeCallbacksAndMessages(null);if(tts!=null){tts.shutdown();tts=null;}}
+    void close(){cancel();h.removeCallbacksAndMessages(null);if(localSpeech!=null){localSpeech.close();localSpeech=null;}if(tts!=null){tts.shutdown();tts=null;}}
 }
