@@ -40,7 +40,7 @@ final class OdinLocalSpeech {
     interface VerifiedResult{void accept(String phrase,byte[] pcm24);}
     void startProtected(VerifiedResult result,Result diagnostic,Runnable failed){
         if(closed||!isolationReady||!OdinVoiceProfile.enabled(context)){failed.run();return;}
-        cancel();int ticket=generation.get();worker.execute(()->capture(ticket,false,null,diagnostic,failed,result));
+        cancel();int ticket=generation.get();worker.execute(()->capture(ticket,false,0L,null,diagnostic,failed,result));
     }
     private byte[] verifiedPcm(String raw,OdinVoiceWindow history){
         float[] samples=null;try{JSONArray words=new JSONObject(raw).getJSONArray("result");samples=history.slice(words.getJSONObject(0).getDouble("start"),words.getJSONObject(words.length()-1).getDouble("end"));return OdinVerifiedTurn.pcm24(samples);}catch(Exception e){return null;}finally{if(samples!=null)java.util.Arrays.fill(samples,0);}
@@ -109,19 +109,19 @@ final class OdinLocalSpeech {
         }catch(Exception e){return "";}
     }
     OdinLocalSpeech(Context c){context=c.getApplicationContext();}
-    void start(boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
+    void start(boolean wakeOnly,long expires,Result result,Result diagnostic,Runnable failed){
         if(closed)return;
         cancel();int ticket=generation.get();
-        worker.execute(()->capture(ticket,wakeOnly,result,diagnostic,failed,null));
+        worker.execute(()->capture(ticket,wakeOnly,expires,result,diagnostic,failed,null));
     }
-    private void capture(int ticket,boolean wakeOnly,Result result,Result diagnostic,Runnable failed,VerifiedResult protectedResult){
+    private void capture(int ticket,boolean wakeOnly,long expires,Result result,Result diagnostic,Runnable failed,VerifiedResult protectedResult){
         String phrase="";boolean error=false;byte[] acceptedAudio=null;
         AudioRecord r=null;OdinMediaMic mic=null;OdinVoiceWindow history=new OdinVoiceWindow();
         try{
             if(closed||ticket!=generation.get())return;
             boolean filtering=isolationRequired;
             if(protectedResult!=null&&(!filtering||!isolationReady||!OdinVoiceProfile.enabled(context)))throw new IOException("protected capture unavailable");
-            if(filtering&&!isolation.ready())throw new IOException("VoxLock requires preparation");
+            if(filtering&&!isolation.ready()){h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Etapa: VoxLock perdió referencia · pulsa Preparar aislamiento o Detener aislamiento para usar solo Voice ID.");});throw new IOException("VoxLock requires preparation");}
             if(filtering)isolation.reset();
             if(model==null){
                 LibVosk.setLogLevel(LogLevel.WARNINGS);
@@ -138,10 +138,11 @@ final class OdinLocalSpeech {
                 if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");
                 byte[] pcm=new byte[3200];
                 safeDiagnostic.accept(filtering?"Aislamiento: VoxLock activo · micrófono filtrado":"Aislamiento: sin referencia de esta sesión · verificación vocal normal");
-                long deadline=SystemClock.elapsedRealtime()+15000L, nextMeter=0;
+                long deadline=OdinCommandSession.captureDeadline(SystemClock.elapsedRealtime(),expires), nextMeter=0;
                 while(!closed&&ticket==generation.get()&&(wakeOnly||SystemClock.elapsedRealtime()<deadline)){
                     int n=mic.read(pcm);
                     if(n<=0){if(ticket!=generation.get()||closed)break;throw new IOException("audio");}
+                    if(!wakeOnly&&SystemClock.elapsedRealtime()>=deadline)break;
                     
                     long now=SystemClock.elapsedRealtime();
                     if(now>=nextMeter){
@@ -171,7 +172,7 @@ final class OdinLocalSpeech {
                 }
                 java.util.Arrays.fill(pcm,(byte)0);
             }
-        }catch(Exception|LinkageError e){error=true;if(isolationRequired){isolationReady=false;isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; reactivar o detener aislamiento.");});}}
+        }catch(Exception|LinkageError e){error=true;if(isolationRequired){isolationReady=false;isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; vuelve a preparar o detén aislamiento. No se envía audio sin filtrar.");});}}
         finally{
             if(recorder==r)recorder=null;
             if(mic!=null)mic.close();history.clear();

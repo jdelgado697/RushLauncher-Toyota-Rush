@@ -38,7 +38,8 @@ final class RushSpotifyLocal {
     private final RushPendingAction<Runnable> pending=new RushPendingAction<>();
     private long now(){return android.os.SystemClock.elapsedRealtime();}
     private final Runnable reconnect=()->pump();
-    private final Runnable backgroundClose=()->{if(!foreground&&!connecting&&!pending.pending(now()))disconnect();};
+    private final Runnable backgroundClose=this::closeWhenIdle;
+    private void closeWhenIdle(){if(foreground||closed)return;if(autoWindow()||connecting||pending.pending(now())){h.postDelayed(backgroundClose,5000);return;}disconnect();}
     RushSpotifyLocal(Activity a,SpotifyConnectClient web,Consumer<String> status){activity=a;this.web=web;this.status=status;}
     boolean enabled(){return activity.getSharedPreferences("rush_startup_v1",0).getBoolean("spotifyLocal",false);}
     private void show(String s){if(!closed)status.accept(s);}
@@ -148,7 +149,7 @@ final class RushSpotifyLocal {
             })).setErrorCallback(e->h.post(()->{if(current(r,op))verifyPlayback(r,op,attempt+1,"",-1);}));
         },1500);
     }
-    private void result(CallResult<Empty> call,String message){call.setResultCallback(x->h.post(()->show(message))).setErrorCallback(e->h.post(()->show("Spotify Local rechazó la orden: "+e.getClass().getSimpleName())));}
+    private void result(CallResult<Empty> call,String message){final int op=operation;final SpotifyAppRemote r=remote;call.setResultCallback(x->h.post(()->{if(current(r,op))show(message+" · solicitud aceptada por Spotify");})).setErrorCallback(e->h.post(()->{if(current(r,op))show("Spotify Local rechazó la orden: "+e.getClass().getSimpleName());}));}
     void command(String cmd){
         if(!enabled())return;finishAuto();markManual();
         int op=++operation;

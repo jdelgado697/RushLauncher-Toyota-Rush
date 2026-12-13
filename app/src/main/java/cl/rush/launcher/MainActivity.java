@@ -244,7 +244,7 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean odinEnabled(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("enabled",true);}
     private boolean odinForeground(){return startupForeground&&odinAlive()&&odinInteractive();}
     private RushVoiceAssistant odin(){
-        if(voiceAssistant==null)voiceAssistant=new RushVoiceAssistant(this,this::voiceState,this::voiceAction);
+        if(voiceAssistant==null)voiceAssistant=new RushVoiceAssistant(this,this::voiceState,this::voiceAction,()->odinForeground()&&odinAvailable()&&!navSpeechPriority);
         return voiceAssistant;
     }
     private void armOdin(){
@@ -258,12 +258,12 @@ public class MainActivity extends Activity implements LocationListener {
         android.widget.LinearLayout form=new android.widget.LinearLayout(this);form.setOrientation(android.widget.LinearLayout.VERTICAL);form.setPadding(24,12,24,12);
         android.widget.EditText url=new android.widget.EditText(this);url.setSingleLine(true);url.setHint("https://servidor.example/session");url.setText(p.getString("endpoint",""));form.addView(url);
         android.widget.EditText token=new android.widget.EditText(this);token.setSingleLine(true);token.setHint("Token de acceso del servidor");token.setInputType(129);token.setText(p.getString("token",""));form.addView(token);
-        new android.app.AlertDialog.Builder(this).setTitle("Odín · conversación en línea").setMessage("Configura un servidor HTTPS de sesiones. No pegues tu clave OpenAI aquí. El audio solo se envía tras activar Odín. Deja ambos campos vacíos para usar solo comandos locales.").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{
+        new android.app.AlertDialog.Builder(this).setTitle("Odín · conversación en línea").setMessage("Configura un servidor HTTPS de sesiones. No pegues tu clave OpenAI aquí. Solo se permite conversación IA protegida con Voice ID y VoxLock. Deja ambos campos vacíos para usar solo comandos locales.").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,w)->{
             if(!voiceStopped())return;
             String endpoint=url.getText().toString().trim(),secret=token.getText().toString().trim();
             if(!endpoint.isEmpty()&&(!endpoint.startsWith("https://")||secret.isEmpty())){voiceState("Necesitas HTTPS y token de acceso.");return;}
-            if(voiceAssistant!=null)voiceAssistant.cancel();
-            p.edit().putString("endpoint",endpoint).putString("token",endpoint.isEmpty()?"":secret).apply();armOdin();
+            p.edit().putString("endpoint",endpoint).putString("token",endpoint.isEmpty()?"":secret).apply();
+            if(voiceAssistant!=null)voiceAssistant.refreshPolicy();armOdin();voiceState(endpoint.isEmpty()?"IA protegida: servidor no configurado; órdenes locales disponibles.":"IA protegida: servidor guardado; se conserva la referencia VoxLock si estaba activa.");
         }).show();
     }
     private void startVoiceAssistant(){
@@ -409,14 +409,16 @@ public class MainActivity extends Activity implements LocationListener {
     private final Runnable startupMusic=this::runStartupMusic;
     private void runStartupMusic(){
         if(!startupForeground||!pageLoaded||!odinInteractive()||isFinishing()||isDestroyed())return;
-        if(!startupPrefs().getBoolean("music",true)||spotifyConnect==null||mediaStartup.done("music"))return;
+        if(!startupPrefs().getBoolean("music",true)||spotifyConnect==null||(!startupWakeDeferred&&mediaStartup.done("music")))return;
         if(navSpeechPriority||(voiceAssistant!=null&&voiceAssistant.isSpeaking())){
             mainHandler.removeCallbacks(startupMusic);
             mainHandler.postDelayed(startupMusic,2500L);
             return;
         }
         if(!localSpotifyEnabled()&&!spotifyConnect.voiceTargetConfigured()){startupOpenStatus="Pendiente: autoriza Spotify Local o vincula un destino Connect";sendStartupSettings();return;}
-        if(claimStartup("music"))startSpotifyAutomatically(false);
+        boolean wake=startupWakeDeferred;startupWakeDeferred=false;
+        if(wake){if(!mediaStartup.done("music"))claimStartup("music");startSpotifyAutomatically(true);}
+        else if(claimStartup("music"))startSpotifyAutomatically(false);
     }
     private boolean spotifyInstalled(){
         try{return getPackageManager().getLaunchIntentForPackage("com.spotify.music")!=null;}catch(RuntimeException e){return false;}
@@ -496,10 +498,10 @@ public class MainActivity extends Activity implements LocationListener {
         if(!startupForeground||!pageLoaded||isFinishing()||isDestroyed())return;
         Intent incoming=getIntent();if(incoming!=null&&incoming.getData()!=null)return;
         loadStartupBoot();startupRanInProcess=true;
-        if(startupWakeDeferred){startupWakeDeferred=false;if(startupPrefs().getBoolean("music",true)){mainHandler.removeCallbacks(startupMusic);startSpotifyAutomatically(true);}}
+        // Deferred wake requests go through the same voice-priority gate as cold startup.
         // Only actual dispatch consumes the boot slot. Pausing before dispatch permits foreground rescheduling.
         mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
-        if(startupPrefs().getBoolean("music",true)&&!mediaStartup.done("music"))mainHandler.postDelayed(startupMusic,3500L);
+        if(startupPrefs().getBoolean("music",true)&&(startupWakeDeferred||!mediaStartup.done("music")))mainHandler.postDelayed(startupMusic,3500L);
         if(!startupInterrupted&&startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection"))mainHandler.postDelayed(startupProjection,15000L);
     }
     private void cancelPendingStartupMusic(){
@@ -521,8 +523,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(startupForeground){connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();armOdin();}
                 if(gap>=15000L&&startupRanInProcess&&startupPrefs().getBoolean("wake",true)
                     &&startupPrefs().getBoolean("music",true)&&spotifyConnect!=null){
-                    mainHandler.removeCallbacks(startupMusic);if(!mediaStartup.done("music"))claimStartup("music");
-                    startSpotifyAutomatically(true);
+                    startupWakeDeferred=true;if(startupForeground)scheduleVehicleStartup();
                 }else if(startupForeground)scheduleVehicleStartup();
             }
         }
@@ -3303,7 +3304,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.6");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.7");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3350,16 +3351,16 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void voiceCancel(){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",false).putBoolean("background",false).apply();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();voiceState("Odín desactivado. Pulsa el micrófono para reactivar.");});}
         @JavascriptInterface public void odinPrepareIsolation(){runUi(()->{
             if(!odinForeground()||!voiceStopped()||navSpeechPriority||!OdinVoiceProfile.enabled(MainActivity.this)||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){voiceState("Aislamiento: requiere Voice ID activo, micrófono y vehículo estacionado.");return;}
-            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Preparar aislamiento VoxLock").setMessage("Pausa Spotify manualmente. Habla durante seis segundos cuando se indique. Se compara con tu perfil cifrado; una referencia temporal se conserva solo en memoria durante esta sesión. No se guarda ninguna grabación. Al apagar pantalla o detener Odín hay que preparar nuevamente.").setNegativeButton("Cancelar",null).setPositiveButton("Preparar",(d,w)->{if(!odinForeground()||!voiceStopped()||navSpeechPriority)return;odin().prepareIsolation(()->odinForeground()&&voiceStopped()&&!navSpeechPriority&&OdinVoiceProfile.enabled(MainActivity.this));}).show();
+            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Preparar aislamiento VoxLock").setMessage("Pausa Spotify manualmente. Habla durante seis segundos cuando se indique. Se compara con tu perfil cifrado; una referencia temporal se conserva solo en memoria durante esta sesión. No se guarda ninguna grabación. Al apagar pantalla o detener Odín hay que preparar nuevamente.").setNegativeButton("Cancelar",null).setPositiveButton("Preparar",(d,w)->{if(!odinForeground()||!voiceStopped()||navSpeechPriority||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return;getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",true).apply();requestOdinLease();odin().prepareIsolation(()->odinForeground()&&voiceStopped()&&!navSpeechPriority&&OdinVoiceProfile.enabled(MainActivity.this));}).show();
         });}
-        @JavascriptInterface public void odinStopIsolation(){runUi(()->{if(voiceAssistant!=null)voiceAssistant.stopIsolation();});}
+        @JavascriptInterface public void odinStopIsolation(){runUi(()->{if(!odinForeground()||!voiceStopped()){voiceState("Aislamiento: estaciona para cambiar el filtro.");return;}if(voiceAssistant!=null)voiceAssistant.stopIsolation();});}
         @JavascriptInterface public boolean odinVoiceIdEnabled(){return OdinVoiceProfile.enabled(MainActivity.this);}
         @JavascriptInterface public boolean odinVoiceIdExists(){return OdinVoiceProfile.exists(MainActivity.this);}
         @JavascriptInterface public boolean odinHiFi(){return OdinVoiceProfile.hiFi(MainActivity.this);}
         @JavascriptInterface public void odinSetHiFi(boolean enabled){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("hiFi",enabled).apply();if(voiceAssistant!=null)voiceAssistant.beforeVolumeChange();voiceState(enabled?"Audio: Hi-Fi · sin reducción multimedia ni fallback Android.":"Audio: mezcla compatible seleccionada.");});}
         @JavascriptInterface public void odinEnrollVoiceId(){runUi(()->{
             if(!odinForeground()||!voiceStopped()||navSpeechPriority||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){voiceState("Perfil vocal: estaciona con velocidad reciente y concede micrófono.");return;}
-            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Registrar mi voz").setMessage("Detén la música manualmente. Tras confirmar, habla durante seis segundos con tu voz natural. Se guarda solo un perfil biométrico cifrado en este equipo; nunca la grabación. Puedes desactivarlo o borrarlo. Con el perfil activo, las órdenes son locales y la conversación IA queda desactivada. No es autenticación infalible.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar mi voz",(d,w)->{if(!odinForeground()||!voiceStopped()||navSpeechPriority)return;getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",true).apply();odin().enrollProfile(()->odinForeground()&&voiceStopped()&&!navSpeechPriority);}).show();
+            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Registrar mi voz").setMessage("Detén la música manualmente. Tras confirmar, habla durante seis segundos con tu voz natural. Se guarda solo un perfil biométrico cifrado en este equipo; nunca la grabación. Puedes desactivarlo o borrarlo. Las órdenes locales verifican tu voz; la conversación IA requiere activar el modo protegido y preparar VoxLock. No es autenticación infalible.").setNegativeButton("Cancelar",null).setPositiveButton("Registrar mi voz",(d,w)->{if(!odinForeground()||!voiceStopped()||navSpeechPriority)return;getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",true).apply();odin().enrollProfile(()->odinForeground()&&voiceStopped()&&!navSpeechPriority);}).show();
         });}
         @JavascriptInterface public void odinSetVoiceId(boolean enabled){runUi(()->{if(!odinForeground()||!voiceStopped()){voiceState("Perfil vocal: estaciona para cambiar la opción.");return;}boolean ok=OdinVoiceProfile.setEnabled(MainActivity.this,enabled);if(voiceAssistant!=null)voiceAssistant.refreshPolicy();voiceState(ok?(enabled?"Perfil vocal: verificación activada.":"Perfil vocal: verificación desactivada."):"Perfil vocal: registra una muestra válida primero.");});}
         @JavascriptInterface public void odinEraseVoiceId(){runUi(()->{if(!odinForeground()||!voiceStopped()){voiceState("Perfil vocal: estaciona para borrar.");return;}new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Borrar perfil vocal").setMessage("Se elimina el perfil local y se desactiva la verificación de hablante.").setNegativeButton("Cancelar",null).setPositiveButton("Borrar",(d,w)->{if(!odinForeground()||!voiceStopped())return;boolean ok=OdinVoiceProfile.erase(MainActivity.this);if(voiceAssistant!=null)voiceAssistant.refreshPolicy();voiceState(ok?"Perfil vocal: eliminado.":"Perfil vocal: no se pudo borrar completamente.");}).show();});}
@@ -3374,7 +3375,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public String odinBrainPreview(String phrase){if(!odinForeground()||!voiceStopped())return "Estaciona con velocidad reciente para probar.";OdinBrain.Match m=OdinBrain.classify(phrase);String exact=VoiceCommand.parse(phrase);if(!exact.isEmpty())return "Comando exacto: "+exact;if(!m.found())return "Sin intención suficientemente clara.";return OdinBrain.label(m.action)+" · similitud "+Math.round(m.score*100)+"%"+(m.readOnly?" · consulta":" · requiere confirmación");}
         @JavascriptInterface public boolean odinStrictWake(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("strictWake",false);}
         @JavascriptInterface public int odinWindowSeconds(){return OdinVoiceQuality.windowSeconds(getSharedPreferences("rush_odin",MODE_PRIVATE).getInt("windowSeconds",45));}
-        @JavascriptInterface public void odinSetVoicePolicy(boolean strict,int seconds){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("strictWake",strict).putInt("windowSeconds",OdinVoiceQuality.windowSeconds(seconds)).apply();if(voiceAssistant!=null)voiceAssistant.refreshPolicy();voiceState(strict?"Odín: requiere nombre en cada orden local.":"Odín: conversación local activa por "+OdinVoiceQuality.windowSeconds(seconds)+" segundos.");});}
+        @JavascriptInterface public void odinSetVoicePolicy(boolean strict,int seconds){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("strictWake",strict).putInt("windowSeconds",OdinVoiceQuality.windowSeconds(seconds)).apply();if(voiceAssistant!=null)voiceAssistant.refreshPolicy();voiceState(strict?"Odín: requiere nombre en cada orden local.":"Odín: conversación local activa por "+(OdinVoiceProfile.enabled(MainActivity.this)?15:OdinVoiceQuality.windowSeconds(seconds))+" segundos.");});}
         @JavascriptInterface public boolean odinReadReplies(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("readReplies",true);}
         @JavascriptInterface public void odinSetReadReplies(boolean enabled){getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("readReplies",enabled).apply();}
         @JavascriptInterface public int odinDuckPercent(){return OdinVolumePolicy.percent(getSharedPreferences("rush_odin",MODE_PRIVATE).getInt("duckPercent",70));}

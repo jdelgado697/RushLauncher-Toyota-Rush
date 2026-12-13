@@ -14,6 +14,7 @@ final class RushVoiceAssistant {
     interface Output{void accept(String value);}
     private final Context context;
     private final Output status,action;
+    private final java.util.function.BooleanSupplier foregroundAllowed;
     private boolean activeAtListen;
     private final Handler h=new Handler(Looper.getMainLooper());
     private SpeechRecognizer rec;
@@ -52,7 +53,7 @@ final class RushVoiceAssistant {
         },this::show);
     }
     private void cancelEnrollment(){if(enrolling){enrolling=false;h.removeCallbacks(enrollmentTimeout);finishRecognition();localSpeech.clearIsolation();}}
-    boolean isSpeaking(){return talking||cloud!=null;}
+    boolean isSpeaking(){return talking||cloud!=null||enrolling||confirming;}
     void backgroundMode(boolean value){if(background==value)return;background=value;cancelEnrollment();finishRecognition();activeUntil=0;if(value){closeCloud();stopSpeech();}if(armed&&!navBlocked)schedule(400);}
     private boolean strictWake(){return background||context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("strictWake",false);}
     private long windowMillis(){return OdinCommandSession.duration(OdinVoiceProfile.enabled(context),OdinVoiceQuality.windowSeconds(context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getInt("windowSeconds",45)));}
@@ -74,8 +75,8 @@ final class RushVoiceAssistant {
     private final Runnable speechDeadline=this::speechExpired;
     private void speechExpired(){if(!ttsReady){resetTts("Odín: voz local no respondió.");}else{stopSpeech();schedule(400);}}
     private void resetTts(String reason){stopSpeech();ttsReady=false;ttsGeneration++;TextToSpeech old=tts;tts=null;if(old!=null)try{old.shutdown();}catch(Exception ignored){}show(reason);schedule(500);}
-    RushVoiceAssistant(Context context,Output status,Output action){
-        this.context=context;this.status=status;this.action=action;
+    RushVoiceAssistant(Context context,Output status,Output action,java.util.function.BooleanSupplier foregroundAllowed){
+        this.context=context;this.status=status;this.action=action;this.foregroundAllowed=foregroundAllowed;
         musicMix=new OdinMusicMix(context);localSpeech=new OdinLocalSpeech(context);
     }
     private void show(String s){if(!s.equals(lastStatus)){lastStatus=s;status.accept(s);}}
@@ -83,7 +84,7 @@ final class RushVoiceAssistant {
     private boolean androidLocalAvailable(){try{return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(context);}catch(Exception e){return false;}}
     private boolean localAvailable(){return !bundledFailed;}
     void arm(){
-        if(armed)return;
+        if(armed){if(!listening&&!talking&&cloud==null&&!enrolling&&!confirming)schedule(400);return;}
         armed=true;failures=0;bundledFailed=false;bundledFailures=0;
         if(!localAvailable()){show("Odín: reconocimiento local no disponible. Pulsa para hablar.");return;}
         show("Odín atento · espera por nombre local");schedule(500);
@@ -106,9 +107,10 @@ final class RushVoiceAssistant {
             boolean wakeOnly=!activeAtListen;
             listening=true;local=true;lastCaptureProgress=SystemClock.elapsedRealtime()+52000;h.removeCallbacks(captureWatchdog);h.postDelayed(captureWatchdog,2000);
             show(wakeOnly?"Odín atento · esperando nombre":"Odín escuchando comando…");
-            localSpeech.start(wakeOnly,phrase->{
+            long expires=activeAtListen&&!explicit?activeUntil:0L;
+            localSpeech.start(wakeOnly,expires,phrase->{
                 if(ticket!=generation)return;finishRecognition();failures=0;bundledFailures=0;
-                if(phrase.isEmpty()){if(activeAtListen)status.accept("Resultado: no se reconoció ninguna frase. Habla cerca del micrófono.");schedule(350);return;}
+                if(phrase.isEmpty()){if(activeAtListen){activeUntil=0;status.accept("Resultado: no se aceptó una instrucción. Revisa la etapa de diagnóstico y di Odín de nuevo.");}schedule(350);return;}
                 handle(phrase);
             },diagnostic->{if(ticket==generation){lastCaptureProgress=SystemClock.elapsedRealtime();status.accept(diagnostic);}},()->{
                 if(ticket!=generation)return;finishRecognition();bundledFailure(explicit,"Odín: micrófono local interrumpido. Recuperación automática.");
@@ -149,7 +151,10 @@ final class RushVoiceAssistant {
             listening=true;rec.startListening(i);h.postDelayed(timeout,12000);
         }catch(Exception e){finishRecognition();show("Odín: no se pudo abrir el micrófono.");}
     }
-    private boolean protectedCloudAllowed(){return armed&&!background&&!navBlocked&&localSpeech!=null&&OdinVerifiedTurn.allowed(OdinVoiceProfile.enabled(context),localSpeech.isolationReady(),context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("protectedCloud",false),true);}
+    private boolean cloudForeground(){return armed&&!background&&!navBlocked&&!confirming&&!enrolling&&foregroundAllowed.getAsBoolean();}
+    private boolean protectedCloudAllowed(){SharedPreferences p=context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE);return OdinCloudPolicy.allowed(p.getBoolean("protectedCloud",false),OdinVoiceProfile.enabled(context),localSpeech!=null&&localSpeech.isolationReady(),cloudForeground(),endpointReady(p));}
+    private boolean endpointReady(SharedPreferences p){return p.getString("endpoint","").startsWith("https://")&&!p.getString("token","").trim().isEmpty();}
+    private String cloudBlocker(SharedPreferences p){return OdinCloudPolicy.blocker(p.getBoolean("protectedCloud",false),OdinVoiceProfile.enabled(context),localSpeech!=null&&localSpeech.isolationReady(),cloudForeground(),endpointReady(p));}
     private void handle(String raw){
         boolean active=activeAtListen;
         String wake=OdinWake.afterWake(raw);
@@ -178,17 +183,17 @@ final class RushVoiceAssistant {
         }
         String endpoint=p.getString("endpoint",""),token=p.getString("token","");
         boolean protectedSession=protectedCloudAllowed();
-        if(!background&&(!OdinVoiceProfile.enabled(context)||protectedSession)&&!endpoint.isEmpty()&&!token.isEmpty()){
+        if(protectedSession){
             cloudStarting=true;show("Odín conectando conversación IA…");
             cloud=new OdinRealtime(context,endpoint,token,phrase,this::show,action,()->{
                 cloud=null;cloudStarting=false;activeUntil=0;
                 if(armed&&!navBlocked){schedule(1800);}
-            },protectedSession?localSpeech:null,this::protectedCloudAllowed);cloud.start();cloudStarting=false;return;
+            },localSpeech,this::protectedCloudAllowed);cloud.start();cloudStarting=false;return;
         }
         if(phrase.trim().isEmpty()){status.accept("Resultado: Odín activado. Di tu comando.");speak("Te escucho.");}
-        else{status.accept("Resultado: frase no reconocida como comando. Prueba: baja el volumen, modo noche o abre Spotify.");speak("No entendí el comando. Intenta de nuevo.");}
+        else{String reason=cloudBlocker(p);status.accept("IA protegida: "+reason);status.accept("Resultado: frase no reconocida como comando local. "+reason);speak("No reconocí una instrucción local.");}
     }
-    void refreshPolicy(){if(!armed)return;confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context))localSpeech.clearIsolation();closeCloud();activeUntil=0;schedule(400);}
+    void refreshPolicy(){confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context)&&localSpeech!=null)localSpeech.clearIsolation();closeCloud();stopSpeech();activeUntil=0;if(armed)schedule(400);}
     void beforeVolumeChange(){musicMix.suppressUntilEnd();if(cloud!=null)cloud.beforeVolumeChange();}
     void read(String text){
         if(cloud!=null){cloud.report(text);return;}

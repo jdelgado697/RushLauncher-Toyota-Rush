@@ -44,9 +44,9 @@ final class OdinVoiceProfile {
             byte[] blob=Base64.decode(prefs(c).getString(KEY,""),Base64.NO_WRAP);if(blob.length<32||blob.length>17000)return null;
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,blob,0,12));
             plain=cipher.doFinal(blob,12,blob.length-12);ByteBuffer b=ByteBuffer.wrap(plain);int n=b.getInt();if(n<2||n>4096||b.remaining()!=n*4)return null;
-            float[] a=new float[n];for(int i=0;i<n;i++)a[i]=b.getFloat();return OdinVoiceIdentity.normalize(a);
+            float[] a=new float[n];try{for(int i=0;i<n;i++)a[i]=b.getFloat();return OdinVoiceIdentity.normalize(a);}finally{java.util.Arrays.fill(a,0);}
         }catch(Exception e){return null;}finally{if(plain!=null)java.util.Arrays.fill(plain,(byte)0);}
     }
-    static boolean setEnabled(Context c,boolean value){if(value&&load(c)==null)return false;return prefs(c).edit().putBoolean("enabled",value).commit();}
+    static boolean setEnabled(Context c,boolean value){if(value){float[] v=load(c);if(v==null)return false;java.util.Arrays.fill(v,0);}return prefs(c).edit().putBoolean("enabled",value).commit();}
     static boolean erase(Context c){try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(ALIAS);}catch(Exception ignored){}return prefs(c).edit().clear().commit();}
 }
