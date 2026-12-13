@@ -184,6 +184,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceFeedback("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
         switch(action){
             case "volumeup":case "volumedown":
+                if(voiceAssistant!=null)voiceAssistant.beforeVolumeChange();
                 AudioManager a=(AudioManager)getSystemService(AUDIO_SERVICE);
                 if(a!=null)a.adjustStreamVolume(AudioManager.STREAM_MUSIC,"volumeup".equals(action)?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,0);
                 if(a==null){voiceFeedback("No hay control de volumen multimedia disponible.");return;}
@@ -3196,7 +3197,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.2");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.0.3");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3242,6 +3243,12 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void voiceListen(){runUi(()->startVoiceAssistant());}
         @JavascriptInterface public void voiceCancel(){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",false).apply();if(voiceAssistant!=null)voiceAssistant.cancel();voiceState("Odín desactivado. Pulsa el micrófono para reactivar.");});}
         @JavascriptInterface public void odinConfigure(){runUi(()->configureOdin());}
+        @JavascriptInterface public boolean odinMusicDuck(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("musicDuck",true);}
+        @JavascriptInterface public void odinSetMusicDuck(boolean enabled){runUi(()->{
+            getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("musicDuck",enabled).apply();
+            if(!enabled&&voiceAssistant!=null)voiceAssistant.beforeVolumeChange();
+            voiceState(enabled?"Odín: reducción temporal sin pausa.":"Odín: mezcla sin reducción de volumen.");
+        });}
         @JavascriptInterface public void setNavigationSessionActive(boolean active){runUi(()->MainActivity.this.setNavigationSessionActive(active));}
         @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}
         @JavascriptInterface public void voiceRead(String text){runUi(()->{

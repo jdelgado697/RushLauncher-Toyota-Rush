@@ -79,6 +79,8 @@ function listen(){if($('odinHeard'))$('odinHeard').textContent='Escuché: espera
 $('rushVoiceMic').onclick=listen;$('rushVoiceTest').onclick=listen;
 $('rushVoiceCancel').onclick=function(){if(R)R.voiceCancel()};
 if($('odinConfigure'))$('odinConfigure').onclick=function(){if(R&&R.odinConfigure)R.odinConfigure()};
+if($('odinMusicDuck')){try{$('odinMusicDuck').checked=R&&R.odinMusicDuck?R.odinMusicDuck():true}catch(e){$('odinMusicDuck').checked=true}
+$('odinMusicDuck').onchange=function(){if(R&&R.odinSetMusicDuck)R.odinSetMusicDuck(this.checked)};}
 function save(kind){
  if(!stop()||!freshFix()){status('Necesitas estar estacionado con posición GPS reciente.');return}
  if(!window.confirm('¿Guardar la ubicación actual como '+(kind==='home'?'Casa':'Trabajo')+'?'))return;

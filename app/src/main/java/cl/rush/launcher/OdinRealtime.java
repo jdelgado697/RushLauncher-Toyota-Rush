@@ -20,7 +20,8 @@ final class OdinRealtime {
     private final Runnable ended;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(0,TimeUnit.SECONDS).build();
-    private final AudioManager audio;
+    private final OdinMusicMix musicMix;
+    private volatile OdinMediaMic mediaMic;
     private final ArrayBlockingQueue<byte[]> output=new ArrayBlockingQueue<>(100);
     private volatile WebSocket ws;
     private volatile AudioRecord recorder;
@@ -36,10 +37,10 @@ final class OdinRealtime {
     private String pendingCall;
     private final Runnable callTimeout=()->{if(pendingCall!=null)completeCall("No hay una lectura confirmada disponible.");};
     private final Runnable idle=()->close();
-    private final AudioManager.OnAudioFocusChangeListener focus=change->{if(change<0)h.post(this::close);};
+
     OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended){
         context=c;this.endpoint=endpoint;this.token=token;this.initial=initial;this.status=status;this.action=action;this.ended=ended;
-        audio=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);
+        musicMix=new OdinMusicMix(c);
     }
     private static JSONObject obj(Object... kv){JSONObject j=new JSONObject();try{for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return j;}
     void start(){
@@ -111,35 +112,55 @@ final class OdinRealtime {
     private void completeCall(String value){String id=pendingCall;pendingCall=null;h.removeCallbacks(callTimeout);if(id!=null)sendOutput(id,value);}
     private void sendOutput(String id,String value){send(obj("type","conversation.item.create","item",obj("type","function_call_output","call_id",id,"output",value)));followupRequested=true;maybeFollowup();}
     private void maybeFollowup(){if(!closed&&followupRequested&&!responseActive&&pendingCall==null){followupRequested=false;responseActive=true;send(obj("type","response.create"));}}
-    private void startAudio(){
-        if(audio!=null&&audio.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED)throw new IllegalStateException();
-        int in=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
+    private void startAudio() throws java.io.IOException {
         int out=AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
-        if(in<=0||out<=0)throw new IllegalStateException();
-        recorder=new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(in,4800));
+        if(out<=0)throw new IllegalStateException();
+        mediaMic=OdinMediaMic.open(context,RATE,1920);recorder=mediaMic.record;
         player=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(out,4800)).setTransferMode(AudioTrack.MODE_STREAM).build();
         if(recorder.getState()!=AudioRecord.STATE_INITIALIZED||player.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
         if(AcousticEchoCanceler.isAvailable()){aec=AcousticEchoCanceler.create(recorder.getAudioSessionId());if(aec!=null)aec.setEnabled(true);}
         if(NoiseSuppressor.isAvailable()){ns=NoiseSuppressor.create(recorder.getAudioSessionId());if(ns!=null)ns.setEnabled(true);}
-        recorder.startRecording();player.play();streaming=true;
-        new Thread(()->{byte[] buf=new byte[1920];try{while(!closed){AudioRecord r=recorder;if(r==null)break;int n=r.read(buf,0,buf.length);if(n<=0)throw new IllegalStateException();send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(buf,0,n,Base64.NO_WRAP)));}}catch(Exception e){if(!closed)h.post(()->fail("Odín: captura de micrófono interrumpida."));}},"odin-mic").start();
-        new Thread(()->{try{while(!closed){byte[] bytes=output.poll(250,TimeUnit.MILLISECONDS);if(bytes==null)continue;AudioTrack p=player;if(p==null)break;int stamp=epoch.get(),at=0;while(!closed&&stamp==epoch.get()&&at<bytes.length){int n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);if(n<0)throw new IllegalStateException();if(n==0){Thread.sleep(10);continue;}at+=n;}}}catch(Exception e){if(!closed)h.post(()->fail("Odín: reproducción interrumpida."));}},"odin-speaker").start();
+        recorder.startRecording();if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();player.play();streaming=true;
+        new Thread(()->{byte[] buf=new byte[1920];try{while(!closed){OdinMediaMic r=mediaMic;if(r==null)break;int n=r.read(buf);if(n<=0)throw new IllegalStateException();send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(buf,0,n,Base64.NO_WRAP)));}}catch(Exception e){if(!closed)h.post(()->fail("Odín: captura de micrófono interrumpida."));}},"odin-mic").start();
+        new Thread(()->{
+            int stamp=epoch.get();long written=0;
+            try{
+                while(!closed){
+                    byte[] bytes=output.poll(120,TimeUnit.MILLISECONDS);AudioTrack p=player;if(p==null)break;
+                    int now=epoch.get();if(now!=stamp){stamp=now;written=0;}
+                    if(bytes==null){
+                        if(written>Integer.toUnsignedLong(p.getPlaybackHeadPosition()))musicMix.hold();else musicMix.finish();
+                        continue;
+                    }
+                    int at=0;
+                    while(!closed&&stamp==epoch.get()&&at<bytes.length){
+                        musicMix.hold();
+                        int n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);
+                        if(n<0)throw new IllegalStateException();
+                        if(n==0){Thread.sleep(10);continue;}
+                        at+=n;written+=n/2;
+                    }
+                }
+            }catch(Exception e){if(!closed)h.post(()->fail("Odín: reproducción interrumpida."));}
+            finally{musicMix.finish();}
+        },"odin-speaker").start();
     }
     private void interrupt(){
-        epoch.incrementAndGet();output.clear();AudioTrack p=player;String id=outputItem;outputItem=null;
+        epoch.incrementAndGet();output.clear();musicMix.finish();AudioTrack p=player;String id=outputItem;outputItem=null;
         if(p!=null)try{
             long frames=Math.max(0,Integer.toUnsignedLong(p.getPlaybackHeadPosition())-outputStart);
             p.pause();p.flush();p.play();
             if(id!=null&&frames<outputFrames)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",Math.min(frames,outputFrames)*1000/RATE));
         }catch(Exception ignored){}
     }
+    void beforeVolumeChange(){musicMix.finish();}
     private void fail(String msg){if(closed)return;status.accept(msg);close();}
     void close(){
         if(closed)return;closed=true;streaming=false;h.removeCallbacksAndMessages(null);output.clear();epoch.incrementAndGet();
         WebSocket w=ws;ws=null;if(w!=null)w.cancel();
-        AudioRecord r=recorder;recorder=null;if(r!=null){try{r.stop();}catch(Exception ignored){}try{r.release();}catch(Exception ignored){}}
+        OdinMediaMic r=mediaMic;mediaMic=null;recorder=null;if(r!=null)r.close();
         AudioTrack p=player;player=null;if(p!=null){try{p.pause();p.flush();p.release();}catch(Exception ignored){}}
-        if(aec!=null)aec.release();if(ns!=null)ns.release();if(audio!=null)audio.abandonAudioFocus(focus);
+        if(aec!=null)aec.release();if(ns!=null)ns.release();musicMix.close();
         http.dispatcher().cancelAll();http.connectionPool().evictAll();ended.run();
     }
 }

@@ -39,7 +39,7 @@ final class OdinLocalSpeech {
     }
     private void capture(int ticket,boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
         String phrase="";boolean error=false;
-        AudioRecord r=null;
+        AudioRecord r=null;OdinMediaMic mic=null;
         try{
             if(closed||ticket!=generation.get())return;
             if(model==null){
@@ -47,10 +47,7 @@ final class OdinLocalSpeech {
                 model=new Model(prepareModel().getAbsolutePath());
             }
             if(closed||ticket!=generation.get())return;
-            int buffer=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
-            if(buffer<=0)throw new IOException("microphone");
-            r=new AudioRecord(MediaRecorder.AudioSource.MIC,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(buffer,6400));
-            if(r.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("microphone");
+            mic=OdinMediaMic.open(context,RATE,3200);r=mic.record;
             recorder=r;
             if(closed||ticket!=generation.get())return;
             try(Recognizer decoder=new Recognizer(model,RATE)){
@@ -59,7 +56,7 @@ final class OdinLocalSpeech {
                 byte[] pcm=new byte[3200];
                 long deadline=SystemClock.elapsedRealtime()+15000L, nextMeter=0;
                 while(!closed&&ticket==generation.get()&&(wakeOnly||SystemClock.elapsedRealtime()<deadline)){
-                    int n=r.read(pcm,0,pcm.length);
+                    int n=mic.read(pcm);
                     if(n<=0){if(ticket!=generation.get()||closed)break;throw new IOException("audio");}
                     long now=SystemClock.elapsedRealtime();
                     if(now>=nextMeter){
@@ -80,7 +77,7 @@ final class OdinLocalSpeech {
         }catch(Exception|LinkageError e){error=true;}
         finally{
             if(recorder==r)recorder=null;
-            if(r!=null){try{r.stop();}catch(Exception ignored){}try{r.release();}catch(Exception ignored){}}
+            if(mic!=null)mic.close();
         }
         if(closed||ticket!=generation.get())return;
         final String value=phrase;final boolean fail=error;
