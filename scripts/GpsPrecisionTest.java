@@ -16,7 +16,13 @@ public final class GpsPrecisionTest {
         check(frozen.offer(f("GPS",-70.4,40,1000)).accepted);
         for(int i=2;i<=13;i++)check(frozen.offer(f("GPS",-70.4,40,i*1000)).accepted);
         check(!frozen.offer(f("GPS",-70.4,40,14000)).accepted);
-        check(frozen.offer(f("GPS",-70.3998,40,15000)).accepted);
+        check(!frozen.offer(f("GPS",-70.4,40,35000)).accepted);
+        check(!frozen.offer(f("GPS",-70.4,40,36000)).accepted);
+        check(frozen.offer(f("GPS",-70.3998,40,37000)).accepted);
+        GpsPrecision parked=new GpsPrecision();
+        for(int i=1;i<=13;i++)check(parked.offer(f("GPS",-70.4,40,i*1000)).accepted);
+        check(!parked.offer(f("GPS",-70.4,40,14000)).accepted);
+        check(parked.offer(f("GPS",-70.4,0,15000)).accepted);
         GpsPrecision stopped=new GpsPrecision();
         for(int i=1;i<40;i++)check(stopped.offer(f("GPS",-70.4,0,i*1000)).accepted);
         check(!stopped.offer(new GpsPrecision.Fix("GPS",-23.65,-70.4,500,0,41000)).accepted);

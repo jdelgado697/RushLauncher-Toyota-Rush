@@ -350,7 +350,7 @@ public class MainActivity extends Activity implements LocationListener {
         long now=android.os.SystemClock.elapsedRealtime();
         GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix("iPhone NMEA",lat,lon,Double.NaN,speed==null?Double.NaN:speed,now));
         precisionReport("iPhone NMEA",decision);
-        if(!decision.accepted){voiceGps(speed!=null&&Double.isFinite(speed)&&speed>1?speed:null);return;}
+        if(!decision.accepted){Double observed=speed!=null&&Double.isFinite(speed)&&speed>1?speed:null;voiceGps(observed);if(rushUpdater!=null)rushUpdater.speedAt(false,observed,now);return;}
         lastExternalNmeaFixMs=now;
         nmeaFixRecentlyReceived=true;
         externalNmeaFixCounter++;
@@ -2964,7 +2964,7 @@ public class MainActivity extends Activity implements LocationListener {
         String source=satellite?"GPS":"Red";
         GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix(source,location.getLatitude(),location.getLongitude(),location.hasAccuracy()?location.getAccuracy():Double.NaN,location.hasSpeed()?location.getSpeed()*3.6:Double.NaN,fixNs/1000000L));
         precisionReport(source,decision);
-        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite)voiceGps(location.hasSpeed()&&location.getSpeed()*3.6>1?(double)location.getSpeed()*3.6:null);return;}
+        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite){Double observed=location.hasSpeed()&&location.getSpeed()*3.6>1?(double)location.getSpeed()*3.6:null;voiceGps(observed);if(rushUpdater!=null)rushUpdater.speedAt(false,observed,fixNs/1000000L);}return;}
         if(satellite&&location.hasAccuracy()&&location.getAccuracy()>=0&&location.getAccuracy()<=100f)lastAccurateGpsNs=fixNs;
         lastFixElapsedNs=Math.max(lastFixElapsedNs,fixNs);
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
@@ -2972,7 +2972,7 @@ public class MainActivity extends Activity implements LocationListener {
         gpsRejectReason="";
         if(satellite&&nowNs-fixNs<=5000000000L)voiceGps(location.hasSpeed()?(double)location.getSpeed()*3.6:null);
         if(tripHistory!=null&&satellite&&location.hasSpeed()&&nowNs-fixNs<=5000000000L)tripHistory.speed((double)location.getSpeed()*3.6,"GPS",fixNs/1000000L);
-        if(rushUpdater!=null&&satellite)rushUpdater.speed(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null);
+        if(rushUpdater!=null&&satellite)rushUpdater.speedAt(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null,fixNs/1000000L);
         String speed=location.hasSpeed()?
                 String.valueOf(Math.max(0,location.getSpeed()*3.6f)):"null";
         String heading=location.hasBearing()?
@@ -3310,7 +3310,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.9");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.10");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

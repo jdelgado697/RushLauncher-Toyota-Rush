@@ -659,7 +659,8 @@ window.rushHomeRoute=function(reply){
  if(!freshGps()){if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'stale');routeFailure();showStatus('GPS sin actualizar. Se verificará una nueva ruta al recuperar señal.',false);return}
  var candidates=[reply];
  if(Array.isArray(reply.alternatives))reply.alternatives.forEach(function(a){if(routeResultValid(a))candidates.push(a)});
- if(pendingDestination)candidates=candidates.filter(function(candidate){return window.RushRouteSwitch.endpointMatches(candidate.geometry,pendingDestination,150)});
+ var expectedDestination=pendingDestination||destination;
+ candidates=candidates.filter(function(candidate){return window.RushRouteSwitch.endpointMatches(candidate.geometry,expectedDestination,150)});
  if(!candidates.length){if(window.RushNavDiagnostic)window.RushNavDiagnostic.finish(routeRequest,'rejected');routeFailure();showStatus('El destino devuelto no coincide. Se conserva la ruta anterior.',true);return}
  if(routeOrigin&&fix){
   var heading=speed>=8&&Date.now()-lastBearingAt<5000?lastBearing:-1;

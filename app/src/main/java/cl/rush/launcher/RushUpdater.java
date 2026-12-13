@@ -125,6 +125,8 @@ final class RushUpdater {
                 }
                 tags.sort((a,b)->RushReleasePolicy.compare(b,a));
                 String currentVersion="";try{currentVersion=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName;}catch(Exception ignored){}
+                // The installed APK uses the -RushOTA suffix; tags do not.
+                currentVersion=currentVersion==null?"":currentVersion.replaceFirst("-RushOTA$","");
                 int queries=0;
                 for(String tag:tags){
                     if(closed||Thread.currentThread().isInterrupted())return;

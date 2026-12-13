@@ -49,6 +49,11 @@ final class GpsPrecision {
         if("Red".equals(f.source)&&!"Red".equals(last.source)&&f.at-last.at<30000)
             return reject("Conservando última posición GPS precisa");
         boolean same=last.source.equals(f.source);
+        boolean moving=Double.isFinite(speed(f))&&speed(f)>=8;
+        // A long gap must not turn repeated frozen coordinates into a new recovery candidate.
+        if(frozen&&same&&moving&&stationaryAnchor!=null&&distance(stationaryAnchor,f)<=4){
+            pending=null;return reject("Coordenadas congeladas con velocidad positiva");
+        }
         double movement=distance(last,f);
         boolean discontinuity=!same&&movement>60 || f.at-last.at>20000&&movement>100 || !plausible(last,f);
         if(discontinuity){
@@ -58,7 +63,6 @@ final class GpsPrecision {
             }
             pending=f;return reject("Salto de posición pendiente de confirmación");
         }
-        boolean moving=Double.isFinite(speed(f))&&speed(f)>=8;
         if(!same||!moving){movingSince=-1;stationaryAnchor=f;frozen=false;}
         else {
             if(stationaryAnchor==null||distance(stationaryAnchor,f)>4){stationaryAnchor=f;movingSince=-1;frozen=false;}
