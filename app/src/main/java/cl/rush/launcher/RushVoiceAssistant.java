@@ -158,6 +158,15 @@ final class RushVoiceAssistant {
         String command=VoiceCommand.parse(phrase);
         if(!command.isEmpty()){status.accept("Comando: "+command);try{action.accept(command);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar el comando.");}schedule(900);return;}
         SharedPreferences p=context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE);
+        if(!background&&p.getBoolean("brainEnabled",true)){
+            OdinBrain.Match inferred=OdinBrain.classify(phrase);
+            if(inferred.found()){
+                status.accept("Brain: "+OdinBrain.label(inferred.action)+" · similitud "+Math.round(inferred.score*100)+"%"+(inferred.readOnly?" · consulta":" · confirmar estacionado"));
+                status.accept("Comando: "+inferred.action+" (Brain)");
+                try{action.accept(inferred.readOnly?inferred.action:"brain:"+inferred.action);}catch(RuntimeException e){status.accept("Resultado: no se pudo procesar intención.");}
+                schedule(900);return;
+            }
+        }
         String endpoint=p.getString("endpoint",""),token=p.getString("token","");
         if(!background&&!OdinVoiceProfile.enabled(context)&&!endpoint.isEmpty()&&!token.isEmpty()){
             cloudStarting=true;show("Odín conectando conversación IA…");

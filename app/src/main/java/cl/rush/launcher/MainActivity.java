@@ -215,6 +215,12 @@ public class MainActivity extends Activity implements LocationListener {
     private void voiceFeedback(String message){voiceState("Resultado: "+message);if(voiceAssistant!=null&&odinAvailable())voiceAssistant.read(message);}
     private void voiceAction(String action){
         if(!odinAvailable()||navSpeechPriority){voiceState("Resultado: Odín no está disponible durante la indicación GPS.");return;}
+        if(action!=null&&action.startsWith("brain:")){
+            String proposed=action.substring(6);
+            if(!OdinBrain.isMedia(proposed)||!startupForeground||!voiceStopped()){voiceFeedback("Para una orden inferida, usa el comando exacto o estaciona para confirmar.");return;}
+            if(voiceAssistant!=null)voiceAssistant.cancel();
+            new android.app.AlertDialog.Builder(this).setTitle("Odín Brain · confirmar").setMessage("Entendí que quieres "+OdinBrain.label(proposed)+". ¿Es correcto?").setNegativeButton("Cancelar",(d,w)->armOdin()).setPositiveButton("Confirmar",(d,w)->{if(odinForeground()&&odinAvailable()&&voiceStopped()&&!navSpeechPriority){voiceAction(proposed);}armOdin();}).setOnCancelListener(d->armOdin()).show();return;
+        }
         if(!OdinContinuityPolicy.canDispatch(true,navSpeechPriority,startupForeground,action)){voiceFeedback("Vuelve a Rush para esta acción.");return;}
         if(!startupForeground&&("play".equals(action)||"pause".equals(action)||"next".equals(action)||"previous".equals(action))){mediaKey(action);voiceState("Resultado: orden enviada al reproductor activo de Android.");return;}
         if(VoiceCommand.requiresStop(action)&&!voiceStopped()){voiceFeedback("Estaciona y espera una lectura reciente de velocidad antes de esta acción.");return;}
@@ -3295,7 +3301,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.3");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.4");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3359,6 +3365,9 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public boolean odinBackgroundActive(){return odinLeaseActive;}
         @JavascriptInterface public void odinSetBackground(boolean enabled){runUi(()->setOdinBackground(enabled));}
         @JavascriptInterface public void odinConfigure(){runUi(()->configureOdin());}
+        @JavascriptInterface public boolean odinBrainEnabled(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("brainEnabled",true);}
+        @JavascriptInterface public void odinSetBrain(boolean enabled){runUi(()->{if(!odinForeground()||!voiceStopped()){voiceState("Brain: estaciona para configurar.");javascript("if(window.rushSyncBrain)window.rushSyncBrain();");return;}getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("brainEnabled",enabled).apply();voiceState(enabled?"Brain: clasificador local activado.":"Brain: clasificador local desactivado.");});}
+        @JavascriptInterface public String odinBrainPreview(String phrase){if(!odinForeground()||!voiceStopped())return "Estaciona con velocidad reciente para probar.";OdinBrain.Match m=OdinBrain.classify(phrase);String exact=VoiceCommand.parse(phrase);if(!exact.isEmpty())return "Comando exacto: "+exact;if(!m.found())return "Sin intención suficientemente clara.";return OdinBrain.label(m.action)+" · similitud "+Math.round(m.score*100)+"%"+(m.readOnly?" · consulta":" · requiere confirmación");}
         @JavascriptInterface public boolean odinStrictWake(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("strictWake",false);}
         @JavascriptInterface public int odinWindowSeconds(){return OdinVoiceQuality.windowSeconds(getSharedPreferences("rush_odin",MODE_PRIVATE).getInt("windowSeconds",45));}
         @JavascriptInterface public void odinSetVoicePolicy(boolean strict,int seconds){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("strictWake",strict).putInt("windowSeconds",OdinVoiceQuality.windowSeconds(seconds)).apply();if(voiceAssistant!=null)voiceAssistant.refreshPolicy();voiceState(strict?"Odín: requiere nombre en cada orden local.":"Odín: conversación local activa por "+OdinVoiceQuality.windowSeconds(seconds)+" segundos.");});}
