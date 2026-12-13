@@ -135,6 +135,8 @@ jobs:
           java -cp /tmp/rush-voice-tests cl.rush.launcher.OdinWakeTest
           javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinVoiceQuality.java scripts/OdinVoiceQualityTest.java
           java -cp /tmp/rush-voice-tests cl.rush.launcher.OdinVoiceQualityTest
+          javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinVoiceIdentity.java app/src/main/java/cl/rush/launcher/OdinVoiceWindow.java scripts/OdinVoiceIdentityTest.java
+          java -cp /tmp/rush-voice-tests cl.rush.launcher.OdinVoiceIdentityTest
           javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinContinuityPolicy.java scripts/OdinContinuityPolicyTest.java
           java -cp /tmp/rush-voice-tests cl.rush.launcher.OdinContinuityPolicyTest
           javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinVolumePolicy.java scripts/OdinVolumePolicyTest.java
@@ -208,7 +210,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "11.1.0" in html and "id=\"navTestSpeech\"" in html
+          assert "11.1.1" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -258,7 +260,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '11.1.0' in html
+          assert '11.1.1' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -299,11 +301,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '11.1.0' in html and 'home-map-marker::after' in html
+          assert '11.1.1' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 11.1.0' in label
+          assert 'Rush Launcher 11.1.1' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -386,7 +388,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">11.1.0' in html
+          assert 'version-pill">11.1.1' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -650,7 +652,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 152" in gradle
+          assert "versionCode 153" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -885,7 +887,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/old-artifact
-          gh release download v11.0.9-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
+          gh release download v11.1.0-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
           OLD_APK=$(find /tmp/old-artifact -type f -name '*.apk' -print -quit)
           test -n "$OLD_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$OLD_APK" > /tmp/rush-previous-cert.txt
@@ -958,6 +960,19 @@ jobs:
           jar tf /tmp/spotify-remote.jar | grep -F 'com/spotify/android/appremote/api/SpotifyAppRemote.class'
           sha256sum app/libs/spotify-app-remote-release-0.8.0.aar
 
+      - name: Preparar Sherpa-ONNX oficial y modelo de hablante
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs app/src/main/assets
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar' -o app/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+          echo '0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087  app/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar' | sha256sum -c -
+          curl --fail --location --proto '=https' --proto-redir '=https' --retry 3 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx' -o app/src/main/assets/odin_speaker.onnx
+          echo 'c4947caf150b8502fdd75bbe4089b971ab1ec42e90ee3ba547faca2cde44d9ee  app/src/main/assets/odin_speaker.onnx' | sha256sum -c -
+          unzip -tq app/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+          unzip -p app/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar classes.jar > /tmp/sherpa-classes.jar
+          javap -classpath /tmp/sherpa-classes.jar com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig
+          unzip -Z1 app/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar | grep -F 'jni/arm64-v8a/libsherpa-onnx-jni.so'
       - name: Compilar APK de prueba
         shell: bash
         run: |
@@ -994,12 +1009,19 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='152'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='153'" /tmp/rush-badging.txt
           fi
           unzip -tq "$APK"
           sha256sum "$APK"
           echo "OK: APK firmada, sin servicios de accesibilidad ni lectura de notificaciones"
 
+      - name: Verificar motor Voice ID dentro de APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -Z1 "$APK" | grep -F 'lib/arm64-v8a/libsherpa-onnx-jni.so'
+          unzip -p "$APK" assets/odin_speaker.onnx | sha256sum | grep -F 'c4947caf150b8502fdd75bbe4089b971ab1ec42e90ee3ba547faca2cde44d9ee'
       - name: Verificar modelo local Odín
         run: |
           python3 - <<'PY'
@@ -1073,7 +1095,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-11.1.0-Odin-APK
+          name: RushLauncher-11.1.1-Odin-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -1105,7 +1127,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.1.0 Rush Stability Edition: vigilancia de permisos de continuidad, timeout del servicio, prioridad GPS independiente de audio focus, protección de comandos Spotify y arranque diferido durante voz. Conserva mejoras previas. OTA estable tras CI; prueba física pendiente.' --latest
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.1.1 Voice ID Hi-Fi: Sherpa-ONNX 2.0.4, perfil vocal local cifrado y registro voluntario, filtro de identidad en órdenes Vosk, Hi-Fi sin reducción multimedia. VoxLock y audio IA filtrado aún pendientes. Validación física pendiente.' --latest
 
       - name: Limpiar material de firma
         if: always()

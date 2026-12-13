@@ -11,6 +11,7 @@ function status(msg){
  if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
  if(msg.indexOf('Entrada: ')===0){if($('odinAudioInput'))$('odinAudioInput').textContent=msg;return}
  if(msg.indexOf('Audio: ')===0){if($('odinAudioRoute'))$('odinAudioRoute').textContent=msg;return}
+ if(msg.indexOf('Perfil vocal: ')===0){if($('odinVoiceIdStatus'))$('odinVoiceIdStatus').textContent=msg;syncVoiceId();return}
  if(msg.indexOf('Confianza: ')===0){if($('odinConfidence'))$('odinConfidence').textContent=msg;return}
  if(msg.indexOf('Escuché: ')===0){if($('odinHeard'))$('odinHeard').textContent=msg;return}
  if(msg.indexOf('Comando: ')===0){if($('odinCommand'))$('odinCommand').textContent=msg;return}
@@ -84,6 +85,11 @@ $('rushVoiceCancel').onclick=function(){if(R)R.voiceCancel()};
 if($('odinConfigure'))$('odinConfigure').onclick=function(){if(R&&R.odinConfigure)R.odinConfigure()};
 window.rushOdinContinuity=function(enabled,active){if($('odinBackground'))$('odinBackground').checked=!!enabled;if($('odinContinuityState'))$('odinContinuityState').textContent=active?'Continuidad activa · notificación Odín':enabled?'Continuidad solicitada · permisos o servicio pendientes':'Continuidad desactivada'};
 if($('odinBackground')){try{window.rushOdinContinuity(R.odinBackground(),R.odinBackgroundActive())}catch(e){}$('odinBackground').onchange=function(){if(R&&R.odinSetBackground)R.odinSetBackground(this.checked)};}
+function syncVoiceId(){try{if($('odinVoiceIdEnabled'))$('odinVoiceIdEnabled').checked=R.odinVoiceIdEnabled();if($('odinEraseVoiceId'))$('odinEraseVoiceId').disabled=!R.odinVoiceIdExists();}catch(e){}}
+if($('odinVoiceIdEnabled')){syncVoiceId();try{$('odinVoiceIdStatus').textContent=R.odinVoiceIdExists()?'Perfil vocal registrado':'Perfil vocal sin registrar'}catch(e){}$('odinVoiceIdEnabled').onchange=function(){R.odinSetVoiceId(this.checked)};}
+if($('odinEnrollVoiceId'))$('odinEnrollVoiceId').onclick=function(){R.odinEnrollVoiceId()};
+if($('odinEraseVoiceId'))$('odinEraseVoiceId').onclick=function(){R.odinEraseVoiceId()};
+if($('odinHiFi')){try{$('odinHiFi').checked=R.odinHiFi()}catch(e){}$('odinHiFi').onchange=function(){R.odinSetHiFi(this.checked)};}
 if($('odinStrictWake')&&$('odinWindowSeconds')){try{$('odinStrictWake').checked=R.odinStrictWake();$('odinWindowSeconds').value=String(R.odinWindowSeconds())}catch(e){}var applyPolicy=function(){if(R&&R.odinSetVoicePolicy)R.odinSetVoicePolicy($('odinStrictWake').checked,Number($('odinWindowSeconds').value))};$('odinStrictWake').onchange=applyPolicy;$('odinWindowSeconds').onchange=applyPolicy;}
 if($('odinDuckPercent')){try{$('odinDuckPercent').value=String(R.odinDuckPercent())}catch(e){}$('odinDuckPercent').onchange=function(){if(R&&R.odinSetDuckPercent)R.odinSetDuckPercent(Number(this.value))};}
 if($('odinAudioDiagnosis'))$('odinAudioDiagnosis').onclick=function(){if(R&&R.odinAudioDiagnosis)R.odinAudioDiagnosis()};

@@ -24,7 +24,7 @@ final class OdinMusicMix {
             return;
         }
         speaking=true;userChanged=false;
-        if(suppressed||audio==null||!context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("musicDuck",true))return;
+        if(suppressed||audio==null||OdinVoiceProfile.hiFi(context)||!context.getSharedPreferences("rush_odin",Context.MODE_PRIVATE).getBoolean("musicDuck",true))return;
         try{
             if(audio.isVolumeFixed()||audio.getMode()!=AudioManager.MODE_NORMAL||!audio.isMusicActive())return;
             route=OdinAudioDiagnostics.routeFingerprint(audio);if(route.isEmpty())return;

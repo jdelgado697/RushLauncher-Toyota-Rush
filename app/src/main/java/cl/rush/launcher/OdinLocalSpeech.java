@@ -32,6 +32,39 @@ final class OdinLocalSpeech {
     private volatile AudioRecord recorder;
     private volatile boolean closed;
     private Model model;
+    private final OdinSpeakerEngine speaker=new OdinSpeakerEngine();
+    interface EnrollmentResult{void accept(float[] value);}
+    void enroll(EnrollmentResult result,Result diagnostic){
+        if(closed)return;cancel();int ticket=generation.get();worker.execute(()->captureEnrollment(ticket,result,diagnostic));
+    }
+    private void captureEnrollment(int ticket,EnrollmentResult result,Result diagnostic){
+        OdinMediaMic mic=null;AudioRecord r=null;float[] first=new float[48000],second=new float[48000],answer=null;byte[] pcm=new byte[3200];
+        try{
+            if(closed||ticket!=generation.get())return;
+            mic=OdinMediaMic.open(context,RATE,3200);r=mic.record;recorder=r;if(closed||ticket!=generation.get())return;
+            r.startRecording();if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");
+            h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Perfil vocal: habla durante seis segundos, sin música ni pasajeros hablando.");});
+            int at=0;while(at<96000&&!closed&&ticket==generation.get()){
+                int n=mic.read(pcm);if(n<=0)throw new IOException("capture");
+                for(int i=0;i+1<n&&at<96000;i+=2){float value=(short)((pcm[i]&255)|(pcm[i+1]<<8))/32768f;if(at<48000)first[at]=value;else second[at-48000]=value;at++;}
+            }
+            if(at==96000&&!closed&&ticket==generation.get()){mic.close();mic=null;recorder=null;float[] a=speaker.embedding(context,first),b=speaker.embedding(context,second);answer=OdinVoiceIdentity.combine(a,b);if(a!=null)java.util.Arrays.fill(a,0);if(b!=null)java.util.Arrays.fill(b,0);}
+        }catch(Exception|LinkageError ignored){}
+        finally{if(recorder==r)recorder=null;if(mic!=null)mic.close();java.util.Arrays.fill(first,0);java.util.Arrays.fill(second,0);java.util.Arrays.fill(pcm,(byte)0);}
+        final float[] value=answer;h.post(()->{if(!closed&&ticket==generation.get())result.accept(value);else if(value!=null)java.util.Arrays.fill(value,0);});
+    }
+    private String verified(String raw,boolean wakeOnly,Result diagnostic,OdinVoiceWindow history){
+        String text=accepted(raw,wakeOnly,diagnostic);if(text.isEmpty()||!OdinVoiceProfile.enabled(context))return text;
+        float[] audio=null,reference=null,candidate=null;
+        try{
+            JSONArray words=new JSONObject(raw).getJSONArray("result");if(words.length()==0)return "";
+            audio=history.slice(words.getJSONObject(0).getDouble("start"),words.getJSONObject(words.length()-1).getDouble("end"));
+            reference=OdinVoiceProfile.load(context);candidate=speaker.embedding(context,audio);
+            double score=OdinVoiceIdentity.similarity(reference,candidate);boolean ok=score>=OdinVoiceIdentity.THRESHOLD;
+            diagnostic.accept("Perfil vocal: "+(ok?"voz aceptada":"voz rechazada o muestra insuficiente")+(score<0?"":" · similitud "+Math.round(score*100)+"%"));return ok?text:"";
+        }catch(Exception|LinkageError e){diagnostic.accept("Perfil vocal: verificación no disponible; orden bloqueada.");return "";}
+        finally{if(audio!=null)java.util.Arrays.fill(audio,0);if(reference!=null)java.util.Arrays.fill(reference,0);if(candidate!=null)java.util.Arrays.fill(candidate,0);}
+    }
     private static String accepted(String raw,boolean wakeOnly,Result diagnostic){
         try{
             JSONObject result=new JSONObject(raw);String text=result.optString("text","").trim();if(text.isEmpty())return "";
@@ -52,7 +85,7 @@ final class OdinLocalSpeech {
     }
     private void capture(int ticket,boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
         String phrase="";boolean error=false;
-        AudioRecord r=null;OdinMediaMic mic=null;
+        AudioRecord r=null;OdinMediaMic mic=null;OdinVoiceWindow history=new OdinVoiceWindow();
         try{
             if(closed||ticket!=generation.get())return;
             if(model==null){
@@ -73,6 +106,7 @@ final class OdinLocalSpeech {
                 while(!closed&&ticket==generation.get()&&(wakeOnly||SystemClock.elapsedRealtime()<deadline)){
                     int n=mic.read(pcm);
                     if(n<=0){if(ticket!=generation.get()||closed)break;throw new IOException("audio");}
+                    if(OdinVoiceProfile.enabled(context))history.append(pcm,n);
                     long now=SystemClock.elapsedRealtime();
                     if(now>=nextMeter){
                         nextMeter=now+1000;double sum=0;int samples=n/2;
@@ -83,17 +117,17 @@ final class OdinLocalSpeech {
                         h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(meter);});
                     }
                     if(decoder.acceptWaveForm(pcm,n)){
-                        String text=accepted(decoder.getResult(),wakeOnly,safeDiagnostic);
+                        String text=verified(decoder.getResult(),wakeOnly,safeDiagnostic,history);
                         if(!text.isEmpty()){phrase=text;break;}
                     }
                 }
                 if(!wakeOnly&&phrase.isEmpty()&&!closed&&ticket==generation.get())
-                    phrase=accepted(decoder.getFinalResult(),false,safeDiagnostic);
+                    phrase=verified(decoder.getFinalResult(),false,safeDiagnostic,history);
             }
         }catch(Exception|LinkageError e){error=true;}
         finally{
             if(recorder==r)recorder=null;
-            if(mic!=null)mic.close();
+            if(mic!=null)mic.close();history.clear();
         }
         if(closed||ticket!=generation.get())return;
         final String value=phrase;final boolean fail=error;
@@ -139,5 +173,5 @@ final class OdinLocalSpeech {
         AudioRecord r=recorder;
         if(r!=null)try{r.stop();}catch(Exception ignored){}
     }
-    void close(){closed=true;cancel();h.removeCallbacksAndMessages(null);worker.execute(()->{if(model!=null){model.close();model=null;}});worker.shutdown();}
+    void close(){closed=true;cancel();h.removeCallbacksAndMessages(null);worker.execute(()->{if(model!=null){model.close();model=null;}speaker.close();});worker.shutdown();}
 }
