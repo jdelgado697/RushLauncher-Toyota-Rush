@@ -1,6 +1,12 @@
 pluginManagement {
     repositories {
         google()
+        // CI can switch Maven Central endpoints without changing dependency versions.
+        if (System.getenv('RUSH_MAVEN_MIRROR') == 'google') {
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        } else if (System.getenv('RUSH_MAVEN_MIRROR') == 'google-eu') {
+            maven { url = uri('https://maven-central-eu.storage-download.googleapis.com/maven2/') }
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -9,6 +15,12 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // CI can switch Maven Central endpoints without changing dependency versions.
+        if (System.getenv('RUSH_MAVEN_MIRROR') == 'google') {
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        } else if (System.getenv('RUSH_MAVEN_MIRROR') == 'google-eu') {
+            maven { url = uri('https://maven-central-eu.storage-download.googleapis.com/maven2/') }
+        }
         mavenCentral()
     }
 }
