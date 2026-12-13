@@ -21,6 +21,14 @@ final class OdinRealtime {
     private final Handler h=new Handler(Looper.getMainLooper());
     private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(0,TimeUnit.SECONDS).build();
     private final OdinMusicMix musicMix;
+    private final OdinLocalSpeech protectedMic;
+    private final java.util.function.BooleanSupplier protectedAllowed;
+    private boolean turnCapturing;
+    private volatile long protectedWritten,lastDelta;
+    private volatile boolean writerBusy;
+    private final Runnable turnTick=this::checkProtectedTurn;
+    private boolean protectedMode(){return protectedMic!=null;}
+    private boolean allowed(){return !protectedMode()||protectedAllowed.getAsBoolean();}
     private volatile OdinMediaMic mediaMic;
     private static final class AudioChunk{final int epoch;final byte[] bytes;AudioChunk(int e,byte[] b){epoch=e;bytes=b;}}
     private final ArrayBlockingQueue<AudioChunk> output=new ArrayBlockingQueue<>(100);
@@ -41,7 +49,10 @@ final class OdinRealtime {
     private final Runnable idle=()->close();
 
     OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended){
-        context=c;this.endpoint=endpoint;this.token=token;this.initial=initial;this.status=status;this.action=action;this.ended=ended;
+        this(c,endpoint,token,initial,status,action,ended,null,()->true);
+    }
+    OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended,OdinLocalSpeech mic,java.util.function.BooleanSupplier allowed){
+        context=c;this.endpoint=endpoint;this.token=token;this.initial=initial;this.status=status;this.action=action;this.ended=ended;protectedMic=mic;protectedAllowed=allowed;
         musicMix=new OdinMusicMix(c);
     }
     private static JSONObject obj(Object... kv){JSONObject j=new JSONObject();try{for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return j;}
@@ -62,7 +73,7 @@ final class OdinRealtime {
                         if(closed){w.cancel();return;}ws=w;
                         JSONObject tool=obj("type","function","name","rush_action","description","Solicita un comando autorizado de RushLauncher en español. Nunca confirma que se haya ejecutado.","parameters",obj("type","object","properties",obj("phrase",obj("type","string")),"required",new JSONArray().put("phrase"),"additionalProperties",false));
                         JSONObject format=obj("type","audio/pcm","rate",RATE);
-                        JSONObject session=obj("type","realtime","instructions","Eres Odín, copiloto amable de Toyota Rush. Habla español de Chile con voz masculina profunda, respuestas breves y naturales. No inventes datos del vehículo, clima, tráfico, ubicación ni ejecución de acciones. Para acciones usa rush_action con una frase corta; respeta confirmaciones de pantalla y vehículo estacionado. Si se despide, invita a cerrar la sesión. No controles hardware crítico.","output_modalities",new JSONArray().put("audio"),"audio",obj("input",obj("format",format,"noise_reduction",obj("type","near_field"),"turn_detection",obj("type","server_vad","threshold",0.65,"prefix_padding_ms",300,"silence_duration_ms",650,"create_response",true,"interrupt_response",true)),"output",obj("format",format,"voice","cedar")),"tools",new JSONArray().put(tool),"tool_choice","auto");
+                        JSONObject session=obj("type","realtime","instructions","Eres Odín, copiloto amable de Toyota Rush. Habla español de Chile con voz masculina profunda, respuestas breves y naturales. No inventes datos del vehículo, clima, tráfico, ubicación ni ejecución de acciones. Para acciones usa rush_action con una frase corta; respeta confirmaciones de pantalla y vehículo estacionado. Si se despide, invita a cerrar la sesión. No controles hardware crítico.","output_modalities",new JSONArray().put("audio"),"audio",obj("input",obj("format",format,"noise_reduction",protectedMode()?JSONObject.NULL:obj("type","near_field"),"turn_detection",protectedMode()?JSONObject.NULL:obj("type","server_vad","threshold",0.65,"prefix_padding_ms",300,"silence_duration_ms",650,"create_response",true,"interrupt_response",true)),"output",obj("format",format,"voice","cedar")),"tools",new JSONArray().put(tool),"tool_choice","auto");
                         send(obj("type","session.update","session",session));
                     }
                     @Override public void onMessage(WebSocket w,String text){if(!closed)event(text);}
@@ -78,15 +89,15 @@ final class OdinRealtime {
         try{
             JSONObject e=new JSONObject(raw);String type=e.optString("type");
             switch(type){
-                case "session.updated":h.post(()->{if(closed||streaming)return;try{startAudio();status.accept("Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));responseActive=true;send(obj("type","response.create"));}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
+                case "session.updated":h.post(()->{if(closed||streaming)return;if(!allowed()){close();return;}try{startAudio();status.accept(protectedMode()?"IA protegida: conversación por turnos verificados":"Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));responseActive=true;send(obj("type","response.create"));if(protectedMode())h.postDelayed(turnTick,300);}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
                 case "response.created":activeResponseId=e.optJSONObject("response")==null?"":e.optJSONObject("response").optString("id");h.post(()->responseActive=true);break;
                 case "response.done":h.post(()->{responseActive=false;maybeFollowup();});break;
-                case "input_audio_buffer.speech_started":blockedResponseId=activeResponseId;h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;
+                case "input_audio_buffer.speech_started":if(protectedMode())break;blockedResponseId=activeResponseId;h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;
                 case "response.output_audio.delta":
                     if(!streaming||closed||(!blockedResponseId.isEmpty()&&blockedResponseId.equals(e.optString("response_id"))))break;
                     String item=e.optString("item_id");
                     if(!item.equals(outputItem)){outputItem=item;AudioTrack p=player;outputStart=p==null?0:Integer.toUnsignedLong(p.getPlaybackHeadPosition());outputFrames=0;h.post(()->{if(!closed)status.accept("Odín respondiendo…");});}
-                    byte[] pcm=Base64.decode(e.getString("delta"),Base64.DEFAULT);outputFrames+=pcm.length/2;
+                    byte[] pcm=Base64.decode(e.getString("delta"),Base64.DEFAULT);outputFrames+=pcm.length/2;lastDelta=SystemClock.elapsedRealtime();
                     if(!output.offer(new AudioChunk(epoch.get(),pcm)))h.post(()->fail("Odín: audio saturado. Reinicia la conversación."));
                     break;
                 case "response.function_call_arguments.done":
@@ -96,7 +107,7 @@ final class OdinRealtime {
         }catch(Exception e){h.post(()->fail("Odín: respuesta IA no válida."));}
     }
     private void function(JSONObject e){
-        if(closed)return;
+        if(closed)return;if(!allowed()){close();return;}
         String id=e.optString("call_id");
         if(id.isEmpty())return;
         if(pendingCall!=null){sendOutput(id,"Hay una consulta pendiente.");return;}
@@ -106,6 +117,7 @@ final class OdinRealtime {
         if(OdinWake.sleep(phrase)){sendOutput(id,"Cerrando sesión.");h.postDelayed(this::close,900);return;}
         String cmd=VoiceCommand.parse(phrase);
         if(cmd.isEmpty()){sendOutput(id,"Comando no admitido por el launcher.");return;}
+        if(protectedMode()&&!OdinVerifiedTurn.readOnly(cmd)){sendOutput(id,"La IA protegida solo consulta datos. Para acciones, di el comando local exacto en el siguiente turno.");return;}
         if("health".equals(cmd)||"eta".equals(cmd)||"range".equals(cmd)||"trip".equals(cmd)){
             pendingCall=id;h.postDelayed(callTimeout,3500);action.accept(cmd);
         }else{action.accept(cmd);sendOutput(id,"Solicitud enviada al launcher. La ejecución no está confirmada; puede exigir vehículo estacionado o selección en pantalla.");}
@@ -117,37 +129,62 @@ final class OdinRealtime {
     private void startAudio() throws java.io.IOException {
         int out=AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
         if(out<=0)throw new IllegalStateException();
-        mediaMic=OdinMediaMic.open(context,RATE,1920);recorder=mediaMic.record;
+        if(!protectedMode()){mediaMic=OdinMediaMic.open(context,RATE,1920);recorder=mediaMic.record;}
         player=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(out,4800)).setTransferMode(AudioTrack.MODE_STREAM).build();
-        if(recorder.getState()!=AudioRecord.STATE_INITIALIZED||player.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
+        if(player.getState()!=AudioTrack.STATE_INITIALIZED||(!protectedMode()&&recorder.getState()!=AudioRecord.STATE_INITIALIZED))throw new IllegalStateException();
+        if(!protectedMode()){
         if(AcousticEchoCanceler.isAvailable()){aec=AcousticEchoCanceler.create(recorder.getAudioSessionId());if(aec!=null)aec.setEnabled(true);}
         if(NoiseSuppressor.isAvailable()){ns=NoiseSuppressor.create(recorder.getAudioSessionId());if(ns!=null)ns.setEnabled(true);}
-        recorder.startRecording();if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();status.accept(OdinAudioDiagnostics.microphone(recorder));player.play();streaming=true;
-        new Thread(()->{byte[] buf=new byte[1920];try{while(!closed){OdinMediaMic r=mediaMic;if(r==null)break;int n=r.read(buf);if(n<=0)throw new IllegalStateException();send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(buf,0,n,Base64.NO_WRAP)));}}catch(Exception e){if(!closed)h.post(()->fail("Odín: captura de micrófono interrumpida."));}},"odin-mic").start();
+        recorder.startRecording();if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();status.accept(OdinAudioDiagnostics.microphone(recorder));
+        }
+        player.play();streaming=true;
+        if(!protectedMode())new Thread(()->{byte[] buf=new byte[1920];try{while(!closed){OdinMediaMic r=mediaMic;if(r==null)break;int n=r.read(buf);if(n<=0)throw new IllegalStateException();send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(buf,0,n,Base64.NO_WRAP)));}}catch(Exception e){if(!closed)h.post(()->fail("Odín: captura de micrófono interrumpida."));}},"odin-mic").start();
         new Thread(()->{
             int stamp=epoch.get();long written=0;
             try{
                 while(!closed){
-                    AudioChunk chunk=output.poll(120,TimeUnit.MILLISECONDS);AudioTrack p=player;if(p==null)break;
+                    AudioChunk chunk=output.poll(120,TimeUnit.MILLISECONDS);writerBusy=chunk!=null;AudioTrack p=player;if(p==null)break;
                     byte[] bytes=chunk==null?null:chunk.bytes;
                     int now=epoch.get();if(now!=stamp){stamp=now;written=0;}
                     if(bytes==null){
+                        writerBusy=false;
                         if(written>Integer.toUnsignedLong(p.getPlaybackHeadPosition()))musicMix.hold();else musicMix.finish();
                         continue;
                     }
-                    if(chunk.epoch!=stamp)continue;
+                    if(chunk.epoch!=stamp){writerBusy=false;continue;}
                     int at=0;
                     while(!closed&&stamp==epoch.get()&&at<bytes.length){
                         int n;
                         synchronized(playbackLock){if(closed||stamp!=epoch.get())break;musicMix.hold();n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);}
                         if(n<0)throw new IllegalStateException();
                         if(n==0){Thread.sleep(10);continue;}
-                        at+=n;written+=n/2;
+                        at+=n;written+=n/2;protectedWritten=written;
                     }
+                    writerBusy=false;
                 }
             }catch(Exception e){if(!closed)h.post(()->fail("Odín: reproducción interrumpida."));}
             finally{musicMix.finish();}
         },"odin-speaker").start();
+    }
+    private void checkProtectedTurn(){
+        if(closed||!protectedMode())return;
+        if(!allowed()){fail("IA protegida: perfil, aislamiento o permiso dejaron de estar activos.");return;}
+        AudioTrack p=player;
+        if(streaming&&!turnCapturing&&!responseActive&&!followupRequested&&pendingCall==null&&!writerBusy&&output.isEmpty()&&p!=null&&SystemClock.elapsedRealtime()-lastDelta>650&&protectedWritten<=Integer.toUnsignedLong(p.getPlaybackHeadPosition())){
+            turnCapturing=true;status.accept("IA protegida: escuchando turno local");
+            protectedMic.startProtected((phrase,audio)->{
+                turnCapturing=false;if(closed)return;if(!allowed()){close();return;}
+                if(phrase.isEmpty()||audio==null){status.accept("IA protegida: sin turno vocal verificado");return;}
+                h.removeCallbacks(idle);h.postDelayed(idle,90000);
+                if(OdinWake.sleep(phrase)){close();return;}
+                String cmd=VoiceCommand.parse(phrase);
+                if(!cmd.isEmpty()&&!OdinVerifiedTurn.readOnly(cmd)){status.accept("Comando: "+cmd);try{action.accept(cmd);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar comando local.");}return;}
+                send(obj("type","input_audio_buffer.clear"));
+                for(int at=0;at<audio.length;at+=9600){byte[] chunk=java.util.Arrays.copyOfRange(audio,at,Math.min(audio.length,at+9600));try{send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(chunk,Base64.NO_WRAP)));}finally{java.util.Arrays.fill(chunk,(byte)0);}}
+                send(obj("type","input_audio_buffer.commit"));responseActive=true;send(obj("type","response.create"));status.accept("IA protegida: turno verificado enviado");
+            },msg->{if(!closed)status.accept(msg);},()->fail("IA protegida: captura aislada no disponible."));
+        }
+        if(!closed)h.postDelayed(turnTick,300);
     }
     private void interrupt(){
         synchronized(playbackLock){epoch.incrementAndGet();output.clear();musicMix.finish();AudioTrack p=player;String id=outputItem;outputItem=null;
@@ -161,7 +198,7 @@ final class OdinRealtime {
     void beforeVolumeChange(){musicMix.suppressUntilEnd();}
     private void fail(String msg){if(closed)return;status.accept(msg);close();}
     void close(){
-        if(closed)return;closed=true;streaming=false;h.removeCallbacksAndMessages(null);output.clear();epoch.incrementAndGet();
+        if(closed)return;closed=true;streaming=false;if(protectedMic!=null)protectedMic.cancel();h.removeCallbacksAndMessages(null);output.clear();epoch.incrementAndGet();
         WebSocket w=ws;ws=null;if(w!=null)w.cancel();
         OdinMediaMic r=mediaMic;mediaMic=null;recorder=null;if(r!=null)r.close();
         AudioTrack p=player;player=null;if(p!=null){try{p.pause();p.flush();p.release();}catch(Exception ignored){}}

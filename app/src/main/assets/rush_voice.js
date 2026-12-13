@@ -8,6 +8,7 @@ try{read.checked=R&&R.odinReadReplies?R.odinReadReplies():localStorage.getItem('
 read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no');if(R&&R.odinSetReadReplies)R.odinSetReadReplies(read.checked)}catch(e){}};
 function status(msg){
  msg=String(msg||'').slice(0,280);
+ if(msg.indexOf('IA protegida: ')===0){if($('odinProtectedCloudStatus'))$('odinProtectedCloudStatus').textContent=msg;return}
  if(msg.indexOf('Brain: ')===0){if($('odinBrainStatus'))$('odinBrainStatus').textContent=msg;return}
  if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
  if(msg.indexOf('Entrada: ')===0){if($('odinAudioInput'))$('odinAudioInput').textContent=msg;return}
@@ -95,6 +96,8 @@ if($('odinStopIsolation'))$('odinStopIsolation').onclick=function(){R.odinStopIs
 if($('odinEnrollVoiceId'))$('odinEnrollVoiceId').onclick=function(){R.odinEnrollVoiceId()};
 if($('odinEraseVoiceId'))$('odinEraseVoiceId').onclick=function(){R.odinEraseVoiceId()};
 if($('odinHiFi')){try{$('odinHiFi').checked=R.odinHiFi()}catch(e){}$('odinHiFi').onchange=function(){R.odinSetHiFi(this.checked)};}
+window.rushSyncProtectedCloud=function(){try{if($('odinProtectedCloud'))$('odinProtectedCloud').checked=R.odinProtectedCloud()}catch(e){}};window.rushSyncProtectedCloud();
+if($('odinProtectedCloud'))$('odinProtectedCloud').onchange=function(){R.odinSetProtectedCloud(this.checked)};
 window.rushSyncBrain=function(){try{if($('odinBrainEnabled'))$('odinBrainEnabled').checked=R.odinBrainEnabled()}catch(e){}};window.rushSyncBrain();
 if($('odinBrainEnabled'))$('odinBrainEnabled').onchange=function(){R.odinSetBrain(this.checked)};
 if($('odinBrainTest'))$('odinBrainTest').onclick=function(){try{$('odinBrainPreview').textContent=R.odinBrainPreview($('odinBrainText').value)}catch(e){$('odinBrainPreview').textContent='No disponible'}};

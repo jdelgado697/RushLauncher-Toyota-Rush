@@ -35,7 +35,17 @@ final class OdinLocalSpeech {
     private final OdinSpeakerEngine speaker=new OdinSpeakerEngine();
     private final OdinVoxLock isolation=new OdinVoxLock();
     private boolean isolationRequired;
-    void clearIsolation(){if(!closed)worker.execute(()->{isolationRequired=false;isolation.close();});}
+    private volatile boolean isolationReady;
+    boolean isolationReady(){return isolationReady;}
+    interface VerifiedResult{void accept(String phrase,byte[] pcm24);}
+    void startProtected(VerifiedResult result,Result diagnostic,Runnable failed){
+        if(closed||!isolationReady||!OdinVoiceProfile.enabled(context)){failed.run();return;}
+        cancel();int ticket=generation.get();worker.execute(()->capture(ticket,false,null,diagnostic,failed,result));
+    }
+    private byte[] verifiedPcm(String raw,OdinVoiceWindow history){
+        float[] samples=null;try{JSONArray words=new JSONObject(raw).getJSONArray("result");samples=history.slice(words.getJSONObject(0).getDouble("start"),words.getJSONObject(words.length()-1).getDouble("end"));return OdinVerifiedTurn.pcm24(samples);}catch(Exception e){return null;}finally{if(samples!=null)java.util.Arrays.fill(samples,0);}
+    }
+    void clearIsolation(){isolationReady=false;if(!closed)worker.execute(()->{isolationRequired=false;isolationReady=false;isolation.close();});}
     interface EnrollmentResult{void accept(float[] value);}
     void enroll(EnrollmentResult result,Result diagnostic){enroll(false,result,diagnostic);}
     void enroll(boolean prepareIsolation,EnrollmentResult result,Result diagnostic){
@@ -56,11 +66,11 @@ final class OdinLocalSpeech {
                 mic.close();mic=null;recorder=null;float[] a=null,b=null,owner=null;
                 try{a=speaker.embedding(context,first);b=speaker.embedding(context,second);
                     if(prepareIsolation){
-                        isolation.close();isolationRequired=false;owner=OdinVoiceProfile.load(context);
+                        isolationReady=false;isolation.close();isolationRequired=false;owner=OdinVoiceProfile.load(context);
                         if(OdinVoiceProfile.enabled(context)&&OdinCapturePcm.validReference(owner,a,b)){
-                            isolation.prepare(context,first);if(!closed&&ticket==generation.get()){isolationRequired=true;answer=OdinVoiceIdentity.combine(a,b);}else isolation.close();
+                            isolation.prepare(context,first);if(!closed&&ticket==generation.get()){isolationRequired=true;isolationReady=true;answer=OdinVoiceIdentity.combine(a,b);}else isolation.close();
                         }
-                    }else{isolation.close();isolationRequired=false;answer=OdinVoiceIdentity.combine(a,b);}
+                    }else{isolationReady=false;isolation.close();isolationRequired=false;answer=OdinVoiceIdentity.combine(a,b);}
                 }finally{if(a!=null)java.util.Arrays.fill(a,0);if(b!=null)java.util.Arrays.fill(b,0);if(owner!=null)java.util.Arrays.fill(owner,0);}
             }
         }catch(Exception|LinkageError ignored){}
@@ -95,14 +105,15 @@ final class OdinLocalSpeech {
     void start(boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
         if(closed)return;
         cancel();int ticket=generation.get();
-        worker.execute(()->capture(ticket,wakeOnly,result,diagnostic,failed));
+        worker.execute(()->capture(ticket,wakeOnly,result,diagnostic,failed,null));
     }
-    private void capture(int ticket,boolean wakeOnly,Result result,Result diagnostic,Runnable failed){
-        String phrase="";boolean error=false;
+    private void capture(int ticket,boolean wakeOnly,Result result,Result diagnostic,Runnable failed,VerifiedResult protectedResult){
+        String phrase="";boolean error=false;byte[] acceptedAudio=null;
         AudioRecord r=null;OdinMediaMic mic=null;OdinVoiceWindow history=new OdinVoiceWindow();
         try{
             if(closed||ticket!=generation.get())return;
             boolean filtering=isolationRequired;
+            if(protectedResult!=null&&(!filtering||!isolationReady||!OdinVoiceProfile.enabled(context)))throw new IOException("protected capture unavailable");
             if(filtering&&!isolation.ready())throw new IOException("VoxLock requires preparation");
             if(filtering)isolation.reset();
             if(model==null){
@@ -139,22 +150,28 @@ final class OdinLocalSpeech {
                         if(count==0)continue;
                         if(OdinVoiceProfile.enabled(context))history.append(processed,count);
                         if(decoder.acceptWaveForm(processed,count)){
-                            String text=verified(decoder.getResult(),wakeOnly,safeDiagnostic,history);
-                            if(!text.isEmpty()){phrase=text;break;}
+                            String raw=decoder.getResult();String text=verified(raw,wakeOnly,safeDiagnostic,history);
+                            if(!text.isEmpty()){
+                                if(protectedResult!=null){if(!isolationReady||!OdinVoiceProfile.enabled(context))throw new IOException("profile revoked");acceptedAudio=verifiedPcm(raw,history);if(acceptedAudio==null)continue;}
+                                phrase=text;break;
+                            }
                         }
                     }finally{if(filtering)java.util.Arrays.fill(processed,(byte)0);}
                 }
-                if(!wakeOnly&&phrase.isEmpty()&&!closed&&ticket==generation.get())
-                    phrase=verified(decoder.getFinalResult(),false,safeDiagnostic,history);
+                if(!wakeOnly&&phrase.isEmpty()&&!closed&&ticket==generation.get()){
+                    String raw=decoder.getFinalResult();phrase=verified(raw,false,safeDiagnostic,history);
+                    if(protectedResult!=null&&!phrase.isEmpty()){if(!isolationReady||!OdinVoiceProfile.enabled(context))throw new IOException("profile revoked");acceptedAudio=verifiedPcm(raw,history);if(acceptedAudio==null)phrase="";}
+                }
+                java.util.Arrays.fill(pcm,(byte)0);
             }
-        }catch(Exception|LinkageError e){error=true;if(isolationRequired){isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; reactivar o detener aislamiento.");});}}
+        }catch(Exception|LinkageError e){error=true;if(isolationRequired){isolationReady=false;isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; reactivar o detener aislamiento.");});}}
         finally{
             if(recorder==r)recorder=null;
             if(mic!=null)mic.close();history.clear();
         }
-        if(closed||ticket!=generation.get())return;
-        final String value=phrase;final boolean fail=error;
-        h.post(()->{if(!closed&&ticket==generation.get()){if(fail)failed.run();else result.accept(value);}});
+        if(closed||ticket!=generation.get()){if(acceptedAudio!=null)java.util.Arrays.fill(acceptedAudio,(byte)0);return;}
+        final String value=phrase;final boolean fail=error;final byte[] audio=acceptedAudio;
+        h.post(()->{try{if(!closed&&ticket==generation.get()){if(fail)failed.run();else if(protectedResult!=null)protectedResult.accept(value,audio);else result.accept(value);}}finally{if(audio!=null)java.util.Arrays.fill(audio,(byte)0);}});
     }
     private File prepareModel() throws IOException{
         File base=new File(context.getFilesDir(),"odin-model");
