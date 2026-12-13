@@ -1716,6 +1716,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(!number.isEmpty()&&!street.isEmpty()&&(name.equals(street)||name.equals(number)))name=street+" "+number;
             row.put("name",name);row.put("detail",address.length()>0?address.toString()+", Chile":"Chile");
             row.put("houseNumber",number);row.put("street",street);
+            row.put("locality",props.optString("city","")+" "+props.optString("district","")+" "+props.optString("county","")+" "+props.optString("state",""));
             row.put("source","Photon / OSM");row.put("precision",number.isEmpty()?"place":"address");
             rows.put(row);
         }
@@ -1797,6 +1798,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(name.trim().isEmpty())continue;
             JSONObject row=new JSONObject();row.put("lat",y);row.put("lon",x);row.put("name",name);row.put("detail",address.isEmpty()?a.optString("municipality","Chile"):address);
             row.put("houseNumber",number);row.put("street",street);row.put("source","TomTom");
+            row.put("locality",a.optString("municipality","")+" "+a.optString("municipalitySubdivision","")+" "+a.optString("localName","")+" "+a.optString("countrySecondarySubdivision","")+" "+a.optString("countrySubdivision",""));
             row.put("precision",SearchAddressPolicy.precision(type,number));
             out.put(row);
         }
@@ -1814,15 +1816,26 @@ public class MainActivity extends Activity implements LocationListener {
             String name=h.optString("name","");if(name.isEmpty())name=!street.isEmpty()?street+(number.isEmpty()?"":" "+number):address;
             if(name.isEmpty())continue;
             JSONObject row=new JSONObject();row.put("lat",y);row.put("lon",x);row.put("name",name);row.put("detail",address);
-            row.put("houseNumber",number);row.put("street",street);row.put("source","Nominatim / OSM");row.put("precision",number.isEmpty()?"place":"address");out.put(row);
+            row.put("houseNumber",number);row.put("street",street);row.put("source","Nominatim / OSM");
+            row.put("locality",a.optString("city","")+" "+a.optString("town","")+" "+a.optString("village","")+" "+a.optString("municipality","")+" "+a.optString("county","")+" "+a.optString("state",""));row.put("precision",number.isEmpty()?"place":"address");out.put(row);
         }
         return out;
     }
+    private static int searchRank(JSONObject r,String q){
+        return SearchAddressPolicy.rank(q,r.optString("name"),r.optString("detail"),r.optString("street"),r.optString("locality"),r.optString("houseNumber"),r.optString("precision"));
+    }
     private static boolean usefulSearch(JSONArray rows,String q){
-        if(rows==null||rows.length()==0)return false;
-        if(SearchAddressPolicy.requestedNumber(q).isEmpty())return true;
-        for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&SearchAddressPolicy.matchesNumber(q,r.optString("houseNumber"))&&!"place".equals(r.optString("precision")))return true;}
+        if(rows==null)return false;
+        for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&searchRank(r,q)==0)return true;}
         return false;
+    }
+    private static JSONArray mergeSearchRows(JSONArray a,JSONArray b,String q){
+        java.util.ArrayList<JSONObject> list=new java.util.ArrayList<>();
+        for(JSONArray rows:new JSONArray[]{a,b})if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null)list.add(r);}
+        list.sort((x,y)->Integer.compare(searchRank(x,q),searchRank(y,q)));
+        JSONArray out=new JSONArray();
+        for(JSONObject r:list){if(out.length()>=15)break;out.put(r);}
+        return out;
     }
     private volatile long lastFullHomeSearch=0;
     private void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive){
@@ -1847,7 +1860,7 @@ public class MainActivity extends Activity implements LocationListener {
                         // A single nationwide query biased by GPS avoids excluding
                         // explicit communes outside the current bounding box.
                         JSONArray osm=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),10);responded=true;
-                        if(usefulSearch(osm,q)||rows.length()==0)rows=osm;
+                        rows=mergeSearchRows(rows,osm,q);
                     }catch(Exception ignored){}
                 }
                 if(requestId!=latestHomeSuggestionRequest)return;
@@ -1855,10 +1868,12 @@ public class MainActivity extends Activity implements LocationListener {
                     long now=android.os.SystemClock.elapsedRealtime();
                     if(lastFullHomeSearch==0||now-lastFullHomeSearch>=1500){
                         lastFullHomeSearch=now;
-                        try{JSONArray osm=explicitOsmSearch(q,lat,lon);responded=true;if(usefulSearch(osm,q)||rows.length()==0)rows=osm;}catch(Exception ignored){}
+                        try{JSONArray osm=explicitOsmSearch(q,lat,lon);responded=true;rows=mergeSearchRows(rows,osm,q);}catch(Exception ignored){}
                     }
                 }
                 if(requestId!=latestHomeSuggestionRequest)return;
+                if(rows.length()==0){offlinePlaceReply(callback,q,lat,lon,requestId);return;}
+                rows=mergeSearchRows(rows,null,q);
                 JSONObject result=new JSONObject();
                 result.put("query",q);result.put("items",rows);result.put("ok",rows.length()>0);
                 result.put("message",rows.length()>0?"Selecciona un destino":responded?"Sin coincidencias. Comprueba el número, calle y comuna.":"No respondieron los proveedores de búsqueda. Comprueba internet o la clave TomTom.");
@@ -3139,7 +3154,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.5");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","9.0.6");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}

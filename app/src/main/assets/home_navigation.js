@@ -416,7 +416,8 @@ function remember(hit){
   return x.name!==hit.name&&meters(x,hit)>8;
  });
  list.unshift({name:String(hit.name).slice(0,110),
-  detail:String(hit.detail||'').slice(0,100),lat:hit.lat,lon:hit.lon});
+  detail:String(hit.detail||'').slice(0,140),lat:hit.lat,lon:hit.lon,
+  street:String(hit.street||'').slice(0,120),locality:String(hit.locality||'').slice(0,180),houseNumber:String(hit.houseNumber||'').slice(0,20),precision:String(hit.precision||'place').slice(0,20),source:String(hit.source||'').slice(0,40)});
  try{localStorage.setItem('rush_nav_recent',JSON.stringify(list.slice(0,8)))}catch(e){}
 }
 function syncSearchOverlay(){
@@ -452,7 +453,7 @@ function addResults(items,caption){
   btn.addEventListener('click',function(){
    if(!searchAllowed())return;
    if(!stopped()&&!passenger)return;
-   if(precision==='Número no confirmado'||precision==='Número aproximado'){
+   if(searchPolicy.rank(item,query.value)>0&&query.value.trim()){
     if(!window.confirm(precision+'. ¿Usar este punto igualmente? Comprueba la dirección antes de salir.'))return;
    }
    if(item.intelligent&&!window.confirm('¿Calcular ruta hacia '+String(item.name||'Destino')+'?'))return;
@@ -461,7 +462,7 @@ function addResults(items,caption){
    clearResults();
    query.value=String(item.name||'Destino').slice(0,100);
    query.blur();
-   if(item.source!=='TomTom')remember({name:query.value,detail:item.detail||'',lat:lat,lon:lon});
+   if(item.source!=='TomTom')remember({name:query.value,detail:item.detail||'',lat:lat,lon:lon,street:item.street,locality:item.locality,houseNumber:item.houseNumber,precision:item.precision,source:item.source});
    selectDestination(lat,lon,query.value,true);
   });
   results.appendChild(btn);
@@ -487,7 +488,7 @@ function scheduleSuggestions(){
  if(!searchAllowed()){dismissSearch();return}
  var origin=bias(),online=internet(),local=localSuggestions(q),cached=searchCache.get(q,origin,performance.now(),online);
  var provisional=cached||searchCache.prefix(q,origin,performance.now(),online);
- var combined=searchPolicy.merge(local,provisional||[],origin);
+ var combined=searchPolicy.rankedMerge(local,provisional||[],origin,q);
  if(combined.length)addResults(combined,cached?'Coincidencias recientes · zona actual':provisional?'Coincidencias preliminares · buscando…':'Favoritos y recientes');
  else if(q.length>=3)searchFeedback('Buscando lugares cerca de tu posición…');
  else clearResults();
@@ -506,7 +507,7 @@ window.rushHomeSuggest=function(reply){
  var q=query.value.trim(),local=localSuggestions(q),items=reply.ok&&Array.isArray(reply.items)?reply.items:[];
  var req=searchCache.request;
  if(req&&req.id===reply.requestId&&items.length&&!items.some(function(x){return x.source==='TomTom'})&&(!reply.offline||!req.online))searchCache.put(req.q,req.origin,performance.now(),req.online,items);
- var merged=searchPolicy.requestedNumber(q)?searchPolicy.merge([],searchPolicy.prioritize(items.concat(local),q),bias()):searchPolicy.merge(local,items,bias());
+ var merged=searchPolicy.rankedMerge(local,items,bias(),q);
  if(merged.length)addResults(merged,reply.offline?'Poblaciones offline y lugares guardados':'Coincidencias · distancia desde GPS');
  else searchFeedback(reply.message||'Sin coincidencias. Agrega número, comuna o ciudad.');
 };
@@ -531,7 +532,7 @@ window.rushHomeSearch=function(reply){
   searchFeedback(reply&&reply.message||'Lugar no encontrado; agrega comuna o ciudad.');
   return;
  }
- addResults(searchPolicy.requestedNumber(query.value)?searchPolicy.merge([],searchPolicy.prioritize(reply.items.concat(localSuggestions(query.value)),query.value),bias()):searchPolicy.merge(localSuggestions(query.value),reply.items,bias()),reply.offline?'Poblaciones offline y lugares guardados':'Búsqueda en Chile · distancia desde GPS');
+ addResults(searchPolicy.rankedMerge(localSuggestions(query.value),reply.items,bias(),query.value),reply.offline?'Poblaciones offline y lugares guardados':'Búsqueda en Chile · distancia desde GPS');
  showStatus('Selecciona el destino para calcular la ruta',true);
 };
 function selectDestination(lat,lon,name,fromSearch){

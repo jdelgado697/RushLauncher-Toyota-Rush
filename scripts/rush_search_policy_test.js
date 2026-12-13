@@ -5,4 +5,20 @@ assert(p.matches(a,'vina valparaiso'));assert(!p.matches(a,'Santiago'));assert(p
 let cache=new p.Cache();cache.put('viña',a,1000,true,[a,b]);assert(cache.get('vina',b,2000,true));assert.equal(cache.get('vina',c,2000,true),null);assert.equal(cache.get('vina',a,121001,true),null);assert.equal(cache.get('vina',a,2000,false),null);assert.equal(cache.prefix('vina centro',a,2000,true).length,1);assert.equal(p.merge([a],[a,b,c],a).length,3);
 console.log('Passenger permission, normalized search, location cache, proximity and deduplication passed');
 
-assert.equal(p.requestedNumber('Calle Ejemplo 271 Loncoche'),'271');assert.equal(p.precision({houseNumber:'271',precision:'address'},'Calle Ejemplo 271 Loncoche'),'Número registrado');assert.equal(p.precision({houseNumber:'271',precision:'interpolated'},'Calle Ejemplo 271 Loncoche'),'Número aproximado');assert.equal(p.precision({houseNumber:'27',precision:'address'},'Calle Ejemplo 271 Loncoche'),'Número no confirmado');
+const q='Manuel Bulnes 271 Loncoche',exact={name:'Manuel Bulnes 271',street:'Manuel Bulnes',locality:'Loncoche',houseNumber:'271',precision:'address',lat:-39.37,lon:-72.63};
+assert.equal(p.requestedNumber('21 de Mayo 123 Temuco'),'123');
+assert.equal(p.precision(exact,q),'Dirección registrada');
+assert.equal(p.rank({...exact,street:'Arturo Prat'},q),3);
+assert.equal(p.rank({...exact,locality:'Temuco'},q),3);
+assert.equal(p.rank({...exact,locality:''},q),3);
+assert.equal(p.precision({...exact,precision:'interpolated'},q),'Número aproximado');
+assert.equal(p.precision({...exact,houseNumber:'27'},q),'Número no confirmado');
+assert.equal(p.rank(exact,'Manuel Bulnes 271 Loncohce'),2);
+const gym={name:'Gimnasio Municipal',locality:'Loncoche',lat:-39.38,lon:-72.64};
+assert.equal(p.rank(gym,'Gimnasio Municipal Loncoche'),0);
+assert.equal(p.rank({...gym,locality:'Temuco'},'Gimnasio Municipal Loncoche'),3);
+assert.equal(p.rank(gym,'Gimnasio Municipal Loncohce'),2);
+assert.equal(p.rank({...gym,name:'Municipalidad'},'Gimnasio Municipal Loncoche'),3);
+assert.equal(p.rankedMerge([{...exact,street:'Arturo Prat',lat:-39.371}], [exact], {lat:-39.371,lon:-72.63},q)[0].street,'Manuel Bulnes');
+assert.equal(p.rankedMerge(Array(7).fill({...exact,street:'Arturo Prat'}),[exact],exact,q)[0].street,'Manuel Bulnes');
+console.log('Search Ultra: joint address and POI evidence, typo ranking and proximity tie-break passed');
