@@ -122,7 +122,7 @@ final class OdinRealtime {
         if(recorder.getState()!=AudioRecord.STATE_INITIALIZED||player.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
         if(AcousticEchoCanceler.isAvailable()){aec=AcousticEchoCanceler.create(recorder.getAudioSessionId());if(aec!=null)aec.setEnabled(true);}
         if(NoiseSuppressor.isAvailable()){ns=NoiseSuppressor.create(recorder.getAudioSessionId());if(ns!=null)ns.setEnabled(true);}
-        recorder.startRecording();if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();player.play();streaming=true;
+        recorder.startRecording();if(recorder.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();status.accept(OdinAudioDiagnostics.microphone(recorder));player.play();streaming=true;
         new Thread(()->{byte[] buf=new byte[1920];try{while(!closed){OdinMediaMic r=mediaMic;if(r==null)break;int n=r.read(buf);if(n<=0)throw new IllegalStateException();send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(buf,0,n,Base64.NO_WRAP)));}}catch(Exception e){if(!closed)h.post(()->fail("Odín: captura de micrófono interrumpida."));}},"odin-mic").start();
         new Thread(()->{
             int stamp=epoch.get();long written=0;
@@ -158,7 +158,7 @@ final class OdinRealtime {
         }catch(Exception ignored){}
         }
     }
-    void beforeVolumeChange(){musicMix.finish();}
+    void beforeVolumeChange(){musicMix.suppressUntilEnd();}
     private void fail(String msg){if(closed)return;status.accept(msg);close();}
     void close(){
         if(closed)return;closed=true;streaming=false;h.removeCallbacksAndMessages(null);output.clear();epoch.incrementAndGet();

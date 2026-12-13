@@ -144,7 +144,7 @@ final class RushVoiceAssistant {
         else{status.accept("Resultado: frase no reconocida como comando. Prueba: baja el volumen, modo noche o abre Spotify.");speak("No entendí el comando. Intenta de nuevo.");}
     }
     void refreshPolicy(){if(!armed)return;finishRecognition();activeUntil=0;schedule(400);}
-    void beforeVolumeChange(){h.removeCallbacks(mixPulse);musicMix.finish();if(cloud!=null)cloud.beforeVolumeChange();}
+    void beforeVolumeChange(){musicMix.suppressUntilEnd();if(cloud!=null)cloud.beforeVolumeChange();}
     void read(String text){
         if(cloud!=null){cloud.report(text);return;}
         if(armed&&!navBlocked)speak(text);

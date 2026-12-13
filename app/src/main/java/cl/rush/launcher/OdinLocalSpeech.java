@@ -79,6 +79,7 @@ final class OdinLocalSpeech {
                         for(int j=0;j+1<n;j+=2){int v=(short)((pcm[j]&255)|(pcm[j+1]<<8));sum+=(double)v*v;}
                         int level=(int)Math.min(100,Math.sqrt(sum/Math.max(1,samples))*100/3500);
                         String meter="Micrófono: "+level+"% · "+(wakeOnly?"esperando Odín":"comando activo");
+                        String input=OdinAudioDiagnostics.microphone(r);safeDiagnostic.accept(input);
                         h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(meter);});
                     }
                     if(decoder.acceptWaveForm(pcm,n)){
