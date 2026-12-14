@@ -29,6 +29,10 @@ public final class GpsPrecisionTest {
         check(GpsPrecision.rmcEpoch("235959.500","061226")+500==GpsPrecision.rmcEpoch("000000","071226"));
         check(GpsPrecision.rmcEpoch("246000","071226")==-1);
         check(GpsPrecision.rmcEpoch("120000","310226")==-1);
+        check(GpsPrecision.recentSample(1000,6999,6000));
+        check(!GpsPrecision.recentSample(1000,7000,6000));
+        check(!GpsPrecision.recentSample(2000,1000,6000));
+        check(!GpsPrecision.recentSample(0,1000,6000));
         System.out.println("GPS Precision: jump, source, frozen, stationary and RMC date tests passed");
     }
 }

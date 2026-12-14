@@ -95,8 +95,8 @@ final class RushUpdater {
     }
     private boolean stopped(){
         long now=SystemClock.elapsedRealtime();
-        boolean e=ecuAt>0&&now-ecuAt<12000&&ecuSpeed!=null;
-        boolean g=gpsAt>0&&now-gpsAt<6000&&gpsSpeed!=null;
+        boolean e=GpsPrecision.recentSample(ecuAt,now,12000)&&ecuSpeed!=null;
+        boolean g=GpsPrecision.recentSample(gpsAt,now,6000)&&gpsSpeed!=null;
         return (e||g)&&(!e||ecuSpeed<=1.0)&&(!g||gpsSpeed<=1.0);
     }
     void auto(boolean on){auto=on;prefs.edit().putBoolean("auto",on).apply();emit();if(on)check(true);}

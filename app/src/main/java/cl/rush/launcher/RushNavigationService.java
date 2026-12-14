@@ -23,7 +23,8 @@ public final class RushNavigationService extends Service {
     private long leasedGeneration=-1;
     static void start(MainActivity a){
         owner=new WeakReference<>(a);long token=++generation;
-        a.startForegroundService(new Intent(a,RushNavigationService.class).putExtra("lease",token));
+        try{a.startForegroundService(new Intent(a,RushNavigationService.class).putExtra("lease",token));}
+        catch(RuntimeException e){owner.clear();++generation;throw e;}
     }
     static void stop(MainActivity a){
         if(owner.get()==a){++generation;owner.clear();a.stopService(new Intent(a,RushNavigationService.class));}
@@ -52,7 +53,7 @@ public final class RushNavigationService extends Service {
             if(Build.VERSION.SDK_INT>=29)startForeground(ID,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(ID,n);
             a.navigationServiceStarted();
-        } catch(RuntimeException e){owner.clear();a.navigationServiceStopped();stopSelf();}
+        } catch(RuntimeException e){++generation;owner.clear();a.navigationServiceStopped();stopSelf();}
         return START_NOT_STICKY;
     }
     @Override public void onDestroy(){MainActivity a=owner.get();if(a!=null&&a==leasedOwner&&generation==leasedGeneration){++generation;owner.clear();a.navigationServiceStopped();}leasedOwner=null;stopForeground(true);super.onDestroy();}

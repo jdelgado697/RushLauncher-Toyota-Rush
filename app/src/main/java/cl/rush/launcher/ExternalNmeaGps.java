@@ -26,6 +26,12 @@ final class ExternalNmeaGps {
     private volatile Thread worker;
     private volatile String host = "";
     private volatile int port = 10110;
+    private long lastRmcEpoch=-1;
+    private synchronized boolean acceptEpoch(long epoch){
+        if(!current()||epoch<=lastRmcEpoch)return false;lastRmcEpoch=epoch;return true;
+    }
+    private synchronized void publishFix(Fix fix){if(current())listener.onFix(fix.latitude,fix.longitude,fix.speedKmh,fix.bearing);}
+    private synchronized void publishStatus(String status){if(current())listener.onStatus(status);}
 
     ExternalNmeaGps(Listener listener) {
         this.listener = listener;
@@ -52,6 +58,7 @@ final class ExternalNmeaGps {
         }
         if(active&&worker!=null&&worker.isAlive()&&address.equals(host)&&tcpPort==port)return;
         disconnect();
+        if(!address.equals(host)||tcpPort!=port)lastRmcEpoch=-1;
         host=address;port=tcpPort;
         active=true;
         worker=new Thread(()->runLoop(address,tcpPort),"Rush-NMEA-TCP");
@@ -71,47 +78,45 @@ final class ExternalNmeaGps {
     private boolean current(){return active&&worker==Thread.currentThread()&&!Thread.currentThread().isInterrupted();}
     private void runLoop(String address,int tcpPort) {
         int failures=0;
-        long lastRmcEpoch=-1;
         while(current()) {
             Socket client=new Socket();
             synchronized(this){if(!current()){try{client.close();}catch(Exception ignored){}return;}socket=client;}
             try {
-                listener.onStatus("Conectando al GPS del iPhone: "+address+":"+tcpPort);
+                publishStatus("Conectando al GPS del iPhone: "+address+":"+tcpPort);
                 client.connect(new InetSocketAddress(address,tcpPort),6000);
                 client.setSoTimeout(12000);
                 client.setTcpNoDelay(true);
                 if(!current())return;
-                listener.onStatus("TCP conectado · esperando RMC del iPhone");
+                publishStatus("TCP conectado · esperando RMC del iPhone");
                 try(BufferedReader input = new BufferedReader(
                         new InputStreamReader(client.getInputStream(),StandardCharsets.US_ASCII))) {
                     String line;
                     int invalid=0;
                     long lastFix=0,lastValid=android.os.SystemClock.elapsedRealtime();
-                    while(current() && (line=input.readLine())!=null && current()) {
+                    while(current() && (line=readBoundedLine(input))!=null && current()) {
                         Fix fix=parseRmc(line);
-                        if(fix!=null && fix.epoch>lastRmcEpoch) {
-                            lastRmcEpoch=fix.epoch;
+                        if(fix!=null && acceptEpoch(fix.epoch)) {
                             long now=android.os.SystemClock.elapsedRealtime();
                             lastValid=now;failures=0;
                             // 1+ Hz basta para un mapa en TBox 4 GB.
                             if(now-lastFix>650) {
                                 lastFix=now;
-                                listener.onFix(fix.latitude,fix.longitude,fix.speedKmh,fix.bearing);
+                                publishFix(fix);
                             }
                             invalid=0;
                         } else if ((line.startsWith("$GPRMC") || line.startsWith("$GNRMC"))
                                 && ++invalid==8) {
-                            listener.onStatus("NMEA RMC recibido, pero sin posición válida");
+                            publishStatus("NMEA RMC recibido, pero sin posición válida");
                         }
                         if(android.os.SystemClock.elapsedRealtime()-lastValid>=45000L){
-                            listener.onStatus("NMEA sin posición válida durante 45 segundos; reconectando");break;
+                            publishStatus("NMEA sin posición válida durante 45 segundos; reconectando");break;
                         }
                     }
                 }
             } catch(SocketTimeoutException e) {
-                if(current())listener.onStatus("GPS iPhone sin datos nuevos durante 12 segundos");
+                if(current())publishStatus("GPS iPhone sin datos nuevos durante 12 segundos");
             } catch(Exception e) {
-                if(current())listener.onStatus("GPS iPhone TCP: "+e.getClass().getSimpleName());
+                if(current())publishStatus("GPS iPhone TCP: "+e.getClass().getSimpleName());
             } finally {
                 try{client.close();}catch(Exception ignored){}
                 if(socket==client)socket=null;
@@ -124,6 +129,17 @@ final class ExternalNmeaGps {
         synchronized(this){if(worker==Thread.currentThread()){active=false;worker=null;listener.onStatus("GPS iPhone desconectado");}}
     }
 
+    // Do not let a malformed TCP stream allocate an unbounded line on the TBox.
+    private static String readBoundedLine(BufferedReader input)throws java.io.IOException{
+        StringBuilder line=new StringBuilder(256);int c;
+        while((c=input.read())!=-1){
+            if(c=='\n')return line.toString();
+            if(c=='\r')continue;
+            if(line.length()>=256)throw new java.io.IOException("Trama NMEA demasiado larga");
+            line.append((char)c);
+        }
+        return line.length()==0?null:line.toString();
+    }
     static final class Fix {
         final double latitude,longitude;
         final Double speedKmh,bearing;final long epoch;

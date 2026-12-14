@@ -23,6 +23,7 @@ final class GpsPrecision {
         double dl=((b.lon-a.lon+540)%360)-180;
         return Math.hypot((b.lat-a.lat)*111320,dl*111320*Math.cos(lat));
     }
+    static boolean recentSample(long at,long now,long ttl){return at>0&&now>=at&&now-at<ttl;}
     static boolean valid(Fix f){
         return f!=null&&f.source!=null&&Double.isFinite(f.lat)&&Double.isFinite(f.lon)&&Math.abs(f.lat)<=90&&Math.abs(f.lon)<=180&&f.at>=0;
     }

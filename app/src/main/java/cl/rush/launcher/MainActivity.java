@@ -72,22 +72,30 @@ public class MainActivity extends Activity implements LocationListener {
     private ObdReader obdReader;
     private ExternalNmeaGps externalNmea;
     private boolean navBackgroundRequested=false,navBackgroundDeferred=false;
+    private boolean navBackgroundConfirmed=false;
+    private final Runnable navLeaseTimeout=()->{
+        if(navBackgroundRequested&&!navBackgroundConfirmed){
+            navBackgroundRequested=false;RushNavigationService.stop(this);
+            if(!startupForeground)pauseNavigationSensors();
+            backgroundNavState("Android no confirmó continuidad GPS. Vuelve a Rush para reintentar.");
+        }
+    };
     private volatile boolean activityClosing=false;
     private void backgroundNavState(String text){javascript("if(window.rushBackgroundNavState)window.rushBackgroundNavState("+JSONObject.quote(text)+");");}
     private void setNavigationSessionActive(boolean active){
-        if(!active){navBackgroundDeferred=false;navBackgroundRequested=false;RushNavigationService.stop(this);if(!startupForeground)pauseNavigationSensors();backgroundNavState("GPS en segundo plano detenido.");return;}
+        if(!active){mainHandler.removeCallbacks(navLeaseTimeout);navBackgroundConfirmed=false;navBackgroundDeferred=false;navBackgroundRequested=false;RushNavigationService.stop(this);if(!startupForeground)pauseNavigationSensors();backgroundNavState("GPS en segundo plano detenido.");return;}
         if(navBackgroundRequested)return;
         if(activityClosing||isFinishing()||isDestroyed())return;
         if(!startupForeground){navBackgroundDeferred=true;backgroundNavState("Continuidad GPS pendiente hasta volver a Rush.");return;}
         navBackgroundDeferred=false;
         if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){backgroundNavState("Permiso de ubicación requerido para continuidad GPS.");return;}
-        navBackgroundRequested=true;
-        try{RushNavigationService.start(this);startGps();connectSavedNmea();backgroundNavState("Iniciando continuidad GPS…");}
-        catch(Exception e){navBackgroundRequested=false;RushNavigationService.stop(this);backgroundNavState("Android no permitió GPS en segundo plano.");}
+        navBackgroundRequested=true;navBackgroundConfirmed=false;
+        try{RushNavigationService.start(this);mainHandler.removeCallbacks(navLeaseTimeout);mainHandler.postDelayed(navLeaseTimeout,8000L);startGps();connectSavedNmea();backgroundNavState("Iniciando continuidad GPS…");}
+        catch(Exception e){mainHandler.removeCallbacks(navLeaseTimeout);navBackgroundRequested=false;RushNavigationService.stop(this);backgroundNavState("Android no permitió GPS en segundo plano.");}
     }
     boolean navigationSessionRequested(){return navBackgroundRequested&&!isFinishing()&&!isDestroyed();}
-    void navigationServiceStarted(){if(navBackgroundRequested)backgroundNavState("Servicio GPS activo · guiado sujeto a WebView y Android.");}
-    void navigationServiceStopped(){navBackgroundDeferred=false;navBackgroundRequested=false;if(!startupForeground)pauseNavigationSensors();backgroundNavState("Continuidad GPS detenida por Android o usuario.");}
+    void navigationServiceStarted(){if(navBackgroundRequested){navBackgroundConfirmed=true;mainHandler.removeCallbacks(navLeaseTimeout);backgroundNavState("Servicio GPS activo · guiado sujeto a WebView y Android.");}}
+    void navigationServiceStopped(){mainHandler.removeCallbacks(navLeaseTimeout);navBackgroundConfirmed=false;navBackgroundDeferred=false;navBackgroundRequested=false;if(!startupForeground)pauseNavigationSensors();backgroundNavState("Continuidad GPS detenida por Android o usuario.");}
     private void pauseNavigationSensors(){
         if(locationManager!=null){try{locationManager.removeUpdates(this);}catch(SecurityException ignored){}}
         gpsRegistered=false;stopGpsWatchdog();if(externalNmea!=null)externalNmea.disconnect();stopNavigationSpeechInternal();
@@ -200,13 +208,14 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private volatile long voiceGpsAt=0,voiceObdAt=0;
     private volatile double voiceGpsSpeed=Double.NaN,voiceObdSpeed=Double.NaN;
-    private void voiceGps(Double speed){
-        voiceGpsSpeed=speed==null?Double.NaN:speed;voiceGpsAt=android.os.SystemClock.elapsedRealtime();
+    private void voiceGps(Double speed){voiceGpsAt(speed,android.os.SystemClock.elapsedRealtime());}
+    private void voiceGpsAt(Double speed,long at){
+        long now=android.os.SystemClock.elapsedRealtime();voiceGpsSpeed=speed==null?Double.NaN:speed;voiceGpsAt=at>0&&at<=now?at:0;
     }
     private boolean voiceStopped(){
         long now=android.os.SystemClock.elapsedRealtime();
-        boolean gps=voiceGpsAt>0&&now-voiceGpsAt<=6000&&Double.isFinite(voiceGpsSpeed);
-        boolean obd=voiceObdAt>0&&now-voiceObdAt<=12000&&Double.isFinite(voiceObdSpeed);
+        boolean gps=GpsPrecision.recentSample(voiceGpsAt,now,6000)&&Double.isFinite(voiceGpsSpeed);
+        boolean obd=GpsPrecision.recentSample(voiceObdAt,now,12000)&&Double.isFinite(voiceObdSpeed);
         return (gps||obd)&&(!gps||voiceGpsSpeed>=0&&voiceGpsSpeed<=1)&&(!obd||voiceObdSpeed>=0&&voiceObdSpeed<=1);
     }
     private void voiceState(String message){
@@ -2964,13 +2973,13 @@ public class MainActivity extends Activity implements LocationListener {
         String source=satellite?"GPS":"Red";
         GpsPrecision.Decision decision=gpsPrecision.offer(new GpsPrecision.Fix(source,location.getLatitude(),location.getLongitude(),location.hasAccuracy()?location.getAccuracy():Double.NaN,location.hasSpeed()?location.getSpeed()*3.6:Double.NaN,fixNs/1000000L));
         precisionReport(source,decision);
-        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite){Double observed=location.hasSpeed()&&location.getSpeed()*3.6>1?(double)location.getSpeed()*3.6:null;voiceGps(observed);if(rushUpdater!=null)rushUpdater.speedAt(false,observed,fixNs/1000000L);}return;}
+        if(!decision.accepted){gpsRejectReason=decision.reason;if(satellite){Double observed=location.hasSpeed()&&location.getSpeed()*3.6>1?(double)location.getSpeed()*3.6:null;voiceGpsAt(observed,fixNs/1000000L);if(rushUpdater!=null)rushUpdater.speedAt(false,observed,fixNs/1000000L);}return;}
         if(satellite&&location.hasAccuracy()&&location.getAccuracy()>=0&&location.getAccuracy()<=100f)lastAccurateGpsNs=fixNs;
         lastFixElapsedNs=Math.max(lastFixElapsedNs,fixNs);
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
         gpsFixCounter++;
         gpsRejectReason="";
-        if(satellite&&nowNs-fixNs<=5000000000L)voiceGps(location.hasSpeed()?(double)location.getSpeed()*3.6:null);
+        if(satellite)voiceGpsAt(location.hasSpeed()?(double)location.getSpeed()*3.6:null,fixNs/1000000L);
         if(tripHistory!=null&&satellite&&location.hasSpeed()&&nowNs-fixNs<=5000000000L)tripHistory.speed((double)location.getSpeed()*3.6,"GPS",fixNs/1000000L);
         if(rushUpdater!=null&&satellite)rushUpdater.speedAt(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null,fixNs/1000000L);
         String speed=location.hasSpeed()?
@@ -3310,7 +3319,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(!voiceStopped()){message("Estaciona con velocidad confirmada para exportar.");return;}
         if(raw==null||raw.length()>8192||navDiagnosticPending!=null)return;
         try{
-            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.10");
+            JSONObject source=new JSONObject(raw),out=new JSONObject();out.put("schema",1);out.put("version","11.1.11");
             String fields="full visual stalls renderErrors tileErrors invalidTiles tileRetries localTiles onlineTiles coverageSamples partialSamples emptySamples lastReady lastTotal gpsAccepted gpsRejected gpsFixes gpsGaps routeRequests reroutes routeSuccess routeFailed routeRejected routeStale routeTimeout routeCancelled sessionSeconds";
             for(String field:fields.split(" ")){Object v=source.opt(field);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(field,(long)n);}}
             for(String prefix:new String[]{"queue","render","gpsInterval","androidAge","nmeaInterval","routeTime"})for(String suffix:new String[]{"N","MeanMs","P95UpperMs","MaxMs"}){String key=prefix+suffix;Object v=source.opt(key);if(v instanceof Number){double n=((Number)v).doubleValue();if(Double.isFinite(n)&&n>=-1&&n<=1000000000&&n==Math.rint(n))out.put(key,(long)n);}}
@@ -3508,6 +3517,8 @@ public class MainActivity extends Activity implements LocationListener {
                     nmeaInfoToWeb("IP inválida: debe ser IPv4 de red Wi-Fi privada");
                     return;
                 }
+                if(externalNmea!=null)externalNmea.disconnect();
+                lastExternalNmeaFixMs=0L;voiceGps(null);if(rushUpdater!=null)rushUpdater.speed(false,null);
                 nmeaSettings().edit().putString(NMEA_HOST,address)
                     .putInt(NMEA_PORT,port).putBoolean(NMEA_ENABLED,true).commit();
                 externalNmeaFixCounter=0;
@@ -3520,6 +3531,7 @@ public class MainActivity extends Activity implements LocationListener {
             runUi(() -> {
                 nmeaSettings().edit().putBoolean(NMEA_ENABLED,false).commit();
                 if(externalNmea!=null)externalNmea.disconnect();
+                lastExternalNmeaFixMs=0L;voiceGps(null);if(rushUpdater!=null)rushUpdater.speed(false,null);
                 nmeaFixRecentlyReceived=false;
                 nmeaInfoToWeb("GPS del iPhone desactivado");
             });
@@ -3580,7 +3592,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void stopWeatherGps() {
             runUi(() -> {
                 weatherGpsActive = false;
-                if (!gpsRequested && !mapGpsActive && locationManager != null) {
+                if (!gpsTrackingEnabled() && locationManager != null) {
                     try { locationManager.removeUpdates(MainActivity.this); }
                     catch (SecurityException ignored) { }
                     gpsRegistered=false;
@@ -3606,8 +3618,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void stopMapGps() {
             runUi(() -> {
                 mapGpsActive=false;
-                stopGpsWatchdog();
-                if(!gpsRequested&&!weatherGpsActive&&locationManager!=null) {
+                if(!gpsTrackingEnabled())stopGpsWatchdog();
+                if(!gpsTrackingEnabled()&&locationManager!=null) {
                     try{locationManager.removeUpdates(MainActivity.this);}
                     catch(SecurityException ignored){}
                     gpsRegistered=false;
