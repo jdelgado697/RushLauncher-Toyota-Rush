@@ -73,13 +73,14 @@ public class MainActivity extends Activity implements LocationListener {
     private ExternalNmeaGps externalNmea;
     private boolean navBackgroundRequested=false,navBackgroundDeferred=false;
     private boolean navBackgroundConfirmed=false;
-    private final Runnable navLeaseTimeout=()->{
+    private final Runnable navLeaseTimeout=this::expireNavigationLease;
+    private void expireNavigationLease(){
         if(navBackgroundRequested&&!navBackgroundConfirmed){
             navBackgroundRequested=false;RushNavigationService.stop(this);
             if(!startupForeground)pauseNavigationSensors();
             backgroundNavState("Android no confirmó continuidad GPS. Vuelve a Rush para reintentar.");
         }
-    };
+    }
     private volatile boolean activityClosing=false;
     private void backgroundNavState(String text){javascript("if(window.rushBackgroundNavState)window.rushBackgroundNavState("+JSONObject.quote(text)+");");}
     private void setNavigationSessionActive(boolean active){
