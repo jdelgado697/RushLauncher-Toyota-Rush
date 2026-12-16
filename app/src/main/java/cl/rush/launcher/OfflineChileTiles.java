@@ -83,14 +83,17 @@ final class OfflineChileTiles {
             }
         }
     }
-    synchronized org.json.JSONArray searchPlaces(String query,double lat,double lon){
+    org.json.JSONArray searchPlaces(String query,double lat,double lon){
         org.json.JSONArray items=new org.json.JSONArray();
         if(query==null||query.trim().length()<3||query.length()>100)return items;
-        open();if(db==null)return items;
+        // No wait on the renderer, map extraction or a tile query. A separate read-only
+        // connection is closed after the bounded settlement lookup.
+        if(!ready)return items;
         String needle=OfflinePlaceRank.normalize(query);if(needle.length()<3)return items;
         boolean bias=OfflinePlaceRank.chile(lat,lon);
         OfflinePlaceRank.Top top=new OfflinePlaceRank.Top(5);
-        try(Cursor rows=db.rawQuery("SELECT lon,lat,kind,name FROM places",null)){
+        try(SQLiteDatabase searchDb=SQLiteDatabase.openDatabase(new File(context.getFilesDir(),"chile_offline_4208.db").getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS);
+            Cursor rows=searchDb.rawQuery("SELECT lon,lat,kind,name FROM places",null)){
             while(rows.moveToNext()){
                 String name=rows.getString(3);if(name==null)continue;
                 int match=OfflinePlaceRank.match(needle,OfflinePlaceRank.normalize(name));if(match<0)continue;

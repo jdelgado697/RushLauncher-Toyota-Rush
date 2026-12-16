@@ -22,3 +22,15 @@ assert.equal(p.rank({...gym,name:'Municipalidad'},'Gimnasio Municipal Loncoche')
 assert.equal(p.rankedMerge([{...exact,street:'Arturo Prat',lat:-39.371}], [exact], {lat:-39.371,lon:-72.63},q)[0].street,'Manuel Bulnes');
 assert.equal(p.rankedMerge(Array(7).fill({...exact,street:'Arturo Prat'}),[exact],exact,q)[0].street,'Manuel Bulnes');
 console.log('Search Ultra: joint address and POI evidence, typo ranking and proximity tie-break passed');
+// Deterministic timers: partial responses do not disarm timeouts, late and superseded replies cannot repaint.
+let jobs=new Map(),seq=0,expired=[];
+const gate=new p.Watchdog(fn=>{jobs.set(++seq,fn);return seq},id=>jobs.delete(id));
+gate.start(101,14000,id=>expired.push(id));
+assert(gate.accept(101,true));assert(!gate.accept(100,false));
+const old=jobs.get(1);
+gate.start(102,14000,id=>expired.push(id));old();assert.deepEqual(expired,[]);
+assert(!gate.accept(101,false));assert(gate.accept(102,true));
+jobs.get(2)();assert.deepEqual(expired,[102]);assert(!gate.accept(102,false));
+gate.start(103,24000,id=>expired.push(id));assert(gate.accept(103,false));assert(!gate.accept(103,false));assert.equal(jobs.size,0);
+gate.start(104,14000,id=>expired.push(id));gate.cancel();assert(!gate.accept(104,true));assert.equal(jobs.size,0);
+console.log('Hotfix: partial, timeout, late/stale replies and cancellation passed');

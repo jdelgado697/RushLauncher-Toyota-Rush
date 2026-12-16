@@ -771,6 +771,22 @@ public class MainActivity extends Activity implements LocationListener {
     private volatile boolean tlsProviderChecked = false;
     private volatile String tlsProviderStatus = "Sin comprobar";
     private final ExecutorService suggestionsExecutor = Executors.newSingleThreadExecutor();
+    // Keep the home search independent of route requests and the other map.
+    // At most two active lookups and one waiting; rapid typing replaces queued work.
+    private final java.util.concurrent.ThreadPoolExecutor homeSearchExecutor =
+        new java.util.concurrent.ThreadPoolExecutor(2,2,0L,java.util.concurrent.TimeUnit.MILLISECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(1),new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    private final Object homeSearchRateLock=new Object();
+    private long nextHomeSearchAt=0L;
+    private volatile int latestHomeSuggestionRequest=0;
+    private boolean homeSearchCurrent(int id){return id>0&&id==latestHomeSuggestionRequest&&!activityClosing;}
+    private void cancelHomeSearch(int id){if(latestHomeSuggestionRequest==id)latestHomeSuggestionRequest=0;}
+    private boolean reserveHomeSearch(int id)throws InterruptedException{
+        final long at;
+        synchronized(homeSearchRateLock){long now=android.os.SystemClock.elapsedRealtime();at=Math.max(now,nextHomeSearchAt);nextHomeSearchAt=at+1300L;}
+        long delay=at-android.os.SystemClock.elapsedRealtime();if(delay>0)Thread.sleep(delay);
+        return homeSearchCurrent(id);
+    }
     private volatile int latestSuggestionRequest = 0;
     private volatile long lastSuggestionFetchAt = 0L;
     private volatile long lastRouteRequest = 0L;
@@ -1844,9 +1860,7 @@ public class MainActivity extends Activity implements LocationListener {
     // cerca, amplía una sola vez al país, sin sugerir otros países.
     private static JSONArray photonFeatures(String q, boolean local,
                                              double lat, double lon) throws Exception {
-        String url = "https://photon.komoot.io/api/?q="
-                + URLEncoder.encode(q,"UTF-8")
-                + "&limit=10&lang=es&countrycode=CL";
+        String url = HomeSearchPolicy.photonUrl(q);
         if(local){
             // Caja aprox. 100 km a lo largo de la latitud y 100–150 km
             // de longitud; se usa solo para priorizar resultados cercanos.
@@ -1862,9 +1876,10 @@ public class MainActivity extends Activity implements LocationListener {
                     "&lat=%.6f&lon=%.6f&zoom=11&location_bias_scale=0.7",
                     lat,lon);
         }
-        JSONObject root=new JSONObject(getNavText(url,160000,3500,5000));
+        JSONObject root=new JSONObject(getNavText(url,160000,2500,4000));
         JSONArray features=root.optJSONArray("features");
-        return features==null?new JSONArray():features;
+        if(features==null)throw new java.io.IOException("Photon sin resultados válidos");
+        return features;
     }
     private static JSONArray suggestionsFromFeatures(JSONArray features,int limit)
             throws Exception {
@@ -1883,7 +1898,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(coords==null||coords.length()<2)continue;
             double lon=coords.optDouble(0,Double.NaN);
             double lat=coords.optDouble(1,Double.NaN);
-            if(!validCoord(lat,lon))continue;
+            if(!OfflinePlaceRank.chile(lat,lon))continue;
             String name=props.optString("name","").trim();
             if(name.length()==0)name=props.optString("street","").trim();
             if(name.length()==0)name=props.optString("city","").trim();
@@ -1956,6 +1971,13 @@ public class MainActivity extends Activity implements LocationListener {
             return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         }catch(Exception e){return false;}
     }
+    private boolean searchNetworkAvailable(){
+        // VALIDATED can stay false on tethered Android boxes even though HTTPS works.
+        // Keep routing's stricter health check; search tests its HTTPS providers directly.
+        try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            return cm!=null&&cm.getActiveNetwork()!=null;
+        }catch(RuntimeException e){return false;}
+    }
     private void offlinePlaceReply(String callback,String q,double lat,double lon,int requestId){
         JSONObject result=new JSONObject();
         try{JSONArray items=offlineChile==null?new JSONArray():offlineChile.searchPlaces(q,lat,lon);
@@ -1971,8 +1993,8 @@ public class MainActivity extends Activity implements LocationListener {
         String url="https://api.tomtom.com/search/2/search/"+URLEncoder.encode(q,"UTF-8").replace("+","%20")+".json?key="+URLEncoder.encode(key,"UTF-8")
             +"&countrySet=CL&limit=10&language=es-ES&typeahead="+predictive;
         if(OfflinePlaceRank.chile(lat,lon))url+=String.format(Locale.US,"&lat=%.6f&lon=%.6f",lat,lon);
-        JSONArray hits=new JSONObject(getNavText(url,180000,3500,5000)).optJSONArray("results"),out=new JSONArray();
-        if(hits==null)return out;
+        JSONArray hits=new JSONObject(getNavText(url,180000,2500,4000)).optJSONArray("results"),out=new JSONArray();
+        if(hits==null)throw new java.io.IOException("TomTom sin resultados válidos");
         for(int i=0;i<hits.length()&&i<10;i++){
             JSONObject h=hits.optJSONObject(i);if(h==null)continue;
             JSONObject a=h.optJSONObject("address"),pos=h.optJSONObject("position"),poi=h.optJSONObject("poi");
@@ -1994,7 +2016,7 @@ public class MainActivity extends Activity implements LocationListener {
     private static JSONArray explicitOsmSearch(String q,double lat,double lon) throws Exception{
         String url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&countrycodes=cl&q="+URLEncoder.encode(q,"UTF-8");
         if(OfflinePlaceRank.chile(lat,lon))url+=String.format(Locale.US,"&viewbox=%.5f,%.5f,%.5f,%.5f",lon-.75,lat+.6,lon+.75,lat-.6);
-        JSONArray hits=new JSONArray(getNavText(url,180000,3500,5000)),out=new JSONArray();
+        JSONArray hits=new JSONArray(getNavText(url,180000,2500,4000)),out=new JSONArray();
         for(int i=0;i<hits.length()&&i<8;i++){
             JSONObject h=hits.optJSONObject(i);if(h==null)continue;
             JSONObject a=h.optJSONObject("address");if(a==null||!"cl".equalsIgnoreCase(a.optString("country_code")))continue;
@@ -2025,78 +2047,63 @@ public class MainActivity extends Activity implements LocationListener {
         return out;
     }
     private volatile long lastFullHomeSearch=0;
+    private void homeSearchReply(String callback,String q,int requestId,JSONArray items,boolean offline,boolean partial,String message){
+        if(!homeSearchCurrent(requestId))return;
+        try{
+            JSONObject answer=new JSONObject();answer.put("query",q);answer.put("ok",items.length()>0);
+            answer.put("items",items);answer.put("offline",offline);answer.put("partial",partial);answer.put("message",message);
+            navReplyWithRequest(callback,answer,requestId);
+        }catch(Exception e){navReplyWithRequest(callback,navError("No se pudo preparar la respuesta de búsqueda."),requestId);}
+    }
     private void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive){
-        if(query==null||query.trim().length()<3||query.length()>100||requestId<=0)return;
-        final String q=query.trim(),callback=predictive?"rushHomeSuggest":"rushHomeSearch",safeKey=key!=null&&key.matches("[A-Za-z0-9_-]{12,128}")?key:"";
+        final String q=query==null?"":query.trim(),callback=predictive?"rushHomeSuggest":"rushHomeSearch",safeKey=key!=null&&key.matches("[A-Za-z0-9_-]{12,128}")?key:"";
+        if(requestId<=0)return;
         latestHomeSuggestionRequest=requestId;
-        suggestionsExecutor.execute(()->{
-            if(requestId!=latestHomeSuggestionRequest)return;
-            if(!navInternet()){offlinePlaceReply(callback,q,lat,lon,requestId);return;}
-            JSONArray rows=new JSONArray();boolean responded=false;
+        if(!HomeSearchPolicy.valid(q)){homeSearchReply(callback,q,requestId,new JSONArray(),false,false,"Escribe entre 3 y 100 caracteres.");return;}
+        homeSearchExecutor.execute(()->{
+            if(!homeSearchCurrent(requestId))return;
+            JSONArray local=new JSONArray(),online=new JSONArray();boolean responded=false;
             try{
-                long delay=1300L-(android.os.SystemClock.elapsedRealtime()-lastSuggestionFetchAt);
-                if(delay>0)Thread.sleep(delay);
-                if(requestId!=latestHomeSuggestionRequest)return;
-                lastSuggestionFetchAt=android.os.SystemClock.elapsedRealtime();
+                // Query the ready local database before HTTP, not after a slow or failed provider.
+                if(offlineChile!=null)local=offlineChile.searchPlaces(q,lat,lon);
+                if(!homeSearchCurrent(requestId))return;
+                if(local.length()>0)homeSearchReply(callback,q,requestId,local,true,true,"Poblaciones offline · buscando más coincidencias");
+                if(!searchNetworkAvailable()){
+                    homeSearchReply(callback,q,requestId,local,true,false,local.length()>0?"Poblaciones offline":offlineChile!=null&&offlineChile.ready()?"Sin resultados offline. Para calles y comercios, conecta internet.":"Mapa offline aún preparándose. Intenta de nuevo.");
+                    return;
+                }
+                if(!reserveHomeSearch(requestId))return;
                 if(!safeKey.isEmpty()){
-                    try{rows=tomtomPlaceSearch(q,lat,lon,safeKey,predictive);responded=true;}catch(Exception ignored){}
+                    try{online=tomtomPlaceSearch(q,lat,lon,safeKey,predictive);responded=true;}catch(Exception ignored){}
+                    if(online.length()>0)homeSearchReply(callback,q,requestId,mergeSearchRows(online,local,q),false,true,"TomTom · buscando más coincidencias");
                 }
-                if(requestId!=latestHomeSuggestionRequest)return;
-                if(!usefulSearch(rows,q)){
-                    try{
-                        // A single nationwide query biased by GPS avoids excluding
-                        // explicit communes outside the current bounding box.
-                        JSONArray osm=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),10);responded=true;
-                        rows=mergeSearchRows(rows,osm,q);
+                if(!homeSearchCurrent(requestId))return;
+                if(!usefulSearch(online,q)){
+                    try{JSONArray osm=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),10);responded=true;
+                        online=mergeSearchRows(online,osm,q);
                     }catch(Exception ignored){}
+                    if(online.length()>0)homeSearchReply(callback,q,requestId,mergeSearchRows(online,local,q),false,true,"Coincidencias · buscando más resultados");
                 }
-                if(requestId!=latestHomeSuggestionRequest)return;
-                if(!predictive&&!usefulSearch(rows,q)){
-                    long now=android.os.SystemClock.elapsedRealtime();
-                    if(lastFullHomeSearch==0||now-lastFullHomeSearch>=1500){
-                        lastFullHomeSearch=now;
-                        try{JSONArray osm=explicitOsmSearch(q,lat,lon);responded=true;rows=mergeSearchRows(rows,osm,q);}catch(Exception ignored){}
+                if(!homeSearchCurrent(requestId))return;
+                // Public Nominatim is never used for predictive input.
+                if(!predictive&&!usefulSearch(online,q)){
+                    boolean permitted;
+                    synchronized(homeSearchRateLock){long now=android.os.SystemClock.elapsedRealtime();permitted=lastFullHomeSearch==0||now-lastFullHomeSearch>=1500;if(permitted)lastFullHomeSearch=now;}
+                    if(permitted&&homeSearchCurrent(requestId)){
+                        try{JSONArray osm=explicitOsmSearch(q,lat,lon);responded=true;online=mergeSearchRows(online,osm,q);}catch(Exception ignored){}
                     }
                 }
-                if(requestId!=latestHomeSuggestionRequest)return;
-                if(rows.length()==0){offlinePlaceReply(callback,q,lat,lon,requestId);return;}
-                rows=mergeSearchRows(rows,null,q);
-                JSONObject result=new JSONObject();
-                result.put("query",q);result.put("items",rows);result.put("ok",rows.length()>0);
-                result.put("message",rows.length()>0?"Selecciona un destino":responded?"Sin coincidencias. Comprueba el número, calle y comuna.":"No respondieron los proveedores de búsqueda. Comprueba internet o la clave TomTom.");
-                navReplyWithRequest(callback,result,requestId);
+                if(!homeSearchCurrent(requestId))return;
+                JSONArray all=mergeSearchRows(online,local,q);
+                boolean onlyLocal=online.length()==0&&local.length()>0;
+                String message=all.length()>0?(onlyLocal?"Poblaciones offline; comprueba la dirección.":"Selecciona un destino"):(responded?"Sin coincidencias. Prueba el nombre completo, calle y comuna.":"Los proveedores no respondieron. Comprueba internet o TomTom y pulsa Buscar.");
+                homeSearchReply(callback,q,requestId,all,onlyLocal,false,message);
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
-            catch(Exception e){if(requestId==latestHomeSuggestionRequest)navReplyWithRequest(callback,navError("Búsqueda no disponible; vuelve a intentar."),requestId);}
+            catch(Exception e){homeSearchReply(callback,q,requestId,local,local.length()>0,false,"Búsqueda no disponible. Pulsa Buscar para reintentar.");}
         });
     }
-    private volatile int latestHomeSuggestionRequest=0;
-    private void suggestHomeNavigationDestination(String query,double lat,double lon,int requestId) {
-        if(query==null||query.trim().length()<3||query.length()>100||requestId<=0)return;
-        latestHomeSuggestionRequest=requestId;
-        final String q=query.trim();
-        final boolean near=validCoord(lat,lon)&&lat>=-56.5&&lat<=-17&&lon>=-76&&lon<=-66;
-        suggestionsExecutor.execute(()->{
-            if(requestId!=latestHomeSuggestionRequest)return;
-            if(!navInternet()){offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);return;}
-            try{
-                long delay=1300L-(android.os.SystemClock.elapsedRealtime()-lastSuggestionFetchAt);
-                if(delay>0)Thread.sleep(delay);
-                if(requestId!=latestHomeSuggestionRequest)return;
-                lastSuggestionFetchAt=android.os.SystemClock.elapsedRealtime();
-                JSONArray rows=suggestionsFromFeatures(photonFeatures(q,near,lat,lon),5);
-                if(rows.length()==0&&near&&requestId==latestHomeSuggestionRequest)
-                    rows=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),5);
-                if(requestId!=latestHomeSuggestionRequest)return;
-                if(rows.length()==0){offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);return;}
-                JSONObject result=new JSONObject();
-                result.put("ok",true);result.put("items",rows);result.put("query",q);
-                navReplyWithRequest("rushHomeSuggest",result,requestId);
-            }catch(InterruptedException ignored){Thread.currentThread().interrupt();}
-             catch(Exception error){
-                if(requestId!=latestHomeSuggestionRequest)return;
-                offlinePlaceReply("rushHomeSuggest",q,lat,lon,requestId);
-            }
-        });
+    private void suggestHomeNavigationDestination(String query,double lat,double lon,int requestId){
+        searchHomePro(query,lat,lon,"",requestId,true);
     }
     private void searchNavigationDestination(String query) {
         searchNavigationDestination(query,0,0);
@@ -2121,7 +2128,7 @@ public class MainActivity extends Activity implements LocationListener {
                 && focusLat>=-56.5 && focusLat<=-17
                 && focusLon>=-76 && focusLon<=-66;
         navigationExecutor.execute(()->{
-            if(!navInternet()){offlinePlaceReply(callback,q,focusLat,focusLon,requestId);return;}
+            if(!searchNetworkAvailable()){offlinePlaceReply(callback,q,focusLat,focusLon,requestId);return;}
             try{
                 String url="https://nominatim.openstreetmap.org/search"
                         +"?format=jsonv2&limit=6&addressdetails=0&countrycodes=cl&q="
@@ -3107,6 +3114,7 @@ public class MainActivity extends Activity implements LocationListener {
         navigationExecutor.shutdownNow();
         trafficQuoteExecutor.shutdownNow();
         suggestionsExecutor.shutdownNow();
+        latestHomeSuggestionRequest=0;homeSearchExecutor.shutdownNow();
         iconExecutor.shutdownNow();
         if (obdReader != null) obdReader.disconnect();
         if (webView != null) {
@@ -3716,6 +3724,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void routeNav(double lat1,double lon1,double lat2,double lon2) {
             fetchNavigationRoute(lat1,lon1,lat2,lon2);
         }
+        @JavascriptInterface public void cancelHomeSearch(int requestId){MainActivity.this.cancelHomeSearch(requestId);}
         @JavascriptInterface public void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive) {
             MainActivity.this.searchHomePro(query,lat,lon,key,requestId,predictive);
         }
@@ -3723,7 +3732,7 @@ public class MainActivity extends Activity implements LocationListener {
             suggestHomeNavigationDestination(query,lat,lon,requestId);
         }
         @JavascriptInterface public void searchHomeNav(String query,double lat,double lon,int requestId) {
-            searchNavigationDestination(query,lat,lon,"rushHomeSearch",requestId);
+            MainActivity.this.searchHomePro(query,lat,lon,"",requestId,false);
         }
         @JavascriptInterface public void routeHomeNav(double aLat,double aLon,
                         double bLat,double bLon,int requestId) {

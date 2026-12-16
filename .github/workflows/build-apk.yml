@@ -89,6 +89,8 @@ jobs:
           node scripts/rush_search_policy_test.js
           javac -d /tmp/rush-search-address app/src/main/java/cl/rush/launcher/SearchAddressPolicy.java scripts/SearchAddressPolicyTest.java
           java -cp /tmp/rush-search-address cl.rush.launcher.SearchAddressPolicyTest
+          javac -cp /tmp/rush-search-address -d /tmp/rush-search-address app/src/main/java/cl/rush/launcher/HomeSearchPolicy.java scripts/HomeSearchPolicyTest.java
+          java -cp /tmp/rush-search-address cl.rush.launcher.HomeSearchPolicyTest
           node --check app/src/main/assets/rush_core_session.js
           node scripts/rush_core_session_test.js
           node --check app/src/main/assets/rush_navigation_safety.js
@@ -234,7 +236,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "11.2.3" in html and "id=\"navTestSpeech\"" in html
+          assert "11.2.4" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -284,7 +286,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '11.2.3' in html
+          assert '11.2.4' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -325,11 +327,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '11.2.3' in html and 'home-map-marker::after' in html
+          assert '11.2.4' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 11.2.3' in label
+          assert 'Rush Launcher 11.2.4' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -412,7 +414,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">11.2.3' in html
+          assert 'version-pill">11.2.4' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -632,9 +634,10 @@ jobs:
           assert 'Math.max(400,1200-' in autocomplete
           assert 'payload.requestId!==seq' in autocomplete
           assert 'public void suggestNav(String text, double biasLat,' in native
-          assert 'https://photon.komoot.io/api/' in native
+          provider=Path("app/src/main/java/cl/rush/launcher/HomeSearchPolicy.java").read_text(encoding="utf-8")
+          assert 'https://photon.komoot.io/api/' in provider
           assert 'suggestionsExecutor.shutdownNow()' in native
-          assert '"&limit=10&lang=es&countrycode=CL"' in native
+          assert '&lang=default&countrycode=CL' in provider and 'lang=es' not in provider
           assert 'lastSuggestionFetchAt' in native
           assert 'https://nominatim.openstreetmap.org/search' in native
           assert 'RushNavAccessibilityService' not in manifest
@@ -676,7 +679,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 167" in gradle
+          assert "versionCode 168" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -854,6 +857,23 @@ jobs:
           assert not Path("app/src/main/java/cl/rush/launcher/PlaybackAccessService.java").exists()
           assert 'rush_turntable.js' not in html
           print("OK: Rush 3.6 Spotify carátulas oEmbed sin servicios sensibles")
+          PY
+
+      - name: Comprobar Photon en vivo (diagnóstico no bloqueante)
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error, urllib.parse
+          for lang in ("default", "es"):
+              url="https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":"Santiago Chile","limit":2,"lang":lang,"countrycode":"CL"})
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"RushLauncher/11.2.4 (manual release smoke test)","Accept":"application/json"}),timeout=9) as response:
+                      data=json.load(response)
+                      print(f"Photon lang={lang}: HTTP {response.status}, features={len(data.get('features',[]))}")
+              except urllib.error.HTTPError as exc:
+                  print(f"Photon lang={lang}: HTTP {exc.code}")
+              except Exception as exc:
+                  print(f"Photon lang={lang}: no se pudo verificar ({type(exc).__name__})")
           PY
 
       - name: Probar orden de aplicaciones por categoría
@@ -1041,7 +1061,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='167'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='168'" /tmp/rush-badging.txt
           fi
           unzip -tq "$APK"
           sha256sum "$APK"
@@ -1131,7 +1151,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-11.2.3-Odin-APK
+          name: RushLauncher-11.2.4-Odin-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -1163,7 +1183,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.2.3 Odín Reliability: respaldo de micrófono, filtrado y voz breve verificada, confianza por comando, gramática segura, recuperación VoxLock e IA, caducidad de Spotify, diagnóstico y regresiones. Servidor de sesiones actualizado en código; despliegue del servidor y validación física Carlinkit pendientes.' --latest
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.2.4 Search Reliability: corrección de idioma Photon, búsqueda independiente de rutas, resultados locales y parciales, caducidad y cancelación de consultas, reintento visible; conserva las correcciones Odín 11.2.3 y mapas offline. Validación física Carlinkit pendiente.' --latest
 
       - name: Limpiar material de firma
         if: always()

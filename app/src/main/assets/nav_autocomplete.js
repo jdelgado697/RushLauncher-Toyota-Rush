@@ -6,7 +6,7 @@
  var results=document.getElementById('navResults');
  var mapPanel=document.getElementById('mapPanel');
  if(!input||!results||!mapPanel)return;
- var timer=null,seq=0,lastRequestAt=0,cache=Object.create(null);
+ var timer=null,watchdog=null,seq=0,lastRequestAt=0,cache=Object.create(null);
 
  function norm(v){return String(v||'').toLowerCase().trim().replace(/\s+/g,' ')}
  function recent(){
@@ -30,6 +30,7 @@
  }
  function cancel(){
   if(timer!==null){clearTimeout(timer);timer=null}
+  if(watchdog!==null){clearTimeout(watchdog);watchdog=null}
   ++seq;
  }
  function dismiss(){
@@ -111,12 +112,15 @@
    var loc=typeof state==='object'&&state?state.location:null;
    var valid=loc&&Number.isFinite(loc.lat)&&Number.isFinite(loc.lon)&&
       loc.receivedAt&&now-loc.receivedAt<180000;
-   window.Rush.suggestNav(q,valid?loc.lat:0,valid?loc.lon:0,requestId);
+   function failed(){if(requestId!==seq)return;cancel();if(!matching.length){results.textContent='';var message=document.createElement('div');message.className='nav-suggest-pending';message.textContent='Sin respuesta. Pulsa Buscar para reintentar.';results.appendChild(message);results.hidden=false;}}
+   watchdog=setTimeout(failed,18000);
+   try{window.Rush.suggestNav(q,valid?loc.lat:0,valid?loc.lon:0,requestId)}catch(e){failed()}
   },Math.max(400,1200-(Date.now()-lastRequestAt)));
  }
  window.rushNavSuggest=function(payload){
   if(!payload||mapPanel.hidden||payload.requestId!==seq||
        norm(payload.query)!==norm(input.value))return;
+  if(watchdog!==null){clearTimeout(watchdog);watchdog=null}
   if(!payload.ok){
    results.hidden=true;
    if(typeof navStatus==='function')
