@@ -28,8 +28,11 @@ final class OdinMediaMic implements AutoCloseable {
     private OdinMediaMic(AudioRecord r,int factor,int outputSize){this.record=r;this.factor=factor;this.raw=factor==1?null:new byte[outputSize*factor];this.resampler=factor==1?null:new OdinPcmResampler(factor);}
     static OdinMediaMic open(Context context,int targetRate,int outputSize) throws IOException{return openRecording(context,targetRate,outputSize,()->true);}
     static OdinMediaMic openRecording(Context context,int targetRate,int outputSize,java.util.function.BooleanSupplier allowed) throws IOException{
+        return openRecording(context,targetRate,outputSize,allowed,false);
+    }
+    static OdinMediaMic openRecording(Context context,int targetRate,int outputSize,java.util.function.BooleanSupplier allowed,boolean preferNative) throws IOException{
         if(OdinVoiceProfile.hiFi(context)&&callMode((AudioManager)context.getSystemService(Context.AUDIO_SERVICE)))throw new RouteFailure();
-        for(int rate:targetRate==48000?new int[]{48000}:new int[]{48000,targetRate}){
+        for(int rate:targetRate==48000?new int[]{48000}:(preferNative?new int[]{targetRate,48000}:new int[]{48000,targetRate})){
             if(!allowed.getAsBoolean())throw new IOException("capture cancelled");
             if(rate%targetRate!=0)continue;
             int minimum=AudioRecord.getMinBufferSize(rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
@@ -55,6 +58,10 @@ final class OdinMediaMic implements AutoCloseable {
             }catch(RuntimeException e){if(r!=null){try{r.stop();}catch(RuntimeException ignored){}try{r.release();}catch(RuntimeException ignored){}}}
         }
         throw new IOException("No hay micrófono multimedia compatible");
+    }
+    boolean clientSilenced(){
+        if(android.os.Build.VERSION.SDK_INT<29)return false;
+        try{android.media.AudioRecordingConfiguration config=record.getActiveRecordingConfiguration();return config!=null&&config.isClientSilenced();}catch(RuntimeException e){return false;}
     }
     int read(byte[] output){
         if(factor==1)return record.read(output,0,output.length,AudioRecord.READ_BLOCKING);

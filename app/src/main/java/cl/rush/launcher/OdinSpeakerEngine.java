@@ -8,7 +8,10 @@ import com.k2fsa.sherpa.onnx.OnlineStream;
 final class OdinSpeakerEngine implements AutoCloseable {
     private SpeakerEmbeddingExtractor extractor;
     float[] embedding(Context c,float[] samples){
-        if(!OdinVoiceIdentity.enoughSpeech(samples))return null;
+        return embedding(c,samples,false);
+    }
+    float[] embedding(Context c,float[] samples,boolean shortMedia){
+        if(!(shortMedia?OdinVoiceIdentity.shortSpeech(samples):OdinVoiceIdentity.enoughSpeech(samples)))return null;
         if(extractor==null)extractor=new SpeakerEmbeddingExtractor(c.getAssets(),new SpeakerEmbeddingExtractorConfig("odin_speaker.onnx",1,false,"cpu"));
         OnlineStream stream=extractor.createStream();
         try{stream.acceptWaveform(samples,16000);stream.inputFinished();if(!extractor.isReady(stream))return null;return OdinVoiceIdentity.normalize(extractor.compute(stream));}

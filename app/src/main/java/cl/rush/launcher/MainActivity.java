@@ -195,6 +195,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     void odinContinuityEnded(boolean userStop){
         mainHandler.removeCallbacks(odinLeaseTimeout);odinLeaseRequested=false;odinLeaseActive=false;
+        if(userStop||!odinForeground()){voiceConfirmationEpoch++;cancelOdinSpotify();}
         if(userStop)getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("enabled",false).putBoolean("background",false).apply();
         if(userStop||!odinForeground()||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){if(voiceAssistant!=null)voiceAssistant.cancel();}
         odinContinuityState();voiceState(userStop?"Odín detenido desde la notificación.":"Odín: continuidad detenida por Android.");
@@ -223,10 +224,12 @@ public class MainActivity extends Activity implements LocationListener {
         javascript("if(window.rushVoiceStatus)window.rushVoiceStatus("+JSONObject.quote(message)+");");
     }
     private void voiceFeedback(String message){voiceState("Resultado: "+message);if(voiceAssistant!=null&&odinAvailable())voiceAssistant.read(message);}
-    private int voiceConfirmationEpoch;
-    private void cancelOdinSpotify(){if(spotifyLocal!=null)spotifyLocal.cancelVoice();if(spotifyConnect!=null)spotifyConnect.cancelVoice();}
+    private int voiceConfirmationEpoch,voiceTurnEpoch;
+    private void voiceFeedbackAsync(int turn,String message){if(turn!=voiceTurnEpoch||!odinAvailable())return;voiceState("Resultado: "+message);if(voiceAssistant!=null)voiceAssistant.readAsync(message); }
+    private void cancelOdinSpotify(){voiceTurnEpoch++;if(spotifyLocal!=null)spotifyLocal.cancelVoice();if(spotifyConnect!=null)spotifyConnect.cancelVoice();}
     private void voiceAction(String action){
         if(!odinAvailable()||navSpeechPriority){voiceState("Etapa: ejecución bloqueada · "+(navSpeechPriority?"prioridad GPS":"permiso, pantalla o continuidad"));voiceState("Resultado: Odín no está disponible para ejecutar en este momento.");return;}
+        cancelOdinSpotify();final int turn=voiceTurnEpoch;
         if(action!=null&&action.startsWith("brain:")){
             String proposed=action.substring(6);
             if(!OdinBrain.isMedia(proposed)||!startupForeground||!voiceStopped()){voiceFeedback("Para una orden inferida, usa el comando exacto o estaciona para confirmar.");return;}
@@ -249,9 +252,9 @@ public class MainActivity extends Activity implements LocationListener {
                 voiceFeedback(before!=after?"Volumen multimedia ajustado.":"El nivel de volumen no cambió; comprueba el límite o el control del equipo.");return;
             case "openspotify":voiceState("Resultado: abriendo Spotify.");launchPackage("com.spotify.music","Spotify");return;
             case "openautokit":launchAutoKit();return;
-            case "favorite": cancelOdinSpotify();cancelPendingStartupMusic();if(localSpotifyEnabled()){localSpotify().voiceStart(this::voiceFeedback);return;}if(spotifyConnect==null||!spotifyConnect.voiceTargetConfigured()){voiceFeedback("Vincula Spotify y selecciona tu dispositivo en Smart Start para reproducir favoritas.");return;}spotifyConnect.voiceFavorite();voiceState("Resultado: solicitando favoritas a Spotify.");return;
+            case "favorite": cancelPendingStartupMusic();if(localSpotifyEnabled()){localSpotify().voiceStart(msg->voiceFeedbackAsync(turn,msg));return;}if(spotifyConnect==null||!spotifyConnect.voiceTargetConfigured()){voiceFeedback("Vincula Spotify y selecciona tu dispositivo en Smart Start para reproducir favoritas.");return;}spotifyConnect.voiceFavorite();voiceState("Resultado: solicitando favoritas a Spotify.");return;
             case "next":case "previous":case "pause":case "play":
-                cancelOdinSpotify();cancelPendingStartupMusic();if(localSpotifyEnabled()){voiceState("Resultado: enviando comando a Spotify Local.");localSpotify().voiceCommand(action,this::voiceFeedback);return;}if(spotifyConnect!=null&&spotifyConnect.voiceTargetConfigured()){voiceState("Resultado: solicitando comando a Spotify.");spotifyConnect.voiceCommand(action);}else{mediaKey(action);voiceState("Resultado: comando multimedia enviado al reproductor activo de Android.");}return;
+                cancelPendingStartupMusic();if(localSpotifyEnabled()){voiceState("Resultado: enviando comando a Spotify Local.");localSpotify().voiceCommand(action,msg->voiceFeedbackAsync(turn,msg));return;}if(spotifyConnect!=null&&spotifyConnect.voiceTargetConfigured()){voiceState("Resultado: solicitando comando a Spotify.");spotifyConnect.voiceCommand(action);}else{mediaKey(action);voiceState("Resultado: comando multimedia enviado al reproductor activo de Android.");}return;
             default:javascript("if(window.rushVoiceAction)window.rushVoiceAction("+JSONObject.quote(action)+","+JSONObject.quote(voiceAssistant==null?"":voiceAssistant.cloudCallToken())+");");
         }
     }
@@ -277,7 +280,8 @@ public class MainActivity extends Activity implements LocationListener {
             if(!voiceStopped())return;
             String endpoint=url.getText().toString().trim(),secret=token.getText().toString().trim();
             if(!endpoint.isEmpty()&&(!endpoint.startsWith("https://")||secret.isEmpty())){voiceState("Necesitas HTTPS y token de acceso.");return;}
-            p.edit().putString("endpoint",endpoint).putString("token",endpoint.isEmpty()?"":secret).apply();
+            boolean changed=!endpoint.equals(p.getString("endpoint",""))||!(endpoint.isEmpty()?"":secret).equals(p.getString("token",""));
+            p.edit().putString("endpoint",endpoint).putString("token",endpoint.isEmpty()?"":secret).apply();if(changed&&voiceAssistant!=null)voiceAssistant.credentialsChanged();
             if(voiceAssistant!=null)voiceAssistant.refreshPolicy();armOdin();voiceState(endpoint.isEmpty()?"IA protegida: servidor no configurado; órdenes locales disponibles.":"IA protegida: servidor guardado; se conserva la referencia VoxLock si estaba activa.");
         }).show();
     }
@@ -3430,6 +3434,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void setNavigationSessionActive(boolean active){runUi(()->MainActivity.this.setNavigationSessionActive(active));}
         @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}
         @JavascriptInterface public void voiceReadFor(String token,String text){runUi(()->{if(odinForeground()&&token!=null&&!token.isEmpty()&&text!=null&&!text.isEmpty()&&text.length()<=280&&voiceAssistant!=null)voiceAssistant.readFor(token,text);});}
+        @JavascriptInterface public boolean voiceSpotifyCurrent(int ticket){return spotifyConnect!=null&&spotifyConnect.voiceResultCurrent(ticket);}
+        @JavascriptInterface public void voiceReadAsync(String text){runUi(()->{if(odinAvailable()&&text!=null&&!text.isEmpty()&&text.length()<=280&&voiceAssistant!=null)voiceAssistant.readAsync(text);});}
         @JavascriptInterface public void voiceRead(String text){runUi(()->{
             if(odinForeground()&&text!=null&&!text.isEmpty()&&text.length()<=280&&voiceAssistant!=null)voiceAssistant.read(text);
         });}

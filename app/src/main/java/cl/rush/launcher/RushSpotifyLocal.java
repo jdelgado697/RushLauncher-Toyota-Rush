@@ -150,7 +150,7 @@ final class RushSpotifyLocal {
                 if(value.isEmpty())value=automatic?startupFallback:RushSpotifyBootPolicy.fallback(activity.getSharedPreferences("rush_startup_v1",0).getString("spotifyFallback",""));
                 playSelected(r,op,automatic,value);
             });
-            h.postDelayed(()->choose.accept(""),8000);
+            h.postDelayed(()->choose.accept(""),voiceOp==op?Math.max(0,Math.min(3500,voiceDeadline-now()-1500)):8000);
             web.localFavorite(choose);
         })).setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify: no pudo consultar reproductor local.");}));
     }

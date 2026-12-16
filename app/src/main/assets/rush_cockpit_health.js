@@ -9,6 +9,10 @@ function gps(readiness,now,at){
 }
 function voicePhase(msg,previous){
  msg=String(msg||'');previous=previous||'idle';
+ if(/^Odín (?:desactivado|detenido)|^Odín: micrófono cerrado/i.test(msg))return 'idle';
+ if(/^IA protegida: escuchando turno local/i.test(msg))return 'listening';
+ if(/^Aislamiento: (?:error|referencia no disponible)|^IA protegida:.*(?:no disponible|rechazad|sin progreso)|^Resultado:.*(?:vencid|cancelad)/i.test(msg))return 'blocked';
+ if(/^Odín:.*(?:recuperando|captura sin respuesta)/i.test(msg))return 'recovering';
  if(/^Etapa:.*(?:bloqueada|rechazada|insuficiente|no coincide|no disponible|demasiado corta|faltan tiempos|voz insuficiente)/i.test(msg)||/^Resultado:.*(?:no se aceptó|no se pudo ejecutar|no está disponible|frase no reconocida)/i.test(msg))return 'blocked';
  if(/^Etapa: propietario verificado/i.test(msg))return 'verified';
  if(/^Etapa:.*(?:orden autorizada|instrucción reconocida)/i.test(msg)||/^Comando: /i.test(msg))return 'dispatch';
@@ -31,7 +35,7 @@ function paint(){
  var now=performance.now(),r=snapshot&&snapshot.readiness||{},d=snapshot&&snapshot.device||{},fresh=snapshot!==null&&age(now,received,0)<15000;
  var g=fresh?gps(r,now,received):{kind:'unknown',short:'GPS —',label:'Datos sin actualizar'};
  var badge=$('rushGpsBrief');if(badge){badge.setAttribute('data-state',g.kind);setText(badge,g.short)}
- if(phase!=='idle'&&now-phaseAt>22000){phase='idle';paintPhase()}
+ if(phase!=='idle'&&now-phaseAt>22000){phase=fresh&&r.odinEnabled===true&&labels[r.odinPhase]?r.odinPhase:'idle';phaseAt=now;paintPhase()}
  setText($('odinCaptureStatus'),fresh?'Captura: '+(r.odinListening===true?'micrófono activo':'micrófono cerrado')+' · '+(labels[r.odinPhase]||'Sin etapa'):'Captura: sin lectura reciente de Android');
  if(!panel||!settings||settings.hidden||panel.classList.contains('rush-os-filtered'))return;
  setText($('rushHealthFreshness'),fresh?'Datos de Android · hace '+Math.floor((now-received)/1000)+' s':'Sin datos recientes de Android');
@@ -47,7 +51,7 @@ function paint(){
  tile('healthRam',ram?d.ramAvailableMiB+' / '+d.ramTotalMiB+' MiB'+(d.lowMemory?' · presión':''):'Sin muestra reciente',ram?(d.lowMemory?'stale':'ready'):'unknown');
  tile('healthObd',snapshot.obd||'Sin lectura',r.ecu===true?'ready':'unknown');
 }
-api.voice=function(msg){var next=voicePhase(msg,phase);if(next!==phase){phase=next;phaseAt=performance.now();paintPhase()}};
+api.voice=function(msg){var next=voicePhase(msg,phase);if(next!==phase||/^Odín atento|^Odín escuchando|^IA protegida: escuchando|^Micrófono:|^Etapa: propietario/i.test(msg)){phase=next;phaseAt=performance.now();paintPhase()}};
 root.RushCockpitHealth=api;
 var old=root.rushCoreHealth;root.rushCoreHealth=function(data){try{if(typeof old==='function')old.apply(this,arguments)}finally{if(data&&typeof data==='object'){snapshot=data;received=performance.now();paint()}}};
 var refresh=$('rushHealthRefresh');if(refresh)refresh.onclick=function(){try{if(root.Rush&&root.Rush.refreshCockpitHealth){setText($('rushHealthFreshness'),'Consultando Android…');root.Rush.refreshCockpitHealth()}}catch(e){setText($('rushHealthFreshness'),'Lectura no disponible')}};

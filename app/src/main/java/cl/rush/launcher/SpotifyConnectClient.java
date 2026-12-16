@@ -374,12 +374,16 @@ final class SpotifyConnectClient {
         return spotifyRequest(verb,url,null);
     }
     private ApiResponse spotifyRequest(String verb, String url,String body) throws Exception {
-        String bearer = token();
+        return spotifyRequest(verb,url,body,()->true);
+    }
+    private static void ensureCurrent(java.util.function.BooleanSupplier allowed){if(!allowed.getAsBoolean())throw new java.util.concurrent.CancellationException("expired");}
+    private ApiResponse spotifyRequest(String verb,String url,String body,java.util.function.BooleanSupplier allowed)throws Exception{
+        ensureCurrent(allowed);String bearer = token();ensureCurrent(allowed);
         if (bearer.isEmpty()) return new ApiResponse(401, "", 0);
         ApiResponse result = request(verb, url, bearer, body);
         if (result.code == 401) {
             accessToken = "";
-            bearer = token();
+            ensureCurrent(allowed);bearer = token();ensureCurrent(allowed);
             if (!bearer.isEmpty()) result = request(verb, url, bearer, body);
         }
         if (result.code == 429) {
@@ -403,8 +407,9 @@ final class SpotifyConnectClient {
     }
     void reportAutomaticStartup(String message){startupState(message,null);}
     void startupUiReady(){startupState(!startupLastStatus.isEmpty()?startupLastStatus:prefs.getString("startup_device","").isEmpty()?"Selecciona el dispositivo Spotify del vehículo.":"Destino Spotify: "+prefs.getString("startup_device_name",""),knownStartupDevices);}
-    private JSONArray availableStartupDevices() throws Exception{
-        ApiResponse r=spotifyRequest("GET",PLAYER+"/devices");
+    private JSONArray availableStartupDevices() throws Exception{return availableStartupDevices(()->true);}
+    private JSONArray availableStartupDevices(java.util.function.BooleanSupplier allowed)throws Exception{
+        ApiResponse r=spotifyRequest("GET",PLAYER+"/devices",null,allowed);
         if(r.code!=200)throw new java.io.IOException("Spotify dispositivos HTTP "+r.code);
         JSONArray raw=new JSONObject(r.body).optJSONArray("devices"), result=new JSONArray();
         if(raw!=null)for(int i=0;i<raw.length();i++){
@@ -442,7 +447,7 @@ final class SpotifyConnectClient {
     void cancelStartup(){startupGeneration++;startupDeadline=0;voiceFavoriteGeneration=-1;}
     private void beginStartup(boolean automatic){cancelStartup();startupDeadline=android.os.SystemClock.elapsedRealtime()+120000L;int generation=startupGeneration;if(automatic){startupState("Esperando a que Spotify esté disponible…",null);main.postDelayed(()->playRandomTopAtStart(generation,0,true),2500L);}else playRandomTopAtStart(generation,0,false);}
     void playRandomTopAtStart(){beginStartup(false);}
-    void voiceFavorite(){cancelVoice();cancelStartup();int generation=startupGeneration;voiceFavoriteGeneration=generation;startupDeadline=android.os.SystemClock.elapsedRealtime()+8000L;main.postDelayed(()->{if(voiceFavoriteGeneration==generation&&startupGeneration==generation){cancelStartup();emitVoice("Spotify: la orden de favoritas venció o no pudo confirmarse.");}},8000L);playRandomTopAtStart(generation,0,false);}
+    void voiceFavorite(){cancelVoice();cancelStartup();int generation=startupGeneration;final int ticket=voiceGeneration.get();voiceFavoriteGeneration=generation;startupDeadline=android.os.SystemClock.elapsedRealtime()+8000L;main.postDelayed(()->{if(voiceFavoriteGeneration==generation&&startupGeneration==generation){cancelStartup();emitVoice(ticket,"Spotify: la orden de favoritas venció o no pudo confirmarse.");}},8000L);playRandomTopAtStart(generation,0,false);}
     void playAutomaticStartup(boolean wake){beginStartup(true);}
     private boolean startupCurrent(int generation){return !destroyed&&generation==startupGeneration&&startupDeadline>0&&android.os.SystemClock.elapsedRealtime()<startupDeadline;}
     private void retryStartup(int generation,int attempt,boolean wake,String reason){
@@ -459,16 +464,16 @@ final class SpotifyConnectClient {
         String target=prefs.getString("startup_device","");
         if(target.isEmpty()||prefs.getString("refresh_encrypted","").isEmpty()){startupState("Vincula Spotify y selecciona un dispositivo del vehículo.",null);return;}
         if(System.currentTimeMillis()<waitUntil){retryStartup(generation,attempt,wake,"Spotify limitó temporalmente las consultas");return;}
-        startupBusy=true;
+        startupBusy=true;final int voiceTicket=voiceGeneration.get();
         worker.execute(()->{
             boolean sentPlay=false;
             try{
                 if(!startupCurrent(generation))return;
-                JSONArray devices=availableStartupDevices();boolean present=false;
+                JSONArray devices=availableStartupDevices(()->startupCurrent(generation));boolean present=false;
                 for(int i=0;i<devices.length();i++)if(target.equals(devices.getJSONObject(i).optString("id")))present=true;
                 if(!present){retryStartup(generation,attempt,wake,"Dispositivo Spotify todavía no disponible");return;}
                 if(wake&&!automaticPlaybackAllowed(target,generation,attempt))return;
-                ApiResponse r=spotifyRequest("GET","https://api.spotify.com/v1/me/top/tracks?time_range=medium_term&limit=20");
+                ApiResponse r=spotifyRequest("GET","https://api.spotify.com/v1/me/top/tracks?time_range=medium_term&limit=20",null,()->startupCurrent(generation));
                 if(r.code==403||r.code==401){startupState("Autoriza nuevamente Spotify para leer tus canciones favoritas (user-top-read).",null);return;}
                 if(r.code!=200){if(r.code==429||r.code>=500)retryStartup(generation,attempt,wake,"Favoritos Spotify HTTP "+r.code);else startupState("No se pudieron consultar favoritos (HTTP "+r.code+").",null);return;}
                 JSONArray items=new JSONObject(r.body).optJSONArray("items");
@@ -487,9 +492,9 @@ final class SpotifyConnectClient {
                 if(wake&&!automaticPlaybackAllowed(target,generation,attempt))return;
                 if(!startupCurrent(generation)||!target.equals(prefs.getString("startup_device","")))return;
                 sentPlay=true;
-                ApiResponse play=spotifyRequest("PUT",PLAYER+"/play?device_id="+enc(target),body.toString());
+                ApiResponse play=spotifyRequest("PUT",PLAYER+"/play?device_id="+enc(target),body.toString(),()->startupCurrent(generation)&&target.equals(prefs.getString("startup_device","")));
                 if(play.code==204||play.code==202){
-                    if(voiceFavoriteGeneration==generation&&startupCurrent(generation)){voiceFavoriteGeneration=-1;emitVoice("Spotify aceptó la solicitud de favoritas; reproducción aún no verificada.");}
+                    if(voiceFavoriteGeneration==generation&&startupCurrent(generation)){voiceFavoriteGeneration=-1;emitVoice(voiceTicket,"Spotify aceptó la solicitud de favoritas; reproducción aún no verificada.");}
                     prefs.edit().putString("startup_last_track",tracks.get(0)).commit();
                     startupState("Spotify aceptó una selección aleatoria de tus favoritas para "+prefs.getString("startup_device_name","el vehículo")+".",null);
                     main.postDelayed(()->refreshPlayback(true),900);
@@ -613,7 +618,7 @@ final class SpotifyConnectClient {
     private final java.util.concurrent.atomic.AtomicInteger voiceGeneration=new java.util.concurrent.atomic.AtomicInteger();
     void cancelVoice(){voiceGeneration.incrementAndGet();if(voiceFavoriteGeneration==startupGeneration)cancelStartup();}
     private boolean validVoice(int ticket,long deadline){return !destroyed&&voiceGeneration.get()==ticket&&android.os.SystemClock.elapsedRealtime()<deadline;}
-    private void emitVoice(int ticket,String message){main.post(()->{if(!destroyed&&voiceGeneration.get()==ticket)emitVoice(message);});}
+    private void emitVoice(int ticket,String message){main.post(()->{if(!destroyed&&voiceGeneration.get()==ticket)emitVoice(message,ticket);});}
     void voiceCommand(String command){
         cancelStartup();final int ticket=voiceGeneration.incrementAndGet();final long deadline=android.os.SystemClock.elapsedRealtime()+8000;
         String device=prefs.getString("startup_device","");
@@ -625,19 +630,21 @@ final class SpotifyConnectClient {
         worker.execute(()->{
             try{
                 if(!validVoice(ticket,deadline)){emitVoice(ticket,"Spotify: orden de voz vencida.");return;}if(!device.equals(prefs.getString("startup_device","")))return;
-                JSONArray devices=availableStartupDevices();boolean present=false;
+                JSONArray devices=availableStartupDevices(()->validVoice(ticket,deadline));boolean present=false;
                 for(int i=0;i<devices.length();i++)if(device.equals(devices.getJSONObject(i).optString("id")))present=true;
                 if(!validVoice(ticket,deadline)){emitVoice(ticket,"Spotify: orden de voz vencida.");return;}
                 if(!present){emitVoice(ticket,"Dispositivo Spotify del vehículo no disponible.");return;}
                 String verb=("next".equals(command)||"previous".equals(command))?"POST":"PUT";
-                ApiResponse result=spotifyRequest(verb,PLAYER+"/"+command+"?device_id="+enc(device));
+                ApiResponse result=spotifyRequest(verb,PLAYER+"/"+command+"?device_id="+enc(device),null,()->validVoice(ticket,deadline)&&device.equals(prefs.getString("startup_device","")));
                 if(result.code==204||result.code==202){emitVoice(ticket,"Spotify aceptó la solicitud; el cambio aún no está verificado.");main.postDelayed(()->refreshPlayback(true),750);}
                 else emitVoice(ticket,"Spotify no ejecutó el comando (HTTP "+result.code+").");
-            }catch(Exception ex){emitVoice(ticket,"No se pudo confirmar el comando Spotify.");}
+            }catch(java.util.concurrent.CancellationException ex){emitVoice(ticket,"Spotify: orden de voz vencida o cancelada.");}catch(Exception ex){emitVoice(ticket,"No se pudo confirmar el comando Spotify.");}
         });
     }
-    private void emitVoice(String message){
-        JSONObject o=new JSONObject();try{o.put("message",message);}catch(Exception ignored){}
+    boolean voiceResultCurrent(int ticket){return !destroyed&&voiceGeneration.get()==ticket;}
+    private void emitVoice(String message){emitVoice(message,voiceGeneration.get());}
+    private void emitVoice(String message,int ticket){
+        JSONObject o=new JSONObject();try{o.put("message",message);o.put("ticket",ticket);}catch(Exception ignored){}
         emit("rushVoiceSpotifyResult",o);
     }
     void command(String command) {

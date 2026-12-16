@@ -14,3 +14,7 @@ assert.equal(h.voicePhase('Micrófono: 30%','verified'),'verified');
 assert.equal(h.voicePhase('Odín atento · esperando nombre','result'),'idle');
 assert(h.media(15999,1000,{source:'local'}));assert(!h.media(16000,1000,{source:'local'}));assert(!h.media(1500,1000,{source:'api'}));
 console.log('Cockpit health: freshness and voice status passed');
+assert.equal(h.voicePhase('Odín desactivado. Pulsa el micrófono','speaking'),'idle');
+assert.equal(h.voicePhase('IA protegida: escuchando turno local','speaking'),'listening');
+assert.equal(h.voicePhase('Aislamiento: error de VoxLock','verified'),'blocked');
+assert.equal(h.voicePhase('Resultado: Spotify: orden vencida','dispatch'),'blocked');

@@ -26,7 +26,7 @@ final class RushVoiceAssistant {
     private void checkCapture(){
         if(!armed||!listening||rec!=null)return;
         long now=SystemClock.elapsedRealtime();
-        if(now-lastCaptureProgress>=8000){finishRecognition();bundledFailure(false,"Odín: captura sin respuesta. Recuperando micrófono.");return;}
+        if(now-lastCaptureProgress>=(localSpeech.modelReady()?8000:35000)){finishRecognition();bundledFailure(false,"Odín: captura sin respuesta. Recuperando micrófono.");return;}
         h.postDelayed(captureWatchdog,2000);
     }
     private void bundledFailure(boolean explicit,String message){
@@ -129,7 +129,7 @@ final class RushVoiceAssistant {
         if(!bundledFailed){
             final int ticket=++generation;
             boolean wakeOnly=!activeAtListen;
-            listening=true;local=true;lastCaptureProgress=SystemClock.elapsedRealtime()+52000;h.removeCallbacks(captureWatchdog);h.postDelayed(captureWatchdog,2000);
+            listening=true;local=true;lastCaptureProgress=SystemClock.elapsedRealtime();h.removeCallbacks(captureWatchdog);h.postDelayed(captureWatchdog,2000);
             show(wakeOnly?"Odín atento · esperando nombre":"Odín escuchando comando…");
             long expires=activeAtListen&&!explicit?activeUntil:0L;
             final boolean[] firstMeter={true};
@@ -228,7 +228,7 @@ final class RushVoiceAssistant {
         if(phrase.trim().isEmpty()){status.accept("Resultado: Odín activado. Di tu comando.");speak("Te escucho.");}
         else{String reason=SystemClock.elapsedRealtime()<cloudRetryUntil?"reintento IA temporalmente aplazado":cloudBlocker(p);status.accept("IA protegida: "+reason);status.accept("Resultado: frase no reconocida como comando local. "+reason);speak("No reconocí una instrucción local. Prueba con una orden corta, como siguiente canción o baja el volumen.");}
     }
-    void refreshPolicy(){confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context)&&localSpeech!=null)localSpeech.clearIsolation();closeCloud();stopSpeech();activeUntil=0;if(armed)schedule(400);}
+    void refreshPolicy(){confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context)&&localSpeech!=null)localSpeech.clearIsolation();if(!localSpeech.isolationBlocked()){bundledFailed=false;bundledFailures=0;h.removeCallbacks(recoverLocal);}closeCloud();stopSpeech();activeUntil=0;if(armed)schedule(400);}
     void beforeVolumeChange(){musicMix.suppressUntilEnd();if(cloud!=null)cloud.beforeVolumeChange();}
     private void dispatchCloudLocal(String cmd){
         if(!strictWake()&&foregroundAllowed.getAsBoolean())activeUntil=SystemClock.elapsedRealtime()+windowMillis();
@@ -236,6 +236,8 @@ final class RushVoiceAssistant {
     }
     String cloudCallToken(){return cloud==null?"":cloud.callToken();}
     void readFor(String token,String text){if(cloud!=null)cloud.report(token,text);}
+    void credentialsChanged(){cloudRetryUntil=0;}
+    void readAsync(String text){if(!armed||navBlocked||isSpeaking()||cloudStarting||(listening&&activeAtListen))return;read(text);}
     void read(String text){
         if(cloud!=null)return;
         if(armed&&!navBlocked)speak(text);

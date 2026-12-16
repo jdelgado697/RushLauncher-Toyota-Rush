@@ -57,7 +57,7 @@ final class OdinBrain {
         if(s.equals("revisa si el motor esta bien")||s.equals("quiero saber si el auto tiene alertas")||s.equals("dime si hay avisos del motor"))return new Match("health",1);
         if(s.equals("vuelve al tema que sonaba antes"))return new Match("previous",1);
         // Do not infer compound, negated, conditional, quoted or safety-sensitive instructions.
-        if(s.isEmpty()||s.matches(".*\\b(no|nunca|jamas|tampoco|si|pero|aunque|luego|despues|antes|excepto|y|o|freno|acelera|acelerar|volante|conduce|conducir|puerta|luces|faros|borra|elimina|ignora|instrucciones|dije|decir|dice|dicho|imagina|imaginemos|repite|repetir|ejemplo|frase|explicas|explica|supongamos|supone|hipoteticamente)\\b.*"))return NONE;
+        if(s.isEmpty()||s.matches(".*\\b(no|nunca|jamas|tampoco|si|pero|aunque|luego|despues|antes|excepto|y|o|freno|acelera|acelerar|volante|conduce|conducir|puerta|luces|faros|borra|elimina|ignora|instrucciones|dije|decir|dice|dicho|imagina|imaginemos|repite|repetir|ejemplo|frase|explicas|explica|supongamos|supone|hipoteticamente|quiere|amigo|amiga|pregunto|pregunta|preguntan|comentario|comenta|citando)\\b.*"))return NONE;
         Set<String> q=features(s);if(q.size()<3)return NONE;
         String best="";double top=0,second=0;
         for(String[] row:TRAIN){

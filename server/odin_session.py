@@ -24,7 +24,7 @@ def health():
 def session():
     expected = os.environ.get("ODIN_ACCESS_TOKEN", "")
     supplied = request.headers.get("Authorization", "")
-    if len(expected) < 32 or not hmac.compare_digest(supplied, "Bearer " + expected):
+    if len(expected) < 32 or not hmac.compare_digest(supplied.encode("utf-8"), ("Bearer " + expected).encode("utf-8")):
         return jsonify(error="Unauthorized"), 401
     key = os.environ.get("OPENAI_API_KEY", "")
     if not key:
@@ -39,8 +39,18 @@ def session():
     try:
         with urllib.request.urlopen(req, timeout=15) as res:
             result=json.load(res)
-        response=jsonify(value=result["value"])
+        value=result["value"]
+        if not isinstance(value,str) or not value: raise ValueError("invalid secret")
+        response=jsonify(value=value)
         response.headers["Cache-Control"]="no-store"
         return response
-    except (OSError, ValueError, KeyError):
+    except urllib.error.HTTPError as exc:
+        code=exc.code if exc.code in (401,403,429,503) else 502
+        response=jsonify(error="Upstream session unavailable")
+        if code==429:
+            try: delay=max(1,min(300,int(exc.headers.get("Retry-After","60"))))
+            except (ValueError,TypeError,AttributeError): delay=60
+            response.headers["Retry-After"]=str(delay)
+        return response,code
+    except (OSError, ValueError, KeyError, TypeError):
         return jsonify(error="Session unavailable"), 502

@@ -164,7 +164,10 @@ jobs:
               source=(root/name).read_text()
               assert "requestAudioFocus(" not in source and "VOICE_COMMUNICATION" not in source and "startBluetoothSco(" not in source and "setMode(" not in source
           PY
+          javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinMicHealth.java scripts/OdinReliabilityTest.java
+          java -cp /tmp/rush-voice-tests cl.rush.launcher.OdinReliabilityTest
           python3 -m py_compile server/odin_session.py
+          python3 scripts/odin_session_test.py
           node scripts/nav_geometry_test.js
           node --check app/src/main/assets/vehicle_lights.js
           node --check app/src/main/assets/rush_light_policy.js
@@ -179,7 +182,10 @@ jobs:
           java -cp /tmp/rush-media cl.rush.launcher.RushSpotifyBootPolicyTest
           javac -d /tmp/rush-media app/src/main/java/cl/rush/launcher/RushPendingAction.java scripts/RushPendingActionTest.java
           java -cp /tmp/rush-media cl.rush.launcher.RushPendingActionTest
+          javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinMicHealth.java scripts/OdinReliabilityTest.java
+          java -cp /tmp/rush-voice-tests cl.rush.launcher.OdinReliabilityTest
           python3 -m py_compile server/odin_session.py
+          python3 scripts/odin_session_test.py
           node --check app/src/main/assets/rush_guardian.js
           node --check app/src/main/assets/rush_trip_history.js
           mkdir -p /tmp/rush-trip-tests
@@ -228,7 +234,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "11.2.2" in html and "id=\"navTestSpeech\"" in html
+          assert "11.2.3" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -278,7 +284,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '11.2.2' in html
+          assert '11.2.3' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -319,11 +325,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '11.2.2' in html and 'home-map-marker::after' in html
+          assert '11.2.3' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 11.2.2' in label
+          assert 'Rush Launcher 11.2.3' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -406,7 +412,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">11.2.2' in html
+          assert 'version-pill">11.2.3' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -670,7 +676,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 166" in gradle
+          assert "versionCode 167" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -1035,7 +1041,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='166'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='167'" /tmp/rush-badging.txt
           fi
           unzip -tq "$APK"
           sha256sum "$APK"
@@ -1125,7 +1131,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-11.2.2-Odin-APK
+          name: RushLauncher-11.2.3-Odin-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -1157,7 +1163,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.2.2 Odin Precision: captura con frecuencia de respaldo, filtro anti-alias, rechazo de señales estables, VoxLock sin degradación silenciosa, correlación de consultas IA, vigencia Spotify, confirmaciones y diagnóstico. Validación física Carlinkit pendiente.' --latest
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.2.3 Odín Reliability: respaldo de micrófono, filtrado y voz breve verificada, confianza por comando, gramática segura, recuperación VoxLock e IA, caducidad de Spotify, diagnóstico y regresiones. Servidor de sesiones actualizado en código; despliegue del servidor y validación física Carlinkit pendientes.' --latest
 
       - name: Limpiar material de firma
         if: always()

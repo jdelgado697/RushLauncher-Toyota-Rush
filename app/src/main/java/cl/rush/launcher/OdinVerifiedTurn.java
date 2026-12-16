@@ -1,7 +1,7 @@
 package cl.rush.launcher;
 final class OdinVerifiedTurn{
     static boolean allowed(boolean profile,boolean isolation,boolean consent,boolean foreground){return profile&&isolation&&consent&&foreground;}
-    static boolean readOnly(String command){return "health".equals(command)||"eta".equals(command)||"range".equals(command)||"trip".equals(command);}
+    static boolean readOnly(String command){return "health".equals(command)||"eta".equals(command)||"range".equals(command)||"trip".equals(command)||"nowplaying".equals(command)||"help".equals(command);}
     // Linear interpolation 16 kHz -> 24 kHz PCM16 little endian. Only verified frames.
     static byte[] pcm24(float[] input){
         if(input==null||input.length<11200||input.length>96000)return null;

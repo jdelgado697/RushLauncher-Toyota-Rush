@@ -6,7 +6,16 @@ final class VoiceCommand {
         if(raw==null||raw.length()>160)return "";
         String s=Normalizer.normalize(raw,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT)
             .replaceAll("[^a-z0-9 ]"," ").replaceAll("\\s+"," ").trim();
+        String original=s;
         s=s.replaceFirst("^(?:(?:oye|hola|ok|hey|escucha) )?(?:rush|odin|o din|oh din)\\s+","").replaceFirst("^(?:(?:por favor|puedes|podrias|quiero que|necesito que|me puedes|me podrias|te pido que|quisiera que)\\s+){1,3}","").replaceFirst("\\s+por favor$","").trim();
+        boolean requested=original.matches(".*\\b(?:quiero que|necesito que|te pido que|quisiera que) .*");
+        if(!requested&&s.matches("^(?:subas|aumentes|bajes|reduzcas|abras|inicies|cambies|vuelvas|pauses|detengas|reanudes|continues|pongas|reproduzcas) .*"))return "";
+        if(s.matches("(?:pon|ponme|deja) (?:la )?(?:spotify|musica|reproduccion) en pausa"))return "pause";
+        if(s.matches("(?:dime |decir |decirme )?que cancion (?:suena|esta sonando|estoy escuchando)"))return "nowplaying";
+        if(s.matches("(?:me digas |dime |decirme )?(?:el )?estado del (?:motor|vehiculo)"))return "health";
+        if(s.matches("(?:avanza|pasa) a la siguiente cancion(?: de spotify)?"))return "next";
+        if(s.matches("(?:continua|reanuda) (?:la )?musica en spotify"))return "play";
+        if(s.matches("(?:sube|baja) (?:un (?:poco|poquito) )?(?:el )?volumen de spotify"))return s.startsWith("sube")?"volumeup":"volumedown";
         // Match whole phrases rather than unsafe substring guesses.
         if(s.matches(".*\\b(?:no|nunca|jamas|tampoco)\\b.*")&&!s.startsWith("llevame ")&&!s.startsWith("busca destino "))return "";
         if(s.matches("(?:pon|ponme|reproduce|coloca|colocame) (?:mi musica favorita|mis favoritas|mis canciones favoritas|mis temas favoritos|una cancion favorita|las canciones que mas escucho|mis canciones mas escuchadas)(?: en spotify)?"))return "favorite";
@@ -73,6 +82,7 @@ final class VoiceCommand {
                 if(s.startsWith("busca destino "))query=s.substring("busca destino ".length());
                 else if(s.startsWith("llevame a "))query=s.substring("llevame a ".length());
                 else if(s.startsWith("llevame al "))query=s.substring("llevame al ".length());
+                if(query.matches(".*\\b(?:no al|no a|y (?:pausa|pon|reproduce|sube|baja|cancela|abre|llevame|busca)|(?:luego|despues|pero) (?:pausa|pon|reproduce|sube|baja|cancela|abre|llevame|busca)).*"))return "";
                 return query.length()>=3&&query.length()<=100?"destination:"+query:"";
         }
     }

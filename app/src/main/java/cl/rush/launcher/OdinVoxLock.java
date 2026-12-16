@@ -35,9 +35,10 @@ public final class OdinVoxLock implements AutoCloseable {
         Pointer SherpaOnnxOnlineSpeechDenoiserRun(Pointer p,float[] samples,int n,int rate);
         int SherpaOnnxOnlineSpeechDenoiserGetSampleRate(Pointer p);
         void SherpaOnnxOnlineSpeechDenoiserReset(Pointer p);
+        Pointer SherpaOnnxOnlineSpeechDenoiserFlush(Pointer p);
         void SherpaOnnxDestroyDenoisedAudio(Pointer p);
     }
-    private Api api;private Pointer handle;
+    private Api api;private Pointer handle;private int inputSamples;private boolean dirty;
     private static final String ENROLL="voxlock_enroll.onnx",CHUNK="voxlock_chunk_int8_full.onnx";
     private static final String ENROLL_HASH="850ed19ec52ff80421e4746b0028647f36ffba4997ab776b5180c49bd948f41e";
     private static final String CHUNK_HASH="b7f4bd6127efc38334501ed2aabfcc53418510ada2267f069b98dd313b96a3e5";
@@ -65,16 +66,17 @@ public final class OdinVoxLock implements AutoCloseable {
         try{if(api.SherpaOnnxOnlineSpeechDenoiserGetSampleRate(handle)!=16000||api.SherpaOnnxOnlineSpeechDenoiserSetVoiceSample(handle,verifiedReference,verifiedReference.length,16000)!=0)throw new IOException("VoxLock reference");}
         catch(Exception|LinkageError e){close();throw e;}
     }
-    void reset(){if(handle!=null)api.SherpaOnnxOnlineSpeechDenoiserReset(handle);}
+    void reset(){if(handle!=null&&dirty){api.SherpaOnnxOnlineSpeechDenoiserReset(handle);dirty=false;inputSamples=0;}}
+    boolean canFlush(){return handle!=null&&dirty&&inputSamples>=16000;}
+    byte[] flush()throws IOException{if(!canFlush())return new byte[0];Pointer p=null;try{p=api.SherpaOnnxOnlineSpeechDenoiserFlush(handle);byte[] out=decode(p);dirty=false;inputSamples=0;return out;}finally{if(p!=null)api.SherpaOnnxDestroyDenoisedAudio(p);}}
+    private byte[] decode(Pointer p)throws IOException{if(p==null)return new byte[0];Denoised d=new Denoised(p);if(d.sample_rate!=16000||d.n<0||d.n>32000||(d.n>0&&d.samples==null))throw new IOException("VoxLock output");if(d.n==0)return new byte[0];float[] output=d.samples.getFloatArray(0,d.n);try{return OdinCapturePcm.encode(output);}finally{Arrays.fill(output,0);}}
     byte[] process(byte[] pcm,int n)throws IOException{
         if(handle==null)throw new IOException("VoxLock not prepared");
         float[] input=OdinCapturePcm.decode(pcm,n),output=null;Pointer p=null;
         try{
-            p=api.SherpaOnnxOnlineSpeechDenoiserRun(handle,input,input.length,16000);
-            if(p==null)return new byte[0];
-            Denoised d=new Denoised(p);if(d.sample_rate!=16000||d.n<0||d.n>32000||(d.n>0&&d.samples==null))throw new IOException("VoxLock output");
-            if(d.n==0)return new byte[0];output=d.samples.getFloatArray(0,d.n);return OdinCapturePcm.encode(output);
+            dirty=true;inputSamples=Math.min(16000,inputSamples+input.length);p=api.SherpaOnnxOnlineSpeechDenoiserRun(handle,input,input.length,16000);
+            return decode(p);
         }finally{if(p!=null)api.SherpaOnnxDestroyDenoisedAudio(p);Arrays.fill(input,0);if(output!=null)Arrays.fill(output,0);}
     }
-    public void close(){Pointer p=handle;handle=null;if(p!=null&&api!=null)try{api.SherpaOnnxDestroyOnlineSpeechDenoiser(p);}catch(RuntimeException|LinkageError ignored){}api=null;}
+    public void close(){Pointer p=handle;handle=null;dirty=false;inputSamples=0;if(p!=null&&api!=null)try{api.SherpaOnnxDestroyOnlineSpeechDenoiser(p);}catch(RuntimeException|LinkageError ignored){}api=null;}
 }

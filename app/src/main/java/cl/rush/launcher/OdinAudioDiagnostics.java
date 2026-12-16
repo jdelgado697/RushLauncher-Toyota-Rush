@@ -14,7 +14,8 @@ final class OdinAudioDiagnostics {
         try{
             List<String> ids=new ArrayList<>();
             for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))ids.add(d.getType()+":"+d.getId());
-            Collections.sort(ids);return ids.isEmpty()?"":String.join(",",ids);
+            Collections.sort(ids);// Connected endpoints do not reveal which stream is active. Do not adjust a shared volume when the route is ambiguous.
+            return ids.size()!=1?"":ids.get(0);
         }catch(RuntimeException e){return "";}
     }
     static String type(int t){
