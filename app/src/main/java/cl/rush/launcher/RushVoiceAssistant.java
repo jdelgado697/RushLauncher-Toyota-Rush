@@ -91,7 +91,8 @@ final class RushVoiceAssistant {
     boolean isListening(){return localSpeech!=null&&localSpeech.isCapturing()||fallbackCapturing;}
     String phase(){if(localSpeech!=null&&localSpeech.isolationBlocked())return "blocked";if(enrolling)return "enrolling";if(confirming)return "confirming";if(navBlocked)return "navigation";if(talking)return "speaking";if(cloud!=null)return cloud.phase();if(isListening())return "listening";if(listening||cloudStarting)return "starting";if(bundledFailed)return "recovering";return armed?"waiting":"idle";}
     boolean isolationReady(){return localSpeech!=null&&localSpeech.isolationReady();}
-    private final Runnable expireIsolation=()->{if(!armed&&localSpeech!=null){localSpeech.clearIsolation();status.accept("Aislamiento: pausa prolongada; prepara nuevamente.");}};
+    private final Runnable expireIsolation=this::expirePausedIsolation;
+    private void expirePausedIsolation(){if(!armed&&localSpeech!=null){localSpeech.clearIsolation();status.accept("Aislamiento: pausa prolongada; prepara nuevamente.");}}
     void suspendForeground(){
         // No capture without the foreground service. Keep only the existing RAM
         // reference briefly while switching applications; screen-off/cancel wipes it.
