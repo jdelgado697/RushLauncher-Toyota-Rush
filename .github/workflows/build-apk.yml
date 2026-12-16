@@ -611,7 +611,7 @@ jobs:
           assert 'https://nominatim.openstreetmap.org/search' in native
           autocomplete=Path("app/src/main/assets/nav_autocomplete.js").read_text(encoding="utf-8")
           assert 'countrycodes=cl&q=' in native
-          assert 'countrycode=CL' in native
+          assert 'countrycode=CL' in Path('app/src/main/java/cl/rush/launcher/HomeSearchPolicy.java').read_text(encoding='utf-8')
           assert '&bbox=' in native
           assert 'searchNavNear(String text,double lat,double lon)' in native
           assert 'window.Rush.searchNavNear(q' in js
