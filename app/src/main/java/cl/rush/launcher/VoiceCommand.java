@@ -14,8 +14,8 @@ final class VoiceCommand {
         if(s.matches("(?:(?:pon|ponme|vuelve|regresa) (?:a )?(?:la )?)?(?:cancion anterior|anterior|tema anterior)"))return "previous";
         if(s.matches("(?:pausa|pausar|deten|para|parar) (?:la )?(?:musica|spotify|cancion|reproduccion)"))return "pause";
         if(s.matches("(?:continua|continuar|reanuda|reanudar|reproduce|reproducir|pon|ponme) (?:la )?(?:musica|spotify|cancion|reproduccion)"))return "play";
-        if(s.matches("(?:sube|subas|subir|subele|aumenta|aumentes|aumentar|incrementa) (?:un poco )?(?:(?:el|al) )?(?:volumen|sonido)(?: un poco)?"))return "volumeup";
-        if(s.matches("(?:baja|bajes|bajar|bajale|reduce|reduzcas|reducir|disminuye) (?:un poco )?(?:(?:el|al) )?(?:volumen|sonido)(?: un poco)?"))return "volumedown";
+        if(s.matches("(?:sube|subeme|subas|subir|subele|aumenta|aumentes|aumentar|incrementa) (?:un (?:poco|poquito) )?(?:(?:el|al|la) )?(?:volumen|sonido|musica)(?: un (?:poco|poquito))?"))return "volumeup";
+        if(s.matches("(?:baja|bajame|bajes|bajar|bajale|reduce|reduzcas|reducir|disminuye) (?:un (?:poco|poquito) )?(?:(?:el|al|la) )?(?:volumen|sonido|musica)(?: un (?:poco|poquito))?"))return "volumedown";
         if(s.matches("(?:abre|abras|abrir|inicia|inicies|iniciar|activa) (?:spotify|espotifai|espoti|spoty|spotifai)"))return "openspotify";
         if(s.matches("(?:abre|abrir|muestra|mostrar) (?:el )?(?:mapa|navegador|gps)"))return "openmap";
         if(s.matches("(?:(?:activa|activar|pon|cambia a|coloca) (?:el )?)?(?:modo noche|modo nocturno|tema oscuro)"))return "night";
@@ -39,6 +39,10 @@ final class VoiceCommand {
         if(s.matches("(?:pon|pongas|poner|reproduce|reproduzcas|reproducir) (?:una |alguna )?(?:de )?(?:mis favoritas|mis canciones favoritas|las canciones que mas escucho)(?: en spotify)?"))return "favorite";
         if(s.matches("(?:(?:activa|activar|pon|ponme|cambia a|coloca) (?:el )?)?(?:modo amoled|tema amoled)"))return "amoled";
         if(s.matches("(?:que cancion (?:esta sonando|estoy escuchando)|que musica esta sonando)"))return "nowplaying";
+        // Explicit, bounded paraphrases; never match a fragment of a conditional or compound order.
+        if(s.matches("(?:pon|ponme|reproduce|vuelve a|regresa a) (?:la |el )?(?:cancion|tema) que sonaba antes"))return "previous";
+        if(s.matches("(?:vuelve|regresa) al tema que sonaba antes"))return "previous";
+        if(s.matches("(?:revisa si (?:el|mi) motor esta bien|dime si hay avisos del motor|quiero saber si el auto tiene alertas)"))return "health";
         switch(s){
             case "pon mis favoritas":case "reproduce mis favoritas":case "musica aleatoria":return "favorite";
             case "siguiente cancion":case "siguiente":return "next";

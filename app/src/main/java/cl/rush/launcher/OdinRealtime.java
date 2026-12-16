@@ -22,8 +22,10 @@ final class OdinRealtime {
     private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(0,TimeUnit.SECONDS).build();
     private final OdinMusicMix musicMix;
     private final OdinLocalSpeech protectedMic;
-    private final java.util.function.BooleanSupplier protectedAllowed;
+    private final java.util.function.BooleanSupplier protectedAllowed,strictWake;
+    String phase(){if(!streaming)return "connecting";if(protectedMic!=null&&protectedMic.isCapturing())return "listening";if(responseActive||writerBusy||!output.isEmpty()||playbackPending())return "speaking";return pendingCall!=null?"dispatch":"waiting";}
     private boolean turnCapturing;
+    private boolean playbackPending(){AudioTrack p=player;try{return p!=null&&protectedWritten>Integer.toUnsignedLong(p.getPlaybackHeadPosition());}catch(RuntimeException e){return false;}}
     private volatile long protectedWritten,lastDelta;
     private volatile boolean writerBusy;
     private final Runnable turnTick=this::checkProtectedTurn;
@@ -50,10 +52,10 @@ final class OdinRealtime {
     private final Runnable handshakeDeadline=()->{if(!closed&&!streaming)fail("Odín: la sesión IA no confirmó conexión. Comandos locales disponibles.");};
 
     OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended){
-        this(c,endpoint,token,initial,status,action,ended,null,()->true);
+        this(c,endpoint,token,initial,status,action,ended,null,()->true,()->false);
     }
-    OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended,OdinLocalSpeech mic,java.util.function.BooleanSupplier allowed){
-        context=c;this.endpoint=endpoint;this.token=token;this.initial=initial;this.status=status;this.action=action;this.ended=ended;protectedMic=mic;protectedAllowed=allowed;
+    OdinRealtime(Context c,String endpoint,String token,String initial,RushVoiceAssistant.Output status,RushVoiceAssistant.Output action,Runnable ended,OdinLocalSpeech mic,java.util.function.BooleanSupplier allowed,java.util.function.BooleanSupplier strict){
+        context=c;this.endpoint=endpoint;this.token=token;this.initial=initial;this.status=status;this.action=action;this.ended=ended;protectedMic=mic;protectedAllowed=allowed;strictWake=strict;
         musicMix=new OdinMusicMix(c);
     }
     private static JSONObject obj(Object... kv){JSONObject j=new JSONObject();try{for(int i=0;i<kv.length;i+=2)j.put((String)kv[i],kv[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return j;}
@@ -93,7 +95,7 @@ final class OdinRealtime {
             switch(type){
                 case "session.updated":h.post(()->{if(closed||streaming)return;if(!allowed()){close();return;}try{startAudio();h.removeCallbacks(handshakeDeadline);status.accept(protectedMode()?"IA protegida: conversación por turnos verificados":"Odín · conversación IA activa");String phrase=initial.trim().isEmpty()?"Hola Odín":initial;send(obj("type","conversation.item.create","item",obj("type","message","role","user","content",new JSONArray().put(obj("type","input_text","text",phrase)))));responseActive=true;send(obj("type","response.create"));if(protectedMode())h.postDelayed(turnTick,300);}catch(Exception ex){fail("Odín: no se pudo abrir audio dúplex.");}});break;
                 case "response.created":activeResponseId=e.optJSONObject("response")==null?"":e.optJSONObject("response").optString("id");h.post(()->responseActive=true);break;
-                case "response.done":h.post(()->{responseActive=false;maybeFollowup();});break;
+                case "response.done":{JSONObject response=e.optJSONObject("response");String finish=response==null?"":response.optString("status");h.post(()->{responseActive=false;if(protectedMode()&&("failed".equals(finish)||"incomplete".equals(finish)||"cancelled".equals(finish))){fail("Odín: respuesta IA interrumpida; comandos locales disponibles.");return;}maybeFollowup();});break;}
                 case "input_audio_buffer.speech_started":if(protectedMode())break;blockedResponseId=activeResponseId;h.post(()->{if(!closed){interrupt();h.removeCallbacks(idle);h.postDelayed(idle,90000);status.accept("Odín escuchando…");}});break;
                 case "response.output_audio.delta":
                     if(!streaming||closed||(!blockedResponseId.isEmpty()&&blockedResponseId.equals(e.optString("response_id"))))break;
@@ -124,7 +126,7 @@ final class OdinRealtime {
             pendingCall=id;h.postDelayed(callTimeout,3500);action.accept(cmd);
         }else{action.accept(cmd);sendOutput(id,"Solicitud enviada al launcher. La ejecución no está confirmada; puede exigir vehículo estacionado o selección en pantalla.");}
     }
-    void report(String value){if(!closed&&pendingCall!=null)completeCall(value);}
+    boolean report(String value){if(closed||pendingCall==null)return false;completeCall(value);return true;}
     private void completeCall(String value){String id=pendingCall;pendingCall=null;h.removeCallbacks(callTimeout);if(id!=null)sendOutput(id,value);}
     private void sendOutput(String id,String value){send(obj("type","conversation.item.create","item",obj("type","function_call_output","call_id",id,"output",value)));followupRequested=true;maybeFollowup();}
     private void maybeFollowup(){if(!closed&&followupRequested&&!responseActive&&pendingCall==null){followupRequested=false;responseActive=true;send(obj("type","response.create"));}}
@@ -178,10 +180,16 @@ final class OdinRealtime {
                 turnCapturing=false;if(closed)return;if(!allowed()){close();return;}
                 if(phrase.isEmpty()||audio==null){status.accept("IA protegida: sin turno vocal verificado");return;}
                 h.removeCallbacks(idle);h.postDelayed(idle,90000);
-                String wake=OdinWake.afterWake(phrase);String instruction=wake==null?phrase:wake;
+                String wake=OdinWake.afterWake(phrase);
+                if(!OdinCommandSession.followupAllowed(strictWake.getAsBoolean(),wake)){status.accept("Etapa: falta nombre Odín en modo estricto · turno no enviado");return;}
+                String instruction=wake==null?phrase:wake;
+                if(instruction.isEmpty()){status.accept("Etapa: nombre aceptado · di Odín y la instrucción");return;}
                 if(OdinWake.sleep(instruction)){close();return;}
                 String cmd=VoiceCommand.parse(instruction);
-                if(!cmd.isEmpty()&&!OdinVerifiedTurn.readOnly(cmd)){status.accept("Comando: "+cmd);try{action.accept(cmd);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar comando local.");}return;}
+                if(!cmd.isEmpty()&&!OdinVerifiedTurn.readOnly(cmd)){status.accept("Comando: "+cmd);
+                    // End cloud before local dispatch: asynchronous replies can use local
+                    // TTS rather than disappearing or entering an unrelated tool result.
+                    close();try{action.accept(cmd);}catch(RuntimeException e){status.accept("Resultado: no se pudo ejecutar comando local.");}return;}
                 send(obj("type","input_audio_buffer.clear"));
                 for(int at=0;at<audio.length;at+=9600){byte[] chunk=java.util.Arrays.copyOfRange(audio,at,Math.min(audio.length,at+9600));try{send(obj("type","input_audio_buffer.append","audio",Base64.encodeToString(chunk,Base64.NO_WRAP)));}finally{java.util.Arrays.fill(chunk,(byte)0);}}
                 send(obj("type","input_audio_buffer.commit"));responseActive=true;send(obj("type","response.create"));status.accept("IA protegida: turno verificado enviado");

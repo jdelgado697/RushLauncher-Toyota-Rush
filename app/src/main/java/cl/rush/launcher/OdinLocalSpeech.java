@@ -34,7 +34,14 @@ final class OdinLocalSpeech {
     private Model model;
     private final OdinSpeakerEngine speaker=new OdinSpeakerEngine();
     private final OdinVoxLock isolation=new OdinVoxLock();
-    private boolean isolationRequired;
+    private volatile boolean isolationRequired;
+    private volatile boolean capturing;
+    boolean isCapturing(){return capturing;}
+    boolean isolationBlocked(){return isolationRequired&&!isolationReady;}
+    private void invalidateIsolation(){isolationReady=false;isolation.close();}
+    private static final class FilterFailure extends IOException {
+        FilterFailure(Throwable cause){super("VoxLock",cause);}
+    }
     private volatile boolean isolationReady;
     boolean isolationReady(){return isolationReady;}
     interface VerifiedResult{void accept(String phrase,byte[] pcm24);}
@@ -45,7 +52,7 @@ final class OdinLocalSpeech {
     private byte[] verifiedPcm(String raw,OdinVoiceWindow history){
         float[] samples=null;try{JSONArray words=new JSONObject(raw).getJSONArray("result");samples=history.slice(words.getJSONObject(0).getDouble("start"),words.getJSONObject(words.length()-1).getDouble("end"));return OdinVerifiedTurn.pcm24(samples);}catch(Exception e){return null;}finally{if(samples!=null)java.util.Arrays.fill(samples,0);}
     }
-    void clearIsolation(){isolationReady=false;if(!closed)worker.execute(()->{isolationRequired=false;isolationReady=false;isolation.close();});}
+    void clearIsolation(){isolationRequired=false;isolationReady=false;if(!closed)worker.execute(()->{isolationRequired=false;isolationReady=false;isolation.close();});}
     interface EnrollmentResult{void accept(float[] value);}
     void enroll(EnrollmentResult result,Result diagnostic){enroll(false,result,diagnostic);}
     void enroll(boolean prepareIsolation,EnrollmentResult result,Result diagnostic){
@@ -56,17 +63,17 @@ final class OdinLocalSpeech {
         try{
             if(closed||ticket!=generation.get())return;
             mic=OdinMediaMic.open(context,RATE,3200);r=mic.record;recorder=r;if(closed||ticket!=generation.get())return;
-            r.startRecording();if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");
+            r.startRecording();if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");mic.checkRoute(context);capturing=true;
             h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Perfil vocal: habla durante seis segundos, sin música ni pasajeros hablando.");});
             int at=0;while(at<96000&&!closed&&ticket==generation.get()){
-                int n=mic.read(pcm);if(n<=0)throw new IOException("capture");
+                mic.checkRoute(context);int n=mic.read(pcm);if(n<=0)throw new IOException("capture");
                 for(int i=0;i+1<n&&at<96000;i+=2){float value=(short)((pcm[i]&255)|(pcm[i+1]<<8))/32768f;if(at<48000)first[at]=value;else second[at-48000]=value;at++;}
             }
             if(at==96000&&!closed&&ticket==generation.get()){
-                mic.close();mic=null;recorder=null;float[] a=null,b=null,owner=null;
+                mic.close();mic=null;recorder=null;capturing=false;float[] a=null,b=null,owner=null;
                 try{a=speaker.embedding(context,first);b=speaker.embedding(context,second);
                     if(prepareIsolation){
-                        isolationReady=false;isolation.close();isolationRequired=false;owner=OdinVoiceProfile.load(context);
+                        isolationReady=false;isolation.close();isolationRequired=true;owner=OdinVoiceProfile.load(context);
                         if(OdinVoiceProfile.enabled(context)&&OdinCapturePcm.validReference(owner,a,b)){
                             isolation.prepare(context,first);if(!closed&&ticket==generation.get()){isolationRequired=true;isolationReady=true;answer=OdinVoiceIdentity.combine(a,b);}else isolation.close();
                         }
@@ -74,7 +81,7 @@ final class OdinLocalSpeech {
                 }finally{if(a!=null)java.util.Arrays.fill(a,0);if(b!=null)java.util.Arrays.fill(b,0);if(owner!=null)java.util.Arrays.fill(owner,0);}
             }
         }catch(Exception|LinkageError ignored){}
-        finally{if(recorder==r)recorder=null;if(mic!=null)mic.close();java.util.Arrays.fill(first,0);java.util.Arrays.fill(second,0);java.util.Arrays.fill(pcm,(byte)0);}
+        finally{capturing=false;if(recorder==r)recorder=null;if(mic!=null)mic.close();java.util.Arrays.fill(first,0);java.util.Arrays.fill(second,0);java.util.Arrays.fill(pcm,(byte)0);}
         final float[] value=answer;h.post(()->{if(!closed&&ticket==generation.get())result.accept(value);else if(value!=null)java.util.Arrays.fill(value,0);});
     }
     private String verified(String raw,boolean wakeOnly,Result diagnostic,OdinVoiceWindow history){
@@ -84,8 +91,8 @@ final class OdinLocalSpeech {
         try{
             JSONArray words=new JSONObject(raw).getJSONArray("result");if(words.length()==0){diagnostic.accept("Etapa: faltan tiempos de reconocimiento");return "";}
             audio=history.slice(words.getJSONObject(0).getDouble("start"),words.getJSONObject(words.length()-1).getDouble("end"));
-            if(audio==null){diagnostic.accept("Etapa: frase demasiado corta, larga o fuera del búfer · di Odín y una instrucción completa");return "";}
-            if(!OdinVoiceIdentity.enoughSpeech(audio)){diagnostic.accept("Etapa: voz insuficiente tras filtrado · habla cerca del micrófono");return "";}
+            if(audio==null){diagnostic.accept("Etapa: frase demasiado corta, larga o fuera del búfer · di Odín y una instrucción completa");return OdinCommandSession.shortWakeHint(wakeOnly,OdinWake.afterWake(text))?OdinCommandSession.SHORT_WAKE:"";}
+            if(!OdinVoiceIdentity.enoughSpeech(audio)){diagnostic.accept("Etapa: voz insuficiente tras filtrado · habla cerca del micrófono");return OdinCommandSession.shortWakeHint(wakeOnly,OdinWake.afterWake(text))?OdinCommandSession.SHORT_WAKE:"";}
             reference=OdinVoiceProfile.load(context);if(reference==null){diagnostic.accept("Etapa: perfil cifrado no disponible · vuelve a registrar tu voz");return "";}
             candidate=speaker.embedding(context,audio);if(candidate==null){diagnostic.accept("Etapa: modelo no obtuvo huella vocal · repite frase completa");return "";}
             double score=OdinVoiceIdentity.similarity(reference,candidate);boolean ok=score>=OdinVoiceIdentity.THRESHOLD;
@@ -116,13 +123,13 @@ final class OdinLocalSpeech {
     }
     private void capture(int ticket,boolean wakeOnly,long expires,Result result,Result diagnostic,Runnable failed,VerifiedResult protectedResult){
         String phrase="";boolean error=false;byte[] acceptedAudio=null;
-        AudioRecord r=null;OdinMediaMic mic=null;OdinVoiceWindow history=new OdinVoiceWindow();
+        AudioRecord r=null;OdinMediaMic mic=null;OdinVoiceWindow history=new OdinVoiceWindow();byte[] pcm=new byte[3200];
         try{
             if(closed||ticket!=generation.get())return;
             boolean filtering=isolationRequired;
             if(protectedResult!=null&&(!filtering||!isolationReady||!OdinVoiceProfile.enabled(context)))throw new IOException("protected capture unavailable");
             if(filtering&&!isolation.ready()){h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Etapa: VoxLock perdió referencia · pulsa Preparar aislamiento o Detener aislamiento para usar solo Voice ID.");});throw new IOException("VoxLock requires preparation");}
-            if(filtering)isolation.reset();
+            if(filtering)try{isolation.reset();}catch(RuntimeException|LinkageError ex){throw new FilterFailure(ex);}
             if(model==null){
                 LibVosk.setLogLevel(LogLevel.WARNINGS);
                 model=new Model(prepareModel().getAbsolutePath());
@@ -136,7 +143,7 @@ final class OdinLocalSpeech {
                 Result safeDiagnostic=msg->h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(msg);});
                 r.startRecording();
                 if(r.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("microphone");
-                byte[] pcm=new byte[3200];
+                mic.checkRoute(context);capturing=true;
                 safeDiagnostic.accept(filtering?"Aislamiento: VoxLock activo · micrófono filtrado":"Aislamiento: sin referencia de esta sesión · verificación vocal normal");
                 long deadline=OdinCommandSession.captureDeadline(SystemClock.elapsedRealtime(),expires), nextMeter=0;
                 while(!closed&&ticket==generation.get()&&(wakeOnly||SystemClock.elapsedRealtime()<deadline)){
@@ -146,14 +153,14 @@ final class OdinLocalSpeech {
                     
                     long now=SystemClock.elapsedRealtime();
                     if(now>=nextMeter){
-                        nextMeter=now+1000;double sum=0;int samples=n/2;
+                        nextMeter=now+1000;mic.checkRoute(context);double sum=0;int samples=n/2;
                         for(int j=0;j+1<n;j+=2){int v=(short)((pcm[j]&255)|(pcm[j+1]<<8));sum+=(double)v*v;}
                         int level=(int)Math.min(100,Math.sqrt(sum/Math.max(1,samples))*100/3500);
                         String meter="Micrófono: "+level+"% · "+(wakeOnly?"esperando Odín":"comando activo");
-                        String input=OdinAudioDiagnostics.microphone(r);safeDiagnostic.accept(input);
+                        String input=mic.diagnostic();safeDiagnostic.accept(input);safeDiagnostic.accept(OdinAudioDiagnostics.snapshot(context));
                         h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept(meter);});
                     }
-                    byte[] processed=filtering?isolation.process(pcm,n):pcm;int count=filtering?processed.length:n;
+                    byte[] processed;try{processed=filtering?isolation.process(pcm,n):pcm;}catch(Exception|LinkageError ex){throw new FilterFailure(ex);}int count=filtering?processed.length:n;
                     try{
                         if(count==0)continue;
                         if(OdinVoiceProfile.enabled(context))history.append(processed,count);
@@ -177,12 +184,14 @@ final class OdinLocalSpeech {
             // A superseded capture must not revoke the next session or its verified reference.
             if(!closed&&ticket==generation.get()){
                 error=true;
-                if(isolationRequired){isolationReady=false;isolation.close();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; vuelve a preparar o detén aislamiento. No se envía audio sin filtrar.");});}
+                if(isolationRequired&&(e instanceof FilterFailure||!isolation.ready())){
+                    invalidateIsolation();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; vuelve a preparar o detén aislamiento. No se envía audio sin filtrar.");});
+                }else if(e instanceof OdinMediaMic.RouteFailure){h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Audio: Hi-Fi bloqueó una ruta de llamada; revisa Bluetooth o la radio.");});}
             }
         }
         finally{
-            if(recorder==r)recorder=null;
-            if(mic!=null)mic.close();history.clear();
+            capturing=false;if(recorder==r)recorder=null;
+            if(mic!=null)mic.close();history.clear();java.util.Arrays.fill(pcm,(byte)0);
         }
         if(closed||ticket!=generation.get()){if(acceptedAudio!=null)java.util.Arrays.fill(acceptedAudio,(byte)0);return;}
         final String value=phrase;final boolean fail=error;final byte[] audio=acceptedAudio;
@@ -224,7 +233,7 @@ final class OdinLocalSpeech {
     }
     private static void delete(File f){if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File child:files)delete(child);}if(f.exists())f.delete();}
     void cancel(){
-        generation.incrementAndGet();
+        generation.incrementAndGet();capturing=false;
         AudioRecord r=recorder;
         if(r!=null)try{r.stop();}catch(Exception ignored){}
     }

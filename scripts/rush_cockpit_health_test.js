@@ -7,6 +7,7 @@ assert.equal(h.gps({gps:true,gpsAgeMs:0},10,20).kind,'unknown');
 assert.equal(h.voicePhase('Etapa: propietario verificado','listening'),'verified');
 assert.equal(h.voicePhase('Etapa: identidad no coincide · repite','listening'),'blocked');
 assert.equal(h.voicePhase('Comando: next','verified'),'dispatch');
+assert.equal(h.voicePhase('Odín conectando conversación IA','idle'),'connecting');
 assert.equal(h.voicePhase('Resultado: solicitud enviada','dispatch'),'result');
 assert.equal(h.voicePhase('Resultado: Spotify automático','idle'),'idle');
 assert.equal(h.voicePhase('Micrófono: 30%','verified'),'verified');
