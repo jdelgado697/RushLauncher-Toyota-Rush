@@ -6,7 +6,7 @@ final class VoiceCommand {
         if(raw==null||raw.length()>160)return "";
         String s=Normalizer.normalize(raw,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT)
             .replaceAll("[^a-z0-9 ]"," ").replaceAll("\\s+"," ").trim();
-        s=s.replaceFirst("^(?:(?:oye|hola|ok|hey|escucha) )?(?:rush|odin|o din|oh din)\\s+","").replaceFirst("^(?:por favor|puedes|podrias|quiero que|necesito que|me puedes|me podrias)\\s+","").replaceFirst("\\s+por favor$","").trim();
+        s=s.replaceFirst("^(?:(?:oye|hola|ok|hey|escucha) )?(?:rush|odin|o din|oh din)\\s+","").replaceFirst("^(?:(?:por favor|puedes|podrias|quiero que|necesito que|me puedes|me podrias|te pido que|quisiera que)\\s+){1,3}","").replaceFirst("\\s+por favor$","").trim();
         // Match whole phrases rather than unsafe substring guesses.
         if(s.matches(".*\\b(?:no|nunca|jamas|tampoco)\\b.*")&&!s.startsWith("llevame ")&&!s.startsWith("busca destino "))return "";
         if(s.matches("(?:pon|ponme|reproduce|coloca|colocame) (?:mi musica favorita|mis favoritas|mis canciones favoritas|mis temas favoritos|una cancion favorita|las canciones que mas escucho|mis canciones mas escuchadas)(?: en spotify)?"))return "favorite";
@@ -14,9 +14,9 @@ final class VoiceCommand {
         if(s.matches("(?:(?:pon|ponme|vuelve|regresa) (?:a )?(?:la )?)?(?:cancion anterior|anterior|tema anterior)"))return "previous";
         if(s.matches("(?:pausa|pausar|deten|para|parar) (?:la )?(?:musica|spotify|cancion|reproduccion)"))return "pause";
         if(s.matches("(?:continua|continuar|reanuda|reanudar|reproduce|reproducir|pon|ponme) (?:la )?(?:musica|spotify|cancion|reproduccion)"))return "play";
-        if(s.matches("(?:sube|subir|subele|aumenta|aumentar|incrementa) (?:un poco )?(?:(?:el|al) )?(?:volumen|sonido)(?: un poco)?"))return "volumeup";
-        if(s.matches("(?:baja|bajar|bajale|reduce|reducir|disminuye) (?:un poco )?(?:(?:el|al) )?(?:volumen|sonido)(?: un poco)?"))return "volumedown";
-        if(s.matches("(?:abre|abrir|inicia|iniciar|activa) (?:spotify|espotifai|espoti|spoty|spotifai)"))return "openspotify";
+        if(s.matches("(?:sube|subas|subir|subele|aumenta|aumentes|aumentar|incrementa) (?:un poco )?(?:(?:el|al) )?(?:volumen|sonido)(?: un poco)?"))return "volumeup";
+        if(s.matches("(?:baja|bajes|bajar|bajale|reduce|reduzcas|reducir|disminuye) (?:un poco )?(?:(?:el|al) )?(?:volumen|sonido)(?: un poco)?"))return "volumedown";
+        if(s.matches("(?:abre|abras|abrir|inicia|inicies|iniciar|activa) (?:spotify|espotifai|espoti|spoty|spotifai)"))return "openspotify";
         if(s.matches("(?:abre|abrir|muestra|mostrar) (?:el )?(?:mapa|navegador|gps)"))return "openmap";
         if(s.matches("(?:(?:activa|activar|pon|cambia a|coloca) (?:el )?)?(?:modo noche|modo nocturno|tema oscuro)"))return "night";
         if(s.matches("(?:(?:activa|activar|pon|cambia a|coloca) (?:el )?)?(?:modo dia|modo diurno|tema claro)"))return "day";
@@ -31,6 +31,14 @@ final class VoiceCommand {
         if(s.matches("(?:cambia|cambiame|salta|saltate) (?:esta |la )?(?:cancion|tema)"))return "next";
         if(s.matches("(?:pon|ponme|coloca|colocame) (?:una |algo de |la )?musica(?: en spotify)?"))return "play";
         if(s.matches("(?:deten|para|pausa|pausame) (?:esta |la )?musica"))return "pause";
+        // Explicit paraphrases: still whole-phrase matching, no fuzzy actuation.
+        if(s.matches("(?:cambia|cambies|cambiar|saltate|salta|saltar) (?:a )?(?:la )?(?:siguiente cancion|cancion siguiente|siguiente tema|tema siguiente)"))return "next";
+        if(s.matches("(?:vuelve|vuelvas|volver|regresa|regresar) (?:a )?(?:la |el )?(?:cancion anterior|tema anterior)"))return "previous";
+        if(s.matches("(?:pausa|pauses|pausar|deten|detengas|detener) (?:la )?(?:musica|reproduccion|spotify)(?: de spotify)?"))return "pause";
+        if(s.matches("(?:reanuda|reanudes|reanudar|continua|continues|continuar) (?:la )?(?:musica|reproduccion|spotify)(?: de spotify)?"))return "play";
+        if(s.matches("(?:pon|pongas|poner|reproduce|reproduzcas|reproducir) (?:una |alguna )?(?:de )?(?:mis favoritas|mis canciones favoritas|las canciones que mas escucho)(?: en spotify)?"))return "favorite";
+        if(s.matches("(?:(?:activa|activar|pon|ponme|cambia a|coloca) (?:el )?)?(?:modo amoled|tema amoled)"))return "amoled";
+        if(s.matches("(?:que cancion (?:esta sonando|estoy escuchando)|que musica esta sonando)"))return "nowplaying";
         switch(s){
             case "pon mis favoritas":case "reproduce mis favoritas":case "musica aleatoria":return "favorite";
             case "siguiente cancion":case "siguiente":return "next";

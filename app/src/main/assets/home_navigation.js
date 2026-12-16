@@ -284,7 +284,7 @@ function indexRoute(){
  etaProfile=smart.profile(route,stepAlong,routeGeometryMeters);
 }
 function progressOnRoute(point){
- if(!point||!route||routeGeometryMeters<1)return null;
+ if(!point||!route||routeGeometryMeters<1||!freshGps())return null;
  if(point===cachedProgressFix&&route===cachedProgressRoute)return cachedProgress;
  var now=Date.now(),heading=speed>=8&&now-lastBearingAt<5000?lastBearing:-1;
  var elapsed=progressAt?Math.max(1,(now-progressAt)/1000):1;
@@ -383,7 +383,7 @@ function freshGps(){
  var external=window.RushExternalGps &&
      window.RushExternalGps.active && window.RushExternalGps.recent &&
      window.RushExternalGps.hasFix;
- return !!fix&&stability.gps(Date.now(),lastPositionAt,accuracy,!!external);
+ return !!fix&&stability.routeGps(Date.now(),lastPositionAt,accuracy,fix.source,!!external);
 }
 function stopped(){try{return !!(nativeApp&&window.Rush.voiceIsStopped&&window.Rush.voiceIsStopped())}catch(e){return false}}
 function searchAllowed(){return searchPolicy.allowed(stopped(),passenger,!!nativeApp)}
@@ -719,7 +719,7 @@ function nearestToRoute(point){
 function externalGpsFresh(){
  return !!(window.RushExternalGps&&window.RushExternalGps.active&&
    window.RushExternalGps.recent&&window.RushExternalGps.hasFix&&
-   fix&&Date.now()-lastPositionAt<10000);
+   fix&&fix.source==='iPhone NMEA'&&stability.recent(Date.now(),lastPositionAt,10000));
 }
 function speak(text,force){
  if(!voiceEnabled||!nativeApp||!window.Rush.speakNavigation)return;
@@ -881,10 +881,11 @@ function refreshHealth(){
  write($('rushStabilityLive'),'GPS '+(gps?'reciente':'sin actualizar')+' · cortes '+health.gaps+' · recuperaciones '+health.recoveries+' · pérdidas de internet '+health.netLosses);
  return {gps:gps,online:online};
 }
-function updateFix(lat,lon,acc){
+function updateFix(lat,lon,acc,source){
  if(!valid(lat,lon))return;
  var nowFix=Date.now();if(lastPositionAt&&!stability.recent(nowFix,lastPositionAt,10000)){refreshHealth();snapGate.reset();deviationGate.reset();snapFix=null;offRouteCount=0;}
- fix={lat:lat,lon:lon};accuracy=RushNavGeometry.knownAccuracy(acc);lastPositionAt=nowFix;refreshHealth();
+ if(fix&&fix.source!==source){snapGate.reset();deviationGate.reset();snapFix=null;offRouteCount=0;lastOffRouteSampleAt=0;invalidateQuote();}
+ fix={lat:lat,lon:lon,source:source};accuracy=RushNavGeometry.knownAccuracy(acc);lastPositionAt=nowFix;refreshHealth();
  if(destination&&!route&&!routeBusy){
   requestRoute(false);
  }
@@ -966,9 +967,9 @@ document.addEventListener('click',function(event){
     (searchOpen||!results.hidden))dismissSearch();
 });
 var originalPos=window.rushPosition;
-window.rushPosition=function(lat,lon,acc){
- updateFix(lat,lon,acc);
- if(typeof originalPos==='function')originalPos(lat,lon,acc);
+window.rushPosition=function(lat,lon,acc,source){
+ updateFix(lat,lon,acc,source);
+ if(typeof originalPos==='function')originalPos(lat,lon,acc,source);
 };
 var originalSpeed=window.rushGpsData;
 window.rushGpsData=function(kmh,bearing){

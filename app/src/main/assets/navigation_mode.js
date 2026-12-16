@@ -181,7 +181,8 @@
  };
  var oldPosition=window.rushPosition;
  window.rushPosition=function(lat,lon,accuracy){
-  if(typeof oldPosition==='function')oldPosition(lat,lon,accuracy);
+  if(typeof oldPosition==='function')oldPosition.apply(this,arguments);
+  if(arguments[3]==='Red'){position=null;offCount=0;return;}
   if(!Number.isFinite(lat)||!Number.isFinite(lon))return;
   position={lat:lat,lon:lon,accuracy:Number.isFinite(accuracy)?accuracy:999};
   guidance();

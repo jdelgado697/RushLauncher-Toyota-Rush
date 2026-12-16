@@ -20,8 +20,10 @@ let a=c.lightState('obd',v,at,p,1500,false);assert.equal(a.states.low,'on');asse
 assert.equal(c.lightState('obd',v,at,p,3300,false).states.low,'unknown');assert.equal(c.lightState('obd',v,at,p,900,false).states.low,'unknown');assert.equal(c.lightState('night',v,at,p,1500,false).states.low,'unknown');assert.equal(c.lightState('obd',v,at,p,1500,true).source,'Prueba visual · no es CAN');assert.equal(c.lightState('obd',v,at,p,1500,true).states.low,'unknown');
 assert(c.musicFresh({hasData:true,playing:true},2000,1000));assert(!c.musicFresh({hasData:true,playing:true},46000,1000));assert(!c.musicFresh({hasData:true,playing:false},2000,1000));
 assert.equal(s.choose('auto',true,true,true),'navigation');assert.equal(s.choose('auto',false,true,true),'vehicle');assert.equal(s.choose('auto',false,false,true),'music');assert.equal(s.choose('music',true,true,false),'music');
-console.log('Smart Cockpit: eight layouts, display tiers, CAN freshness and media priorities passed');
+console.log('Smart Cockpit: eight original layouts plus Cockpit 11.2, display tiers, CAN freshness and media priorities passed');
 
 let viking=c.layout('viking',1024,480);assert(viking.car);assert.equal(viking.rows.length,3);assert.equal(viking.areas[0],'gauge map');assert.equal(viking.areas[1],'car map');assert.equal(viking.areas[2],'music map');assert(!c.layout('viking',800,340).car);
 
 let minimum=c.layout('viking',2,2);assert(minimum.rows.every(n=>n>=0)&&minimum.columns.every(n=>n>=0));
+
+for(const [w,h] of [[800,420],[775,300],[480,180],[1024,400],[1920,960]]){let x=c.layout('cockpit2',w,h);assert(!x.car&&x.mapSide==='left');assert(x.columns[0]>x.columns[1]);assert(x.columns.reduce((a,b)=>a+b,0)+x.gap===w);assert(x.rows.reduce((a,b)=>a+b,0)+x.gap===h);assert.equal(x.areas.join('|'),'map gauge|map music')}

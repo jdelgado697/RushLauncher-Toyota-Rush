@@ -3,6 +3,13 @@
 function finite(x){return typeof x==='number'&&Number.isFinite(x)}
 function recent(now,at,ttl){return finite(now)&&finite(at)&&at>0&&now>=at&&now-at<ttl}
 function gps(now,at,accuracy,external){return recent(now,at,10000)&&((finite(accuracy)&&accuracy>=0&&accuracy<=120)||external===true)}
+// Route guidance needs an accepted GNSS or NMEA fix, not Wi-Fi positioning.
+function routeGps(now,at,accuracy,source,external){
+ if(source==='Red')return false;
+ if(source==='iPhone NMEA')return external===true&&recent(now,at,10000);
+ if(source==='GPS')return gps(now,at,accuracy,false);
+ return false;
+}
 // Tracks losses, recovery and clock rollback; never generates coordinates.
 function Health(){this.gps=null;this.online=null;this.gaps=0;this.netLosses=0;this.recoveries=0}
 Health.prototype.sample=function(hasGps,online){
@@ -25,6 +32,6 @@ function simulation(){
  check('Auditoría detecta raster huérfano sin borrar otros nodos',function(){var a={classList:{contains:k=>k==='rush-base-tile'}},b={classList:{contains:k=>k==='rush-traffic-flow'}},c={classList:{contains:()=>false}};var o=orphaned([a,b,c],{a:a},{},[],{});return o.length===1&&o[0]===b});
  return results;
 }
-var api={recent:recent,gps:gps,Health:Health,orphaned:orphaned,RasterAudit:RasterAudit,simulation:simulation};
+var api={recent:recent,gps:gps,routeGps:routeGps,Health:Health,orphaned:orphaned,RasterAudit:RasterAudit,simulation:simulation};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushNavigationStability=api;
 })(typeof window!=='undefined'?window:this);

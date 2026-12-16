@@ -14,3 +14,5 @@ assert(!recovery.update(0,true));assert(recovery.update(15000,true));assert(!rec
 for(let i=0;i<500;i++){let el={classList:{contains:k=>k==='rush-base-tile'}},stale={classList:{contains:k=>k==='rush-base-tile'}},list=[el,stale];let orphans=s.orphaned(list,{tile:el},{},[],{});assert.equal(orphans.length,1);audit.sample(list.length,orphans.length)}
 assert.equal(audit.peak,2);assert.equal(audit.orphans,500);
 console.log('Navigation Stability: isolated replay, GPS loss/recovery, network hysteresis, route cut, bounded recovery and 500 raster registry cycles passed');
+
+assert(s.routeGps(3000,2000,20,'GPS',false));assert(!s.routeGps(3000,2000,20,'Red',false));assert(s.routeGps(3000,2000,Infinity,'iPhone NMEA',true));assert(!s.routeGps(3000,2000,20,'iPhone NMEA',false));assert(!s.routeGps(12000,2000,20,'GPS',false));assert(!s.routeGps(3000,2000,20,undefined,true));

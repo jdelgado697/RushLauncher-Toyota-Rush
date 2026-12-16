@@ -1,0 +1,15 @@
+const assert=require('assert'),h=require('../app/src/main/assets/rush_cockpit_health.js');
+assert.equal(h.gps({gps:true,gpsAgeMs:0,gpsSource:'NMEA iPhone'},1000,0).kind,'ready');
+assert.equal(h.gps({gps:true,gpsAgeMs:2000},8000,0).kind,'stale');
+assert.equal(h.gps({gps:false,gpsAgeMs:30,gpsSource:'Red'},1000,0).kind,'stale');
+assert.equal(h.gps({gps:true,gpsAgeMs:null},1000,0).kind,'unknown');
+assert.equal(h.gps({gps:true,gpsAgeMs:0},10,20).kind,'unknown');
+assert.equal(h.voicePhase('Etapa: propietario verificado','listening'),'verified');
+assert.equal(h.voicePhase('Etapa: identidad no coincide · repite','listening'),'blocked');
+assert.equal(h.voicePhase('Comando: next','verified'),'dispatch');
+assert.equal(h.voicePhase('Resultado: solicitud enviada','dispatch'),'result');
+assert.equal(h.voicePhase('Resultado: Spotify automático','idle'),'idle');
+assert.equal(h.voicePhase('Micrófono: 30%','verified'),'verified');
+assert.equal(h.voicePhase('Odín atento · esperando nombre','result'),'idle');
+assert(h.media(15999,1000,{source:'local'}));assert(!h.media(16000,1000,{source:'local'}));assert(!h.media(1500,1000,{source:'api'}));
+console.log('Cockpit health: freshness and voice status passed');

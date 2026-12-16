@@ -297,3 +297,44 @@ html.rush-os-lite #rushScreen[data-rush-style="viking"] .topbar::after{display:n
 #rushScreen[data-rush-style="viking"] .musicctrl button.primary{border:1px solid var(--viking-edge)}
 #rushScreen[data-rush-style="viking"] .rush-brand strong{letter-spacing:.8px}
 html.rush-os-lite #rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{box-shadow:none}
+
+/* Rush Cockpit 11.2: original, low-cost flat surfaces. Existing modes are unchanged. */
+#rushScreen[data-rush-style="cockpit2"]{--ms-bg:#111c2b;--ms-card:#192a3b;--ms-border:#34495b;--ms-text:#f0f7fc;--ms-sub:#b2c7d6}
+:root[data-theme=light] #rushScreen[data-rush-style="cockpit2"]{--ms-bg:#e4eef1;--ms-card:#f9fcfd;--ms-border:#9db6be;--ms-text:#132a37;--ms-sub:#415e6b}
+#rushScreen[data-rush-style="cockpit2"].drive-ui .main{grid-template-columns:minmax(0,67fr) minmax(0,33fr);grid-template-rows:minmax(0,60fr) minmax(0,40fr);grid-template-areas:"map gauge" "map music"}
+#rushScreen[data-rush-style="cockpit2"].drive-ui .cararea{display:none!important}
+#rushScreen[data-rush-style="cockpit2"] .musicctrl button.primary{border-radius:11px}
+#rushScreen[data-rush-style="cockpit2"] .topbar{border-bottom:1px solid var(--ms-border)}
+#rushScreen[data-rush-style="cockpit2"] .dock{background:var(--ms-card)}
+#rushScreen[data-rush-style="cockpit2"] .home-map-footer{background:var(--ms-card);color:var(--ms-text)}
+#rushScreen[data-rush-style="cockpit2"] .musicnames strong{font-weight:800}
+#rushScreen[data-rush-style="cockpit2"] .rush-dial .dial-number{color:var(--ms-accent)}
+#rushVoiceMic{display:flex;align-items:center;justify-content:center;gap:4px;flex-shrink:0}
+#rushVoiceMic #rushOdinBrief{font-size:10px;line-height:1.05;font-weight:800;white-space:nowrap}
+#rushScreen #rushVoiceMic{width:auto;min-width:36px;padding:0 6px}
+#rushVoiceMic[data-phase="listening"]{border-color:#45d8b0;color:#45d8b0!important}
+#rushVoiceMic[data-phase="verified"]{border-color:#70d8ee;color:#70d8ee!important}
+#rushVoiceMic[data-phase="blocked"]{border-color:#e8b66d;color:#e8b66d!important}
+#rushVoiceMic[data-phase="speaking"]{border-color:#9dbafc;color:#9dbafc!important}
+#rushGpsBrief{font-size:10px;font-weight:800;white-space:nowrap;color:var(--ms-sub,var(--sub));display:none}
+#rushScreen[data-rush-style="cockpit2"] #rushGpsBrief{display:inline-block}
+#rushGpsBrief[data-state="ready"]{color:var(--ms-accent,var(--accent))}
+#rushGpsBrief[data-state="stale"]{color:#df9c52}
+@media(max-width:680px){#rushOdinBrief,#rushGpsBrief{display:none!important}#rushScreen #rushVoiceMic{width:34px;padding:0}}
+/* True black surfaces are optional; map theme remains independently configurable. */
+:root[data-theme=dark][data-rush-amoled="true"]{--bg1:#000;--bg2:#000;--bg3:#000;--top:#090c10;--glass:#0c1117;--glass-strong:#0c1117;--glass-soft:#111922;--btn:#15212c;--line:#344652;--text:#f1f6fa;--sub:#b7cad8;--muted:#a2b6c5;--shadow:none;--card:#0c1117;--surface:#111922}
+:root[data-rush-amoled="true"] body,:root[data-rush-amoled="true"] #rushScreen[data-rush-style]{background:#000!important;--ms-bg:#000;--ms-card:#090e13;--ms-border:#293844;--ms-text:#f1f6fa;--ms-sub:#b7cad8}
+:root[data-rush-amoled="true"] #rushScreen::before{display:none}
+:root[data-rush-amoled="true"] .sheet{background:#090c10;color:#f1f6fa}
+:root[data-rush-amoled="true"] #rushScreen .dock,:root[data-rush-amoled="true"] #rushScreen .glass{box-shadow:none}
+:root[data-rush-amoled="true"] .home-map.rush-nav-night{background:#080d13}
+.rush-health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px;margin:9px 0}
+.rush-health-tile{min-width:0;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--card,var(--glass));display:flex;flex-direction:column;gap:4px}
+.rush-health-tile span{color:var(--sub);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}
+.rush-health-tile strong{font-size:13px;overflow-wrap:anywhere;font-weight:700}
+.rush-health-tile[data-state="ready"] strong{color:#16856c}
+:root[data-theme=dark] .rush-health-tile[data-state="ready"] strong{color:#69d9bd}
+.rush-health-tile[data-state="stale"] strong{color:#bd7537}
+:root[data-theme=dark] .rush-health-tile[data-state="stale"] strong{color:#f0bd78}
+
+#rushScreen[data-rush-style="cockpit2"][data-cockpit-size][data-cockpit-side="left"].drive-ui .main{grid-template-columns:var(--cockpit-columns)!important;grid-template-rows:var(--cockpit-rows)!important;grid-template-areas:var(--cockpit-areas)!important}

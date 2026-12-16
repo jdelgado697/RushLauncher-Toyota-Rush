@@ -37,7 +37,7 @@ final class RushBackup {
     static JSONObject web(JSONObject source)throws Exception{
         JSONObject dst=new JSONObject();
         for(String k:WEB_BOOL)choice(source,dst,k,"yes","no");
-        choice(source,dst,"rush_theme","auto","dark","light");
+        choice(source,dst,"rush_theme","auto","dark","light","amoled");
         choice(source,dst,"rush_performance_v1","auto","fluid","economy");
         for(String k:new String[]{"rush_smart_dock_a","rush_smart_dock_b"})choice(source,dst,k,"map","route","obdDashboard","spotify","autokit");
         choice(source,dst,"rush_smart_widget","auto","trip","vehicle","navigation","music");
@@ -53,7 +53,7 @@ final class RushBackup {
         choice(source,dst,"rush_safety_rest","0","60","90","120");
         choice(source,dst,"rush_map_style","classic","drive");
         choice(source,dst,"rush_map_provider_420","tomtom","osm");
-        choice(source,dst,"rush_ui_style_v1","premium","sport","modern","cockpit","ultra","carbon","hybrid");
+        choice(source,dst,"rush_ui_style_v1","premium","sport","modern","cockpit","ultra","carbon","hybrid","viking","cockpit2");
         choice(source,dst,"rush_ui_accent_v1","default","blue","teal","amber","red","white");
         if(source.has("rush_user_name"))dst.put("rush_user_name",str(source,"rush_user_name",32));
         if(source.has("rush_vehicle_tank_l")){

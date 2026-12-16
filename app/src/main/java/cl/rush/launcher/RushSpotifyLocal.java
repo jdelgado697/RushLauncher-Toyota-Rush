@@ -16,6 +16,9 @@ final class RushSpotifyLocal {
     private final Handler h=new Handler(Looper.getMainLooper());
     private final SpotifyConnectClient web;
     private final Consumer<String> status;
+    private final Consumer<org.json.JSONObject> metadata;
+    private int metadataTicket;
+    private final Runnable metadataPoll=this::pollMetadata;
     private SpotifyAppRemote remote;
     private boolean connecting,closed,foreground;
     private boolean autoStartup,openedForStartup,transferLocal;
@@ -40,11 +43,24 @@ final class RushSpotifyLocal {
     private final Runnable reconnect=()->pump();
     private final Runnable backgroundClose=this::closeWhenIdle;
     private void closeWhenIdle(){if(foreground||closed)return;if(autoWindow()||connecting||pending.pending(now())){h.postDelayed(backgroundClose,5000);return;}disconnect();}
-    RushSpotifyLocal(Activity a,SpotifyConnectClient web,Consumer<String> status){activity=a;this.web=web;this.status=status;}
+    RushSpotifyLocal(Activity a,SpotifyConnectClient web,Consumer<String> status,Consumer<org.json.JSONObject> metadata){activity=a;this.web=web;this.status=status;this.metadata=metadata;}
     boolean enabled(){return activity.getSharedPreferences("rush_startup_v1",0).getBoolean("spotifyLocal",false);}
     private void show(String s){if(!closed)status.accept(s);}
     boolean ready(){return remote!=null&&remote.isConnected();}
-    void foreground(boolean value){if(foreground==value)return;foreground=value;h.removeCallbacks(backgroundClose);if(value)pump();else h.postDelayed(backgroundClose,45000);}
+    void foreground(boolean value){if(foreground==value)return;foreground=value;h.removeCallbacks(backgroundClose);if(value){pump();if(ready())refreshMetadata();}else{h.removeCallbacks(metadataPoll);metadataTicket++;h.postDelayed(backgroundClose,45000);}}
+    void refreshMetadata(){if(closed||!foreground||!enabled())return;if(ready())pollMetadata();else if(!connecting)connect(false,null);}
+    private void pollMetadata(){
+        h.removeCallbacks(metadataPoll);if(closed||!foreground||!enabled()||!ready())return;
+        final SpotifyAppRemote r=remote;final int ticket=++metadataTicket;
+        try{r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
+            if(closed||!foreground||!enabled()||remote!=r||ticket!=metadataTicket||!r.isConnected())return;
+            try{org.json.JSONObject data=new org.json.JSONObject();data.put("hasData",state.track!=null);data.put("playing",state.track!=null&&!state.isPaused);data.put("app","Spotify Local");data.put("source","local");data.put("package","com.spotify.music");data.put("updatedAt",System.currentTimeMillis());data.put("position",Math.max(0L,state.playbackPosition));
+                if(state.track!=null){data.put("track",state.track.name);data.put("trackUri",state.track.uri);data.put("duration",Math.max(0L,state.track.duration));data.put("artist",state.track.artist==null?"":state.track.artist.name);}
+                metadata.accept(data);
+            }catch(Exception ignored){}
+        })).setErrorCallback(error->{});}catch(RuntimeException ignored){}
+        h.postDelayed(metadataPoll,5000L);
+    }
     void authorize(Runnable after){disconnect();connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");if(after!=null)after.run();});}
     void authorize(){authorize(null);}
     void disable(){activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",false).apply();disconnect();show("Spotify Local desactivado.");}
@@ -74,7 +90,7 @@ final class RushSpotifyLocal {
             SpotifyAppRemote.connect(activity,params,new Connector.ConnectionListener(){
                 public void onConnected(SpotifyAppRemote result){h.post(()->{
                     if(closed||ticket!=generation){SpotifyAppRemote.disconnect(result);return;}
-                    connecting=false;authorizing=false;h.removeCallbacks(timeout);remote=result;Runnable callback=authorizedAction;authorizedAction=null;show("Spotify Local conectado.");if(callback!=null)callback.run();pump();
+                    connecting=false;authorizing=false;h.removeCallbacks(timeout);remote=result;Runnable callback=authorizedAction;authorizedAction=null;show("Spotify Local conectado.");if(callback!=null)callback.run();pump();if(foreground&&ready())pollMetadata();
                 });}
                 public void onFailure(Throwable error){h.post(()->{
                     if(closed||ticket!=generation)return;failed("Spotify Local: "+error.getClass().getSimpleName()+". Revisa autorización, Client ID y SHA-1.");
@@ -167,6 +183,6 @@ final class RushSpotifyLocal {
         });
     }
     void seek(long millis){if(millis<0||!enabled())return;finishAuto();markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
-    void disconnect(){generation++;cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
+    void disconnect(){generation++;metadataTicket++;h.removeCallbacks(metadataPoll);cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
     void close(){closed=true;disconnect();h.removeCallbacksAndMessages(null);}
 }

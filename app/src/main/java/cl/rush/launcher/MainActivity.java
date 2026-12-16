@@ -370,8 +370,9 @@ public class MainActivity extends Activity implements LocationListener {
         // RMC no publica precisión: null, NUNCA ±0 m.
         String s=speed!=null&&Double.isFinite(speed)?String.valueOf(speed):"null";
         String h=heading!=null&&Double.isFinite(heading)?String.valueOf(heading):"null";
-        String js="window.rushGpsData("+s+","+h+");"
-             +"window.rushPosition("+lat+","+lon+",null);"
+        String js="if(window.RushExternalGps){window.RushExternalGps.active=true;window.RushExternalGps.recent=true;window.RushExternalGps.hasFix=true;}"
+             +"window.rushGpsData("+s+","+h+");"
+             +"window.rushPosition("+lat+","+lon+",null,'iPhone NMEA');"
              +"if(window.rushGpsFixMeta)window.rushGpsFixMeta('iPhone NMEA',"
              +externalNmeaFixCounter+","+(heading!=null?"true":"false")+");"
              +"if(window.rushNavDiagnosticGps)window.rushNavDiagnosticGps('iPhone NMEA',null,"+gpsPrecision.accepted()+","+gpsPrecision.rejected()+");";
@@ -398,7 +399,7 @@ public class MainActivity extends Activity implements LocationListener {
     };
     private SpotifyConnectClient spotifyConnect;
     private RushSpotifyLocal spotifyLocal;
-    private RushSpotifyLocal localSpotify(){if(spotifyLocal==null)spotifyLocal=new RushSpotifyLocal(this,spotifyConnect,msg->{spotifyConnect.reportAutomaticStartup(msg);voiceState("Resultado: "+msg);sendStartupSettings();});spotifyLocal.foreground(startupForeground);return spotifyLocal;}
+    private RushSpotifyLocal localSpotify(){if(spotifyLocal==null)spotifyLocal=new RushSpotifyLocal(this,spotifyConnect,msg->{spotifyConnect.reportAutomaticStartup(msg);voiceState("Resultado: "+msg);sendStartupSettings();},data->javascript("if(window.rushSpotifyLocalPlayback)window.rushSpotifyLocalPlayback("+data.toString()+");"));spotifyLocal.foreground(startupForeground);return spotifyLocal;}
     private boolean localSpotifyEnabled(){return startupPrefs().getBoolean("spotifyLocal",false);}
     private static boolean startupRanInProcess=false;
     private static final RushMediaStartup mediaStartup=new RushMediaStartup();
@@ -437,7 +438,7 @@ public class MainActivity extends Activity implements LocationListener {
         try{
             AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
             long age=System.currentTimeMillis()-spotifyPositionReceivedAt;
-            return (Boolean.TRUE.equals(spotifyPlaying)&&age>=0&&age<15000)||(am!=null&&am.isMusicActive());
+            return (am!=null&&am.isMusicActive())||(!localSpotifyEnabled()&&Boolean.TRUE.equals(spotifyPlaying)&&age>=0&&age<15000);
         }catch(RuntimeException e){return false;}
     }
     private boolean openSpotifyForStartup(){
@@ -452,6 +453,7 @@ public class MainActivity extends Activity implements LocationListener {
         boolean projection=startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted;
         if(localSpotifyEnabled()&&!startupForeground){startupWakeDeferred=true;startupOpenStatus="Spotify Local pendiente hasta volver a Rush";sendStartupSettings();return;}
         if(localSpotifyEnabled()){
+            if(active){startupOpenStatus="Audio activo: se conserva la reproducción";sendStartupSettings();spotifyConnect.reportAutomaticStartup(startupOpenStatus);localSpotify().refreshMetadata();return;}
             if(!installed){startupOpenStatus="Spotify oficial no instalado";sendStartupSettings();return;}
             if(projection){startupWakeDeferred=true;startupOpenStatus="AutoKit tiene prioridad; Spotify pendiente al regresar a Rush";sendStartupSettings();return;}
             startupOpenStatus="Spotify Local: verificando reproductor";sendStartupSettings();
@@ -483,7 +485,7 @@ public class MainActivity extends Activity implements LocationListener {
             try{android.content.pm.PackageInfo p=getPackageManager().getPackageInfo(getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES);byte[] hash=java.security.MessageDigest.getInstance("SHA-1").digest(p.signatures[0].toByteArray());StringBuilder sb=new StringBuilder();for(byte x:hash){if(sb.length()>0)sb.append(":");sb.append(String.format(java.util.Locale.ROOT,"%02X",x&255));}o.put("spotifySha1",sb.toString());o.put("spotifyPackage",getPackageName());}catch(Exception ignored){}
             o.put("musicDispatched",mediaStartup.done("music"));o.put("projectionDispatched",mediaStartup.done("projection"));
         }catch(Exception ignored){}
-        javascript("if(window.rushStartupSettings)window.rushStartupSettings("+o.toString()+");");
+        javascript("if(window.rushStartupSettings)window.rushStartupSettings("+o.toString()+");if(window.rushSpotifyLocalMode)window.rushSpotifyLocalMode("+localSpotifyEnabled()+");");
         if(spotifyConnect!=null)spotifyConnect.startupUiReady();
     }
     private void loadStartupBoot(){
@@ -600,12 +602,20 @@ public class MainActivity extends Activity implements LocationListener {
             JSONObject readiness=new JSONObject();
             readiness.put("internet",caps==null?false:caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
             boolean nmea=nmeaSettings().getBoolean(NMEA_ENABLED,false);
-            long gpsAt=nmea?lastExternalNmeaFixMs:lastFixReceivedMs;
-            readiness.put("gpsSource",nmea?"NMEA iPhone":"Android / Connector");
+            long gpsAt=nmea?lastExternalNmeaFixMs:lastNavigationFixAtMs;
+            boolean guidanceSource=nmea||"GPS".equals(lastNavigationFixSource);
+            readiness.put("gpsSource",nmea?"NMEA iPhone":"Red".equals(lastNavigationFixSource)?"Red / Wi-Fi (sin guía)":"Android / Connector");
             readiness.put("gpsAgeMs",gpsAt>0&&now>=gpsAt?now-gpsAt:JSONObject.NULL);
             readiness.put("wifi",caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
             readiness.put("defaultHome",isDefaultHome());
-            readiness.put("gps",gpsAt>0&&now>=gpsAt&&now-gpsAt<10000L);
+            readiness.put("gps",guidanceSource&&GpsPrecision.recentSample(gpsAt,now,10000L));
+            readiness.put("microphonePermission",checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED);
+            readiness.put("odinEnabled",odinEnabled());
+            readiness.put("odinListening",voiceAssistant!=null&&voiceAssistant.isListening());
+            readiness.put("voiceIdEnabled",OdinVoiceProfile.enabled(this));
+            readiness.put("voiceHiFi",OdinVoiceProfile.hiFi(this));
+            readiness.put("spotifyLocalEnabled",localSpotifyEnabled());
+            readiness.put("spotifyLocalConnected",spotifyLocal!=null&&spotifyLocal.ready());
             readiness.put("ecu",lastCoreObd>0&&now>=lastCoreObd&&now-lastCoreObd<20000L&&obdReader!=null&&obdReader.isActive());
             readiness.put("canProfiles",profiles);
             readiness.put("canRecent",lastCoreCan>0&&now>=lastCoreCan&&now-lastCoreCan<8000L);
@@ -666,6 +676,8 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean weatherGpsActive = false; // Ubicación opt-in del clima.
     // Filtros de antigüedad y prioridad GPS para no alternar con red imprecisa.
     private long lastFixElapsedNs = 0L;
+    private long lastNavigationFixAtMs=0L;
+    private String lastNavigationFixSource="";
     private long lastGpsFixNs = 0L;
     private long lastNetworkFixNs = 0L;
     private long lastAccurateGpsNs = 0L;
@@ -966,7 +978,7 @@ public class MainActivity extends Activity implements LocationListener {
                 
                 dispatchExternalNavigation();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
-                sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
+                sendStartupSettings();scheduleVehicleStartup();if(localSpotifyEnabled()&&mediaStartup.done("music"))localSpotify().refreshMetadata();startCoreWatchdog();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
                 sendObdAutoState();
                 restoreLightProfiles();
                 armOdin();
@@ -2978,21 +2990,22 @@ public class MainActivity extends Activity implements LocationListener {
         if(satellite&&location.hasAccuracy()&&location.getAccuracy()>=0&&location.getAccuracy()<=100f)lastAccurateGpsNs=fixNs;
         lastFixElapsedNs=Math.max(lastFixElapsedNs,fixNs);
         lastFixReceivedMs=android.os.SystemClock.elapsedRealtime();
+        lastNavigationFixAtMs=fixNs/1000000L;lastNavigationFixSource=source;
         gpsFixCounter++;
         gpsRejectReason="";
         if(satellite)voiceGpsAt(location.hasSpeed()?(double)location.getSpeed()*3.6:null,fixNs/1000000L);
         if(tripHistory!=null&&satellite&&location.hasSpeed()&&nowNs-fixNs<=5000000000L)tripHistory.speed((double)location.getSpeed()*3.6,"GPS",fixNs/1000000L);
         if(rushUpdater!=null&&satellite)rushUpdater.speedAt(false,location.hasSpeed()?Math.max(0.0,location.getSpeed()*3.6):null,fixNs/1000000L);
-        String speed=location.hasSpeed()?
+        String speed=satellite&&location.hasSpeed()?
                 String.valueOf(Math.max(0,location.getSpeed()*3.6f)):"null";
-        String heading=location.hasBearing()?
+        String heading=satellite&&location.hasBearing()?
                 String.valueOf(location.getBearing()):"null";
         float acc=location.hasAccuracy()?location.getAccuracy():-1f;
         // Un paquete JS por lectura aceptada, con proveedor y número de fix.
         String provider=satellite?"GPS":"Red";
         javascript("window.rushGpsData("+speed+","+heading+");"
                 +"window.rushPosition("+location.getLatitude()+","
-                +location.getLongitude()+","+acc+");"
+                +location.getLongitude()+","+acc+","+JSONObject.quote(provider)+");"
                 +"if(window.rushGpsFixMeta)window.rushGpsFixMeta("
                 +JSONObject.quote(provider)+","+gpsFixCounter+","+
                 (location.hasBearing()?"true":"false")+");"
@@ -3039,7 +3052,7 @@ public class MainActivity extends Activity implements LocationListener {
             if (gpsTrackingEnabled()) startGps();
             sendSpotifyState(); sendDockIcons(); sendHomeState(); 
             dispatchExternalNavigation();
-            sendStartupSettings();scheduleVehicleStartup();startCoreWatchdog();armOdin();
+            sendStartupSettings();scheduleVehicleStartup();if(localSpotifyEnabled()&&mediaStartup.done("music"))localSpotify().refreshMetadata();startCoreWatchdog();armOdin();
         }
     }
 
@@ -3429,6 +3442,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void guardianSave(String config){runUi(()->{if(guardian!=null)guardian.save(config);});}
         @JavascriptInterface public void exportCoreCan(){runUi(()->exportCoreProfiles());}
         @JavascriptInterface public void importCoreCan(){runUi(()->importCoreProfiles());}
+        @JavascriptInterface public void refreshCockpitHealth(){runUi(()->{if(startupForeground&&pageLoaded)sendCoreHealth();});}
         @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}
         @JavascriptInterface public void setStartupOption(String name,boolean enabled){
             runUi(()->{if("projection".equals(name)||"music".equals(name)||"wake".equals(name)||"openSpotify".equals(name)||"spotifyTransferLocal".equals(name)){
@@ -3478,7 +3492,7 @@ public class MainActivity extends Activity implements LocationListener {
             runUi(() -> {if(spotifyLocal!=null)spotifyLocal.disable();startupPrefs().edit().putBoolean("spotifyLocal",false).apply();spotifyConnect.disconnect();sendStartupSettings();});
         }
         @JavascriptInterface public void spotifyRefresh() {
-            runUi(() -> spotifyConnect.refreshPlayback(true));
+            runUi(() -> {if(localSpotifyEnabled())localSpotify().refreshMetadata();else spotifyConnect.refreshPlayback(true);});
         }
         @JavascriptInterface public void spotifyControl(String command) {
             runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().command(command);else spotifyConnect.command(command);});
@@ -3507,7 +3521,7 @@ public class MainActivity extends Activity implements LocationListener {
             runUi(() -> openRoute(action));
         }
         @JavascriptInterface public void media(String action) {
-            runUi(() -> mediaKey(action));
+            runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().command(action);else mediaKey(action);});
         }
         @JavascriptInterface public void navigate(String destination) {
             runUi(() -> openMaps(destination));

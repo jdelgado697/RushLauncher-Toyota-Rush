@@ -18,13 +18,14 @@
   mode=localStorage.getItem('rush_theme')||'auto';
  }catch(e){}
  var hour=new Date().getHours();
- var dark=mode==='dark'||(mode==='auto'&&(hour<7||hour>=19));
+ var dark=mode==='amoled'||mode==='dark'||(mode==='auto'&&(hour<7||hour>=19));
  document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+ document.documentElement.setAttribute('data-rush-amoled',mode==='amoled'?'true':'false');
  document.querySelector('meta[name="theme-color"]').setAttribute('content',
-   dark?'#0e1036':'#e3defc');
+   mode==='amoled'?'#000000':dark?'#0e1036':'#e3defc');
 })();
 </script>
-<title>Rush Launcher 11.1.11 · Odín · Copiloto AI</title>
+<title>Rush Launcher 11.2.0 · Odín · Copiloto AI</title>
 <style>
 :root{font:500 14px/1.36 "Roboto","Arial",sans-serif;color-scheme:light;--text:#161630;--sub:#555b81;--muted:#70729a;--line:#ffffff8c;--glass:rgba(251,250,255,.55);--glass-strong:rgba(242,243,255,.74);--glass-soft:rgba(255,255,255,.44);--btn:rgba(243,242,255,.79);--shadow:0 14px 35px #6759b029;--accent:#5143d7;--accent2:#267be1;--bg1:#ddd5f8;--bg2:#9289df;--bg3:#83d6ff;--top:#eef0ff}
 :root[data-theme=dark]{color-scheme:dark;--text:#f9f8ff;--sub:#d4d4f3;--muted:#b2b4dc;--line:#aab3fa3b;--glass:rgba(29,28,76,.70);--glass-strong:rgba(25,27,75,.83);--glass-soft:rgba(38,39,100,.60);--btn:rgba(54,61,127,.92);--shadow:0 12px 38px #02071b6b;--accent:#afbdff;--accent2:#8db8ff;--bg1:#0e1036;--bg2:#1c1d6e;--bg3:#0c366f;--top:#16153e}
@@ -1308,7 +1309,7 @@ body>.home-map.rush-map-fullscreen .home-map-offlinechip{
 #rushNavRoutingSettings label{display:block;margin:6px 0;font-size:13px}
 #rushNavRoutingSettings input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
 
-/* 11.1.11 · Rush Diagnostic integrado, optimizado para radio 800x480 */
+/* 11.2.0 · Rush Diagnostic integrado, optimizado para radio 800x480 */
 .rush-diagnostic-sheet{
  width:min(790px,97vw);max-width:97vw;max-height:95vh;
  overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:6px;
@@ -1541,8 +1542,8 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </svg>
 <div class="screen drive-ui" id="rushScreen">
 <header class="topbar">
- <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">11.1.11</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
- <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙</button><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
+ <div class="rush-brand"><span class="toyota-mark">◉</span><div><strong>RUSH <small>OS · TOYOTA</small></strong><button type="button" id="rushUpdateHomeBadge" data-action="settings" aria-label="Abrir ajustes y actualizaciones" class="version-pill">11.2.0</button></div><span class="car-model">Toyota Rush 2021 XLI</span></div>
+ <div class="topright"><button type="button" class="top-signal rush-os-status-button" id="rushOSStatusButton" data-action="settings" aria-label="Centro de estado Rush OS" title="Centro de estado">◉</button><span id="headerObd" class="top-obd">OBD sin conectar</span><button id="rushVoiceMic" type="button" class="roundsettings" aria-label="Escuchar comando de voz" title="Pulsa para hablar" style="font-size:18px">🎙 <span id="rushOdinBrief" aria-hidden="true">Odín</span></button><span id="rushGpsBrief" data-state="unknown" aria-label="Estado GPS">GPS —</span><span class="clock" id="clock">--:--</span><button id="driveModeToggle" class="driving-toggle" type="button" aria-pressed="true" title="Alternar panel clásico y conducción">Panel clásico</button><button class="roundsettings" type="button" data-action="settings" aria-label="Configuración"><svg class="icon"><use href="#i-gear"/></svg></button></div>
  <span id="greeting" class="legacy-greeting" hidden>Rush</span><span id="today" hidden>Fecha</span>
 </header>
 <main class="main">
@@ -1729,7 +1730,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 </div>
 <div class="scrim" id="settingsPanel" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-label="Configuración">
-  <div class="sheet-head"><h2>Rush OS 11.1.11 RC · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
+  <div class="sheet-head"><h2>Rush OS 11.2.0 · Centro de control</h2><button class="close" type="button" data-close="settingsPanel">Cerrar ✕</button></div>
   <div id="rushOSNav" class="rush-os-nav" role="group" aria-label="Módulos de configuración">
     <button type="button" data-os-section="overview" aria-pressed="true">Resumen</button>
     <button type="button" data-os-section="vehicle" aria-pressed="false">Vehículo</button>
@@ -1764,10 +1765,26 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     </div>
     <p class="muted" id="osFreshness">Esperando diagnóstico de conexiones. Android Auto lo gestiona el firmware; Rush no verifica ese enlace.</p>
   </div>
+  <div class="set-line" id="rushCockpitHealth">
+    <h3>Rush Health Monitor · diagnóstico del Carlinkit</h3>
+    <p class="muted" id="rushHealthFreshness" role="status">Esperando datos de Android.</p>
+    <div class="rush-health-grid" aria-live="polite">
+      <div class="rush-health-tile" id="healthGps"><span>GPS</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthNetwork"><span>Red</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthMap"><span>Mapa Chile</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthVoice"><span>Odín · micrófono</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthIdentity"><span>Voice ID · Hi-Fi</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthSpotify"><span>Spotify</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthRam"><span>RAM libre</span><strong>Sin lectura</strong></div>
+      <div class="rush-health-tile" id="healthObd"><span>OBD</span><strong>Sin lectura</strong></div>
+    </div>
+    <button type="button" id="rushHealthRefresh" class="actionbtn highlight">Actualizar lecturas</button>
+    <p class="muted">Solo lectura: no reinicia servicios, no inicia rutas ni altera el audio. Android Auto depende del firmware. Comprueba con el vehículo estacionado.</p>
+  </div>
   <div class="set-line" id="rushUltimateSetup">
     <h3>Infinity 10 · asistente de puesta a punto</h3>
     <p class="muted">Paradas en sesión: con una ruta activa y vehículo estacionado, busca otro destino y selecciona Añadir parada en los resultados. Al llegar, pulsa → en la guía para calcular el siguiente tramo. Hasta cinco paradas posteriores; no se guardan al cerrar Rush ni se calcula una ETA total.</p>
-    <p class="muted">Versión candidata para pruebas. No certifica funcionamiento completo del vehículo ni se ofrece como actualización automática estable.</p>
+    <p class="muted">La OTA se publica tras validación técnica; el funcionamiento en carretera y en el Carlinkit requiere comprobación física.</p>
     <p class="muted">Revisa las funciones instaladas y su estado observado. Ningún paso modifica ajustes, autoriza permisos, instala aplicaciones ni inicia rutas automáticamente. Realiza pruebas estando estacionado.</p>
     <div id="ultimateSummary" role="status" class="muted">Esperando lecturas.</div>
     <div id="ultimateChecks" class="rush-ultimate-checks" aria-label="Lista de comprobación de servicios"></div>
@@ -1780,8 +1797,8 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <button type="button" id="ultimateReset" class="actionbtn">Reiniciar comprobaciones manuales</button>
   </div>
   <div class="set-line" id="rushStyleSettings">
-    <h3>MultiStyle · ocho interfaces</h3>
-    <p class="muted">Nuevo Valhalla: hierro, madera ahumada, bronce y ornamentación nórdica original. El tema conserva los instrumentos, avisos, luces CAN y mapa Social; selección opcional.</p>
+    <h3>MultiStyle · nueve interfaces</h3>
+    <p class="muted">Nuevo Rush Cockpit: mapa dominante, instrumentos y Spotify en tarjetas compactas. Se activa al actualizar desde Premium; si usabas otro diseño, se conserva. Los ocho anteriores siguen disponibles, incluido Valhalla.</p>
     <p class="muted">Selecciona el diseño estando estacionado. Se aplica al modo conducción sin reiniciar el mapa, la música ni las conexiones. El panel clásico conserva su distribución y adopta los colores elegidos.</p>
     <div id="rushStyleGrid" class="rush-style-grid" role="group" aria-label="Diseños de interfaz"></div>
     <h3>Color de acento</h3>
@@ -1895,7 +1912,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
     <p class="muted">Conserva rutas, GPS, tráfico, Spotify y diagnóstico. Al desactivarlo recupera la opción 3D anterior. No borra datos ni cambia el firmware.</p>
   </div>
   <div class="set-line"><h3>Personalizar saludo</h3><div style="display:flex;gap:8px"><input id="nameInput" class="nameinput" placeholder="Tu nombre" maxlength="32"/><button type="button" class="actionbtn highlight" id="saveName">Guardar</button></div></div>
-  <div class="set-line"><h3>Apariencia</h3><div class="tile-buttons"><button data-theme-choice="auto" class="is-selected">Auto</button><button data-theme-choice="light">Día</button><button data-theme-choice="dark">Noche</button><button type="button" id="modeButton">Alternar <span id="modeSwitch">☀</span></button></div><p class="muted">Modo actual: <span id="modeLabel">Automático</span></p></div>
+  <div class="set-line"><h3>Apariencia</h3><div class="tile-buttons"><button data-theme-choice="auto" class="is-selected">Auto</button><button data-theme-choice="light">Día</button><button data-theme-choice="dark">Noche</button><button data-theme-choice="amoled">AMOLED</button><button type="button" id="modeButton">Alternar <span id="modeSwitch">☀</span></button></div><p class="muted">Modo actual: <span id="modeLabel">Automático</span></p></div>
   <div class="set-line" id="rushStartupCenter">
    <h3>Multimedia Pro · Arranque Android Auto y Spotify</h3>
    <label class="muted"><input type="checkbox" id="startupProjection"/> Abrir AutoKit adicional (solo proyección de teléfono)</label>
@@ -1993,7 +2010,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
    <p id="vehicleLightsProfile" class="muted">Sin señal CAN calibrada</p>
    <p id="vehicleLightsVerifyStatus" class="muted" role="status">Perfil pendiente de comprobar</p>
    <button type="button" class="actionbtn highlight" id="vehicleLightsVerify">Confirmar APAGADA (1/4)</button>
-   <p class="muted">11.1.11: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
+   <p class="muted">11.2.0: conserva perfiles, pero no ilumina la foto hasta confirmar OFF/ON/OFF/ON con el mando real y el vehículo estacionado. Espera lectura estable en cada fase. Comprueba otras luces y motor. Si falla, suspende la verificación y recalibra. Modo noche y ON son simulaciones manuales.</p>
    <p id="vehicleLightsSaveStatus" class="muted" role="status">Los perfiles se guardan de forma permanente al activar la señal. Espera la confirmación antes de apagar.</p>
    <div class="tile-buttons">
     <label class="muted" for="vehicleLightsSignals">Señal candidata
@@ -2054,7 +2071,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
       <button id="rushVoiceCancel" type="button" class="actionbtn">Desactivar Odín</button><button id="odinConfigure" type="button" class="actionbtn">Configurar conversación IA</button>
     </div>
     <section class="odin-brain-panel" aria-label="Odín Brain">
-<div class="odin-brain-head"><span class="odin-brain-orb" aria-hidden="true"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="15" cy="15" r="12"/><path d="M5 15h4l2-5 4 10 4-10 2 5h4"/></svg></span><div><h3>ODÍN BRAIN</h3><span class="odin-brain-tag">INTELIGENCIA LOCAL · 11.1.11</span></div></div>
+<div class="odin-brain-head"><span class="odin-brain-orb" aria-hidden="true"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="15" cy="15" r="12"/><path d="M5 15h4l2-5 4 10 4-10 2 5h4"/></svg></span><div><h3>ODÍN BRAIN</h3><span class="odin-brain-tag">INTELIGENCIA LOCAL · 11.2.0</span></div></div>
 <label class="muted"><input id="odinBrainEnabled" type="checkbox" checked/> Interpretar frases naturales</label>
 <p id="odinBrainStatus" class="muted" role="status">Brain: listo para interpretar</p>
 <p class="muted">Clasificador ligero en español. Consultas de motor, autonomía, consumo y llegada; sugerencias multimedia requieren confirmación estacionado. No controla funciones físicas del auto.</p>
@@ -2511,4 +2528,5 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 <script src="rush_smart_dashboard.js"></script>
 <script src="rush_drive_intelligence.js"></script>
 <script src="rush_ultimate.js"></script>
+<script src="rush_cockpit_health.js"></script>
 </body></html>

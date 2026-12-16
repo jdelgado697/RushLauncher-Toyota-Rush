@@ -8,6 +8,7 @@ try{read.checked=R&&R.odinReadReplies?R.odinReadReplies():localStorage.getItem('
 read.onchange=function(){try{localStorage.setItem('rush_voice_read',read.checked?'yes':'no');if(R&&R.odinSetReadReplies)R.odinSetReadReplies(read.checked)}catch(e){}};
 function status(msg){
  msg=String(msg||'').slice(0,280);
+ if(window.RushCockpitHealth)window.RushCockpitHealth.voice(msg);
  if(msg.indexOf('Etapa: ')===0){if($('odinStage'))$('odinStage').textContent=msg;return}
  if(msg.indexOf('Transcripción: ')===0){if($('odinTranscript'))$('odinTranscript').textContent=msg;return}
  if(msg.indexOf('IA protegida: ')===0){if($('odinProtectedCloudStatus'))$('odinProtectedCloudStatus').textContent=msg;return}
@@ -51,9 +52,11 @@ window.rushVoiceAction=function(action){
   else status('No se pudo abrir la búsqueda de destino.');return;
  }
  switch(action){
- case 'night':case 'day':case 'auto':
-  var theme=action==='night'?'dark':action==='day'?'light':'auto',b=document.querySelector('[data-theme-choice="'+theme+'"]');
-  if(!b){respond('No se encontró el selector de apariencia.');return}b.click();respond('Apariencia '+(action==='night'?'noche':action==='day'?'día':'automática'));return;
+ case 'night':case 'day':case 'auto':case 'amoled':
+  var theme=action==='amoled'?'amoled':action==='night'?'dark':action==='day'?'light':'auto',b=document.querySelector('[data-theme-choice="'+theme+'"]');
+  if(!b){respond('No se encontró el selector de apariencia.');return}b.click();respond('Apariencia '+(action==='amoled'?'AMOLED':action==='night'?'noche':action==='day'?'día':'automática'));return;
+ case 'nowplaying':
+  var current=window.RushCockpitMedia&&window.RushCockpitMedia.nowPlaying();respond(current||'No hay una canción local confirmada recientemente.');return;
  case 'openmap':
   if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('');respond('Mapa abierto.');}else respond('Mapa no disponible.');return;
  case 'health':
@@ -81,7 +84,7 @@ window.rushVoiceAction=function(action){
   if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('estación de servicio');status('Selecciona un resultado de estación de servicio estando estacionado.');}return;
  case 'cancelroute':
   if(stop()&&window.confirm('¿Finalizar la ruta?')&&stop()&&window.RushHomeNavigation){window.RushHomeNavigation.clearRoute();status('Ruta finalizada.');}return;
- case 'help':respond('Te escucho. Puedes decir baja el volumen, abre Spotify, modo noche, estado del vehículo o busca destino seguido del lugar.');return;
+ case 'help':respond('Te escucho. Puedes decir baja el volumen, abre Spotify, modo noche, modo AMOLED, qué canción está sonando, estado del vehículo o busca destino seguido del lugar.');return;
  default:status('Comando no admitido.');
  }
 };

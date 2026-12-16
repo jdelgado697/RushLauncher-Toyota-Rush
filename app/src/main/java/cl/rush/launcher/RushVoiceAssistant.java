@@ -176,6 +176,7 @@ final class RushVoiceAssistant {
             OdinBrain.Match inferred=OdinBrain.classify(phrase);
             if(inferred.found()){
                 status.accept("Brain: "+OdinBrain.label(inferred.action)+" · similitud "+Math.round(inferred.score*100)+"%"+(inferred.readOnly?" · consulta":" · confirmar estacionado"));
+                status.accept("Etapa: intención interpretada · "+(inferred.readOnly?"consulta":"confirmación requerida"));
                 status.accept("Comando: "+inferred.action+" (Brain)");
                 try{action.accept(inferred.readOnly?inferred.action:"brain:"+inferred.action);}catch(RuntimeException e){status.accept("Resultado: no se pudo procesar intención.");}
                 schedule(900);return;
@@ -191,7 +192,7 @@ final class RushVoiceAssistant {
             },localSpeech,this::protectedCloudAllowed);cloud.start();cloudStarting=false;return;
         }
         if(phrase.trim().isEmpty()){status.accept("Resultado: Odín activado. Di tu comando.");speak("Te escucho.");}
-        else{String reason=cloudBlocker(p);status.accept("IA protegida: "+reason);status.accept("Resultado: frase no reconocida como comando local. "+reason);speak("No reconocí una instrucción local.");}
+        else{String reason=cloudBlocker(p);status.accept("IA protegida: "+reason);status.accept("Resultado: frase no reconocida como comando local. "+reason);speak("No reconocí una instrucción local. Prueba con una orden corta, como siguiente canción o baja el volumen.");}
     }
     void refreshPolicy(){confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context)&&localSpeech!=null)localSpeech.clearIsolation();closeCloud();stopSpeech();activeUntil=0;if(armed)schedule(400);}
     void beforeVolumeChange(){musicMix.suppressUntilEnd();if(cloud!=null)cloud.beforeVolumeChange();}
