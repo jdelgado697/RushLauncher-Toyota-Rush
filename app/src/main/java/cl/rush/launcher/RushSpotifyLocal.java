@@ -28,9 +28,22 @@ final class RushSpotifyLocal {
     private final Runnable autoExpiry=this::expireAuto;
     private void expireAuto(){if(autoStartup){show("Spotify: no se confirmó el arranque dentro del plazo. Comprueba autorización y conexión.");cancelPlayback();if(!foreground)disconnect();}}
     private boolean autoWindow(){return autoStartup&&now()<autoDeadline;}
-    private boolean current(SpotifyAppRemote r,int op){return !closed&&op==operation&&ready()&&remote==r;}
+    private boolean current(SpotifyAppRemote r,int op){return !closed&&op==operation&&ready()&&remote==r&&(voiceOp!=op||voiceDispatched||now()<voiceDeadline);}
     private void finishAuto(){autoStartup=false;openedForStartup=false;coldOpen=null;h.removeCallbacks(autoExpiry);if(!foreground){h.removeCallbacks(backgroundClose);h.postDelayed(backgroundClose,1000);}}
-    private int generation,operation;
+    private int generation,operation,voiceOp=-1;
+    private long voiceDeadline;
+    private boolean voiceDispatched;
+    private Consumer<String> voiceFeedback;
+    private final Runnable voiceExpiry=this::expireVoice;
+    private void expireVoice(){
+        if(voiceOp==operation&&!voiceDispatched){Consumer<String> reply=voiceFeedback;cancelVoice();if(reply!=null)reply.accept("Spotify: orden de voz vencida; repítela.");}
+        else if(voiceOp==operation){finishVoice("Spotify: solicitud enviada, sin confirmación de estado.");}
+    }
+    void cancelVoice(){if(voiceOp==operation){operation++;pending.clear();h.removeCallbacks(reconnect);manualInFlight=false;h.removeCallbacks(manualExpiry);}voiceOp=-1;voiceFeedback=null;voiceDispatched=false;h.removeCallbacks(voiceExpiry);}
+    private void beginVoice(Consumer<String> reply,int op){voiceOp=op;voiceDeadline=now()+8000;voiceDispatched=false;voiceFeedback=reply;h.removeCallbacks(voiceExpiry);h.postDelayed(voiceExpiry,8000);}
+    private void finishVoice(String msg){if(voiceOp!=operation)return;Consumer<String> reply=voiceFeedback;cancelVoice();if(reply!=null)reply.accept(msg);}
+    private void dispatchedVoice(int op){if(voiceOp==op){voiceDispatched=true;h.removeCallbacks(voiceExpiry);h.postDelayed(voiceExpiry,12000);}}
+
     private Runnable timeout;
     private boolean authorizing;
     private boolean manualInFlight;
@@ -64,8 +77,8 @@ final class RushSpotifyLocal {
     void authorize(Runnable after){disconnect();connect(true,()->{activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",true).apply();show("Spotify Local autorizado. No necesita dispositivo Connect.");if(after!=null)after.run();});}
     void authorize(){authorize(null);}
     void disable(){activity.getSharedPreferences("rush_startup_v1",0).edit().putBoolean("spotifyLocal",false).apply();disconnect();show("Spotify Local desactivado.");}
-    void cancelPlayback(){operation++;pending.clear();h.removeCallbacks(reconnect);h.removeCallbacks(manualExpiry);manualInFlight=false;finishAuto();}
-    private void submit(boolean automatic,Runnable task){if(closed||!enabled())return;if(pending.offer(task,automatic,now()))pump();}
+    void cancelPlayback(){cancelVoice();operation++;pending.clear();h.removeCallbacks(reconnect);h.removeCallbacks(manualExpiry);manualInFlight=false;finishAuto();}
+    private void submit(boolean automatic,Runnable task){if(closed||!enabled())return;if(pending.offer(task,automatic,now(),voiceOp==operation?Math.max(1,voiceDeadline-now()):automatic?90000L:45000L))pump();}
     private void pump(){if(closed||connecting||!pending.pending(now()))return;if(ready()){Runnable task=pending.take(now());if(task!=null)task.run();return;}if(!foreground&&!(autoWindow()&&openedForStartup)){show("Spotify Local pendiente hasta volver a Rush.");return;}connect(false,null);}
     private void failed(String message){
         boolean auth=authorizing;connecting=false;authorizing=false;authorizedAction=null;if(timeout!=null)h.removeCallbacks(timeout);generation++;show(message);
@@ -104,11 +117,13 @@ final class RushSpotifyLocal {
         h.removeCallbacks(autoExpiry);h.postDelayed(autoExpiry,90000);
         show("Spotify: iniciando conexión local automática.");start(true);
     }
-    private void stopped(String msg){show(msg);finishAuto();}
-    void start(boolean automatic){
+    private void stopped(String msg){show(msg);finishAuto();if(voiceOp==operation)finishVoice(msg);}
+    void start(boolean automatic){startInternal(automatic,null);}
+    void voiceStart(Consumer<String> reply){startInternal(false,reply);}
+    private void startInternal(boolean automatic,Consumer<String> reply){
         if(!enabled()||(automatic&&(manualInFlight||pending.pending(now())&&!pending.automatic())))return;
-        if(!automatic){finishAuto();markManual();}
-        final int op=++operation;
+        if(!automatic){cancelVoice();finishAuto();markManual();}
+        final int op=++operation;if(reply!=null)beginVoice(reply,op);
         submit(automatic,()->{
             if(op!=operation||!ready())return;
             SpotifyAppRemote r=remote;
@@ -147,7 +162,7 @@ final class RushSpotifyLocal {
             if(automatic&&RushSpotifyBootPolicy.playing(state.isPaused,track)){verifyPlayback(r,op,0,track,state.playbackPosition);return;}
             if(uri.isEmpty()&&track.isEmpty()){stopped("Spotify: no hay canción anterior ni favoritas accesibles. Configura una playlist de respaldo en Smart Start.");return;}
             show(uri.isEmpty()?"Spotify: reanudando última canción.":"Spotify: solicitando reproducción.");
-            CallResult<Empty> call=uri.isEmpty()?r.getPlayerApi().resume():r.getPlayerApi().play(uri);
+            dispatchedVoice(op);CallResult<Empty> call=uri.isEmpty()?r.getPlayerApi().resume():r.getPlayerApi().play(uri);
             call.setResultCallback(ok->h.post(()->{if(current(r,op)){if(!uri.isEmpty())web.localFavoritePlayed(uri);verifyPlayback(r,op,0,"",-1);}}))
                 .setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify rechazó reproducción: "+e.getClass().getSimpleName()+".");}));
         })).setErrorCallback(e->h.post(()->{if(current(r,op))stopped("Spotify: estado no disponible antes de reproducir.");}));
@@ -169,7 +184,7 @@ final class RushSpotifyLocal {
     }
     private void result(CallResult<Empty> call,String message){final int op=operation;final SpotifyAppRemote r=remote;call.setResultCallback(x->h.post(()->{if(current(r,op))show(message+" · solicitud aceptada por Spotify");})).setErrorCallback(e->h.post(()->{if(current(r,op))show("Spotify Local rechazó la orden: "+e.getClass().getSimpleName());}));}
     void command(String cmd){
-        if(!enabled())return;finishAuto();markManual();
+        if(!enabled())return;cancelVoice();finishAuto();markManual();
         int op=++operation;
         submit(false,()->{
             if(op!=operation||!ready())return;
@@ -182,7 +197,31 @@ final class RushSpotifyLocal {
             }
         });
     }
-    void seek(long millis){if(millis<0||!enabled())return;finishAuto();markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
+    void voiceCommand(String cmd,Consumer<String> reply){
+        if(!enabled())return;cancelVoice();finishAuto();markManual();int op=++operation;beginVoice(reply,op);
+        submit(false,()->{
+            SpotifyAppRemote r=remote;if(!current(r,op))return;
+            r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
+                if(!current(r,op))return;String before=state.track==null?"":state.track.uri;
+                CallResult<Empty> call;
+                switch(cmd){case "play":call=r.getPlayerApi().resume();break;case "pause":call=r.getPlayerApi().pause();break;case "next":call=r.getPlayerApi().skipNext();break;case "previous":call=r.getPlayerApi().skipPrevious();break;default:finishVoice("Spotify: orden no admitida.");return;}
+                dispatchedVoice(op);
+                call.setResultCallback(ok->h.post(()->{if(current(r,op))verifyVoice(r,op,cmd,before,0);})).setErrorCallback(e->h.post(()->{if(current(r,op))finishVoice("Spotify rechazó la orden de voz.");}));
+            })).setErrorCallback(e->h.post(()->{if(current(r,op))finishVoice("Spotify: no se pudo consultar el reproductor antes de la orden.");}));
+        });
+    }
+    private void verifyVoice(SpotifyAppRemote r,int op,String cmd,String before,int attempt){
+        if(!current(r,op))return;if(attempt>=4){finishVoice("Spotify aceptó la solicitud, pero no se confirmó el cambio.");return;}
+        h.postDelayed(()->{
+            if(!current(r,op))return;
+            r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
+                if(!current(r,op))return;String uri=state.track==null?"":state.track.uri;
+                boolean confirmed="play".equals(cmd)?!state.isPaused&&!uri.isEmpty():"pause".equals(cmd)?state.isPaused:!before.isEmpty()&&!uri.isEmpty()&&!before.equals(uri);
+                if(confirmed)finishVoice("Spotify: estado del reproductor confirmado.");else verifyVoice(r,op,cmd,before,attempt+1);
+            })).setErrorCallback(e->h.post(()->{if(current(r,op))verifyVoice(r,op,cmd,before,attempt+1);}));
+        },600);
+    }
+    void seek(long millis){if(millis<0||!enabled())return;cancelVoice();finishAuto();markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
     void disconnect(){generation++;metadataTicket++;h.removeCallbacks(metadataPoll);cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
     void close(){closed=true;disconnect();h.removeCallbacksAndMessages(null);}
 }

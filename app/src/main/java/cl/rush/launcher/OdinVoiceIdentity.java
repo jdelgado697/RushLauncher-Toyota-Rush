@@ -18,7 +18,19 @@ final class OdinVoiceIdentity {
     static boolean accepts(float[] a,float[] b){return similarity(a,b)>=THRESHOLD;}
     static boolean enoughSpeech(float[] samples){
         if(samples==null||samples.length<11200)return false;
-        int voiced=0;for(int p=0;p+320<=samples.length;p+=320){double sum=0;for(int j=p;j<p+320;j++)sum+=(double)samples[j]*samples[j];if(Math.sqrt(sum/320)>.009)voiced++;}
+        int voiced=0;
+        for(int p=0;p+320<=samples.length;p+=320){
+            double mean=0;for(int j=p;j<p+320;j++){if(!Float.isFinite(samples[j]))return false;mean+=samples[j];}mean/=320;
+            double energy=0,xy=0,xx=0;
+            for(int j=p;j<p+320;j++){double y=samples[j]-mean;energy+=y*y;
+                if(j>=p+2){double x=samples[j-1]-mean,z=samples[j-2]-mean;xy+=x*(y+z);xx+=x*x;}}
+            if(Math.sqrt(energy/320)<=.009||xx<=1e-12)continue;
+            // A single stable frequency obeys y[n]+y[n-2]=2*cos(w)*y[n-1].
+            // Reject nearly perfect recurrence; this is a heuristic, not biometric liveness.
+            double k=xy/xx,residual=0;
+            for(int j=p+2;j<p+320;j++){double e=(samples[j]-mean)+(samples[j-2]-mean)-k*(samples[j-1]-mean);residual+=e*e;}
+            if(residual/energy>1e-5)voiced++;
+        }
         return voiced>=25;
     }
 }

@@ -436,12 +436,13 @@ final class SpotifyConnectClient {
         }
         startupState("Actualiza la lista y elige un dispositivo disponible.",null);
     }
-    private volatile int startupGeneration=0;
+    private volatile int startupGeneration=0,voiceFavoriteGeneration=-1;
     private volatile String startupLastStatus="";
     String startupHealth(){return startupBusy?"Consultando Spotify":startupLastStatus.isEmpty()?"Sin prueba de arranque":startupLastStatus;}
-    void cancelStartup(){startupGeneration++;startupDeadline=0;}
+    void cancelStartup(){startupGeneration++;startupDeadline=0;voiceFavoriteGeneration=-1;}
     private void beginStartup(boolean automatic){cancelStartup();startupDeadline=android.os.SystemClock.elapsedRealtime()+120000L;int generation=startupGeneration;if(automatic){startupState("Esperando a que Spotify esté disponible…",null);main.postDelayed(()->playRandomTopAtStart(generation,0,true),2500L);}else playRandomTopAtStart(generation,0,false);}
     void playRandomTopAtStart(){beginStartup(false);}
+    void voiceFavorite(){cancelVoice();cancelStartup();int generation=startupGeneration;voiceFavoriteGeneration=generation;startupDeadline=android.os.SystemClock.elapsedRealtime()+8000L;main.postDelayed(()->{if(voiceFavoriteGeneration==generation&&startupGeneration==generation){cancelStartup();emitVoice("Spotify: la orden de favoritas venció o no pudo confirmarse.");}},8000L);playRandomTopAtStart(generation,0,false);}
     void playAutomaticStartup(boolean wake){beginStartup(true);}
     private boolean startupCurrent(int generation){return !destroyed&&generation==startupGeneration&&startupDeadline>0&&android.os.SystemClock.elapsedRealtime()<startupDeadline;}
     private void retryStartup(int generation,int attempt,boolean wake,String reason){
@@ -488,8 +489,9 @@ final class SpotifyConnectClient {
                 sentPlay=true;
                 ApiResponse play=spotifyRequest("PUT",PLAYER+"/play?device_id="+enc(target),body.toString());
                 if(play.code==204||play.code==202){
+                    if(voiceFavoriteGeneration==generation&&startupCurrent(generation)){voiceFavoriteGeneration=-1;emitVoice("Spotify aceptó la solicitud de favoritas; reproducción aún no verificada.");}
                     prefs.edit().putString("startup_last_track",tracks.get(0)).commit();
-                    startupState("Spotify inició una selección aleatoria de tus favoritas en "+prefs.getString("startup_device_name","el vehículo")+".",null);
+                    startupState("Spotify aceptó una selección aleatoria de tus favoritas para "+prefs.getString("startup_device_name","el vehículo")+".",null);
                     main.postDelayed(()->refreshPlayback(true),900);
                 }else startupState("Spotify no inició la música (HTTP "+play.code+"). Comprueba Premium y el dispositivo elegido.",null);
             }catch(Exception e){if(!sentPlay)retryStartup(generation,attempt,wake,"Spotify sin conexión");else startupState("Resultado de reproducción no confirmado; no se repetirá automáticamente.",null);}
@@ -608,8 +610,12 @@ final class SpotifyConnectClient {
         });
     }
     boolean voiceTargetConfigured(){return !prefs.getString("startup_device","").isEmpty()&&!prefs.getString("refresh_encrypted","").isEmpty();}
+    private final java.util.concurrent.atomic.AtomicInteger voiceGeneration=new java.util.concurrent.atomic.AtomicInteger();
+    void cancelVoice(){voiceGeneration.incrementAndGet();if(voiceFavoriteGeneration==startupGeneration)cancelStartup();}
+    private boolean validVoice(int ticket,long deadline){return !destroyed&&voiceGeneration.get()==ticket&&android.os.SystemClock.elapsedRealtime()<deadline;}
+    private void emitVoice(int ticket,String message){main.post(()->{if(!destroyed&&voiceGeneration.get()==ticket)emitVoice(message);});}
     void voiceCommand(String command){
-        cancelStartup();
+        cancelStartup();final int ticket=voiceGeneration.incrementAndGet();final long deadline=android.os.SystemClock.elapsedRealtime()+8000;
         String device=prefs.getString("startup_device","");
         if(device.isEmpty()||prefs.getString("refresh_encrypted","").isEmpty()){
             emitVoice("Selecciona el dispositivo Spotify del vehículo en Smart Start.");return;
@@ -618,15 +624,16 @@ final class SpotifyConnectClient {
         if(System.currentTimeMillis()<waitUntil){emitVoice("Spotify limitó temporalmente las solicitudes.");return;}
         worker.execute(()->{
             try{
-                if(destroyed||!device.equals(prefs.getString("startup_device","")))return;
+                if(!validVoice(ticket,deadline)){emitVoice(ticket,"Spotify: orden de voz vencida.");return;}if(!device.equals(prefs.getString("startup_device","")))return;
                 JSONArray devices=availableStartupDevices();boolean present=false;
                 for(int i=0;i<devices.length();i++)if(device.equals(devices.getJSONObject(i).optString("id")))present=true;
-                if(!present){emitVoice("Dispositivo Spotify del vehículo no disponible.");return;}
+                if(!validVoice(ticket,deadline)){emitVoice(ticket,"Spotify: orden de voz vencida.");return;}
+                if(!present){emitVoice(ticket,"Dispositivo Spotify del vehículo no disponible.");return;}
                 String verb=("next".equals(command)||"previous".equals(command))?"POST":"PUT";
                 ApiResponse result=spotifyRequest(verb,PLAYER+"/"+command+"?device_id="+enc(device));
-                if(result.code==204||result.code==202){emitVoice("Comando Spotify ejecutado.");main.postDelayed(()->refreshPlayback(true),750);}
-                else emitVoice("Spotify no ejecutó el comando (HTTP "+result.code+").");
-            }catch(Exception ex){emitVoice("No se pudo confirmar el comando Spotify.");}
+                if(result.code==204||result.code==202){emitVoice(ticket,"Spotify aceptó la solicitud; el cambio aún no está verificado.");main.postDelayed(()->refreshPlayback(true),750);}
+                else emitVoice(ticket,"Spotify no ejecutó el comando (HTTP "+result.code+").");
+            }catch(Exception ex){emitVoice(ticket,"No se pudo confirmar el comando Spotify.");}
         });
     }
     private void emitVoice(String message){
@@ -634,7 +641,7 @@ final class SpotifyConnectClient {
         emit("rushVoiceSpotifyResult",o);
     }
     void command(String command) {
-        cancelStartup();
+        cancelVoice();cancelStartup();
         if (prefs.getString("refresh_encrypted", "").isEmpty()) {
             status("Primero vincula Spotify para activar los controles");
             return;

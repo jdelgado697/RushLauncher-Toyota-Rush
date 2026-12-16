@@ -10,9 +10,10 @@ function status(msg){
  msg=String(msg||'').slice(0,280);
  if(window.RushCockpitHealth)window.RushCockpitHealth.voice(msg);
  if(msg.indexOf('Etapa: ')===0){if($('odinStage'))$('odinStage').textContent=msg;return}
- if(msg.indexOf('Transcripción: ')===0){if($('odinTranscript'))$('odinTranscript').textContent=msg;return}
+ if(msg.indexOf('Transcripción: ')===0){if($('odinTranscript'))$('odinTranscript').textContent=msg;[['odinHeard','Escuché: pendiente'],['odinCommand','Comando: pendiente'],['odinResult','Resultado: pendiente'],['odinConfidence','Confianza: pendiente'],['odinStage','Etapa: verificando frase']].forEach(function(x){if($(x[0]))$(x[0]).textContent=x[1]});return}
  if(msg.indexOf('IA protegida: ')===0){if($('odinProtectedCloudStatus'))$('odinProtectedCloudStatus').textContent=msg;return}
  if(msg.indexOf('Brain: ')===0){if($('odinBrainStatus'))$('odinBrainStatus').textContent=msg;return}
+ if(msg.indexOf('Micrófono filtrado: ')===0){if($('odinFilteredLevel'))$('odinFilteredLevel').textContent=msg;return}
  if(msg.indexOf('Micrófono: ')===0){if($('odinMicLevel'))$('odinMicLevel').textContent=msg;return}
  if(msg.indexOf('Entrada: ')===0){if($('odinAudioInput'))$('odinAudioInput').textContent=msg;return}
  if(msg.indexOf('Audio: ')===0){if($('odinAudioRoute'))$('odinAudioRoute').textContent=msg;return}
@@ -37,13 +38,14 @@ function freshFix(){return lastFix&&performance.now()-lastFix.at<6000&&((lastFix
 function stop(){try{return R&&typeof R.voiceIsStopped==='function'&&R.voiceIsStopped()}catch(e){return false}}
 function place(kind){try{return JSON.parse(R.voicePlace(kind)||'null')}catch(e){return null}}
 function places(){var home=place('home'),work=place('work');$('rushVoicePlaces').textContent='Casa: '+(home?'guardada':'sin configurar')+' · Trabajo: '+(work?'guardado':'sin configurar')}
-function respond(msg){
+function respond(msg,token){
  status('Resultado: '+msg);
  var active=window.RushHomeNavigation&&window.RushHomeNavigation.isActive();
- if(R&&typeof R.voiceRead==='function')R.voiceRead(msg.slice(0,280));
+ if(token){if(R&&typeof R.voiceReadFor==='function')R.voiceReadFor(token,msg.slice(0,280));}else if(R&&typeof R.voiceRead==='function')R.voiceRead(msg.slice(0,280));
 }
 function format(n,d,unit){return typeof n==='number'&&Number.isFinite(n)?n.toFixed(d)+' '+unit:'sin lectura'}
-window.rushVoiceAction=function(action){
+window.rushVoiceAction=function(action,token){
+ var reply=function(msg){respond(msg,token)};
  if(typeof action==='string'&&action.startsWith('destination:')){
   if(!stop()){status('Estaciona para buscar y confirmar el destino.');return}
   var q=action.slice(12);
@@ -54,23 +56,23 @@ window.rushVoiceAction=function(action){
  switch(action){
  case 'night':case 'day':case 'auto':case 'amoled':
   var theme=action==='amoled'?'amoled':action==='night'?'dark':action==='day'?'light':'auto',b=document.querySelector('[data-theme-choice="'+theme+'"]');
-  if(!b){respond('No se encontró el selector de apariencia.');return}b.click();respond('Apariencia '+(action==='amoled'?'AMOLED':action==='night'?'noche':action==='day'?'día':'automática'));return;
+  if(!b){reply('No se encontró el selector de apariencia.');return}b.click();reply('Apariencia '+(action==='amoled'?'AMOLED':action==='night'?'noche':action==='day'?'día':'automática'));return;
  case 'nowplaying':
-  var current=window.RushCockpitMedia&&window.RushCockpitMedia.nowPlaying();respond(current||'No hay una canción local confirmada recientemente.');return;
+  var current=window.RushCockpitMedia&&window.RushCockpitMedia.nowPlaying();reply(current||'No hay una canción local confirmada recientemente.');return;
  case 'openmap':
-  if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('');respond('Mapa abierto.');}else respond('Mapa no disponible.');return;
+  if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('');reply('Mapa abierto.');}else reply('Mapa no disponible.');return;
  case 'health':
-  if(!guardian||performance.now()-guardianAt>15000||!guardian.fresh){respond('Sin datos OBD recientes. No se puede evaluar el vehículo.');return}
+  if(!guardian||performance.now()-guardianAt>15000||!guardian.fresh){reply('Sin datos OBD recientes. No se puede evaluar el vehículo.');return}
   var alerts=Array.isArray(guardian.alerts)?guardian.alerts:[];
-  respond('Refrigerante: '+format(guardian.temperature,0,'grados')+'. Voltaje ELM: '+format(guardian.voltage,1,'voltios')+'. '+(alerts.length?alerts[0]: 'Sin avisos activos en lecturas disponibles.'));return;
+  reply('Refrigerante: '+format(guardian.temperature,0,'grados')+'. Voltaje ELM: '+format(guardian.voltage,1,'voltios')+'. '+(alerts.length?alerts[0]: 'Sin avisos activos en lecturas disponibles.'));return;
  case 'eta':
-   respond(window.RushHomeNavigation&&window.RushHomeNavigation.etaMessage?window.RushHomeNavigation.etaMessage():'Sin estimación de llegada disponible.');return;
+   reply(window.RushHomeNavigation&&window.RushHomeNavigation.etaMessage?window.RushHomeNavigation.etaMessage():'Sin estimación de llegada disponible.');return;
   case 'range':
-  respond(window.RushVehiclePro?window.RushVehiclePro.rangeMessage():'Autonomía sin datos recientes.');return;
+  reply(window.RushVehiclePro?window.RushVehiclePro.rangeMessage():'Autonomía sin datos recientes.');return;
  case 'trip':
-  if(!trip||performance.now()-tripAt>15000||!trip.active){respond('Sin viaje automático activo.');return}
+  if(!trip||performance.now()-tripAt>15000||!trip.active){reply('Sin viaje automático activo.');return}
   var t=trip.active,l=Number(t.liters||0),ok=Number(t.fuelSeconds)>0;
-  respond('Viaje: '+format(t.km,1,'kilómetros')+'. '+(ok?'Combustible registrado: '+format(l,2,'litros')+(l>.001?', rendimiento parcial '+format(t.fuelKm/l,1,'kilómetros por litro'):'')+(t.estimated?', incluye estimación':''):'Sin lectura de combustible'));return;
+  reply('Viaje: '+format(t.km,1,'kilómetros')+'. '+(ok?'Combustible registrado: '+format(l,2,'litros')+(l>.001?', rendimiento parcial '+format(t.fuelKm/l,1,'kilómetros por litro'):'')+(t.estimated?', incluye estimación':''):'Sin lectura de combustible'));return;
  case 'home':case 'work':
   if(!stop()||!freshFix()){status('Estaciona y espera GPS reciente.');return}
   var saved=place(action);if(!saved){status('Guarda primero la ubicación de '+(action==='home'?'Casa':'Trabajo')+' en Ajustes.');return}
@@ -84,7 +86,7 @@ window.rushVoiceAction=function(action){
   if(window.rushOpenEmbeddedMap){window.rushOpenEmbeddedMap('estación de servicio');status('Selecciona un resultado de estación de servicio estando estacionado.');}return;
  case 'cancelroute':
   if(stop()&&window.confirm('¿Finalizar la ruta?')&&stop()&&window.RushHomeNavigation){window.RushHomeNavigation.clearRoute();status('Ruta finalizada.');}return;
- case 'help':respond('Te escucho. Puedes decir baja el volumen, abre Spotify, modo noche, modo AMOLED, qué canción está sonando, estado del vehículo o busca destino seguido del lugar.');return;
+ case 'help':reply('Te escucho. Puedes decir baja el volumen, abre Spotify, modo noche, modo AMOLED, qué canción está sonando, estado del vehículo o busca destino seguido del lugar.');return;
  default:status('Comando no admitido.');
  }
 };
