@@ -84,23 +84,42 @@ final class OfflineChileTiles {
         }
     }
     org.json.JSONArray searchPlaces(String query,double lat,double lon){
+        return searchPlaces(query,lat,lon,()->true,false);
+    }
+    org.json.JSONArray searchPlaces(String query,double lat,double lon,java.util.function.BooleanSupplier current){return searchPlaces(query,lat,lon,current,true);}
+    private org.json.JSONArray searchPlaces(String query,double lat,double lon,java.util.function.BooleanSupplier current,boolean includeStreets){
         org.json.JSONArray items=new org.json.JSONArray();
-        if(query==null||query.trim().length()<3||query.length()>100)return items;
-        // No wait on the renderer, map extraction or a tile query. A separate read-only
-        // connection is closed after the bounded settlement lookup.
-        if(!ready)return items;
+        if(query==null||query.trim().length()<3||query.length()>100||!ready||!current.getAsBoolean())return items;
         String needle=OfflinePlaceRank.normalize(query);if(needle.length()<3)return items;
         boolean bias=OfflinePlaceRank.chile(lat,lon);
         OfflinePlaceRank.Top top=new OfflinePlaceRank.Top(5);
-        try(SQLiteDatabase searchDb=SQLiteDatabase.openDatabase(new File(context.getFilesDir(),"chile_offline_4208.db").getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS);
-            Cursor rows=searchDb.rawQuery("SELECT lon,lat,kind,name FROM places",null)){
-            while(rows.moveToNext()){
-                String name=rows.getString(3);if(name==null)continue;
-                int match=OfflinePlaceRank.match(needle,OfflinePlaceRank.normalize(name));if(match<0)continue;
-                double x=rows.getDouble(0),y=rows.getDouble(1);
-                if(!OfflinePlaceRank.chile(y,x))continue;
-                double distance=bias?OfflinePlaceRank.km(lat,lon,y,x):0;
-                top.offer(new OfflinePlaceRank.Hit(name,y,x,rows.getInt(2),match,distance));
+        OfflineStreetSearch.Query streetQuery=new OfflineStreetSearch.Query(query);
+        OfflineStreetSearch.Anchor anchor=null;boolean ambiguous=false;
+        // Independent read-only connection: never wait on render or map extraction.
+        try(SQLiteDatabase searchDb=SQLiteDatabase.openDatabase(new File(context.getFilesDir(),"chile_offline_4208.db").getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS)){
+            try(Cursor rows=searchDb.rawQuery("SELECT lon,lat,kind,name FROM places",null)){
+                int scanned=0;
+                while(rows.moveToNext()){
+                    if((++scanned&127)==0&&!current.getAsBoolean())return items;
+                    String name=rows.getString(3);if(name==null)continue;
+                    double x=rows.getDouble(0),y=rows.getDouble(1);int kind=rows.getInt(2);
+                    if(!OfflinePlaceRank.chile(y,x))continue;
+                    double distance=bias?OfflinePlaceRank.km(lat,lon,y,x):0;
+                    String normalized=OfflinePlaceRank.normalize(name);
+                    int match=OfflinePlaceRank.match(needle,normalized);
+                    if(match>=0)top.offer(new OfflinePlaceRank.Hit(name,y,x,kind,match,distance));
+                    if(!includeStreets||kind>4)continue;
+                    String street="";
+                    if(!streetQuery.city.isEmpty()){
+                        if(normalized.equals(streetQuery.city))street=streetQuery.stem;
+                    }else street=OfflineStreetSearch.suffixNormalized(streetQuery.stem,normalized);
+                    if(street.isEmpty())continue;
+                    OfflineStreetSearch.Anchor candidate=new OfflineStreetSearch.Anchor(name,street,y,x,kind,distance);
+                    if(!bias&&anchor!=null&&normalized.equals(OfflinePlaceRank.normalize(anchor.name))&&OfflinePlaceRank.km(anchor.lat,anchor.lon,y,x)>15)ambiguous=true;
+                    OfflineStreetSearch.Anchor chosen=OfflineStreetSearch.anchor(anchor,candidate);
+                    if(anchor!=null&&chosen==candidate&&!normalized.equals(OfflinePlaceRank.normalize(anchor.name)))ambiguous=false;
+                    anchor=chosen;
+                }
             }
             for(OfflinePlaceRank.Hit h:top.sorted()){
                 org.json.JSONObject item=new org.json.JSONObject();
@@ -109,8 +128,64 @@ final class OfflineChileTiles {
                 item.put("detail","Población OSM offline"+(bias?" · "+Math.round(h.km)+" km en línea recta":""));
                 items.put(item);
             }
+            if(!includeStreets||!current.getAsBoolean())return items;
+            // Explicit city must match a real settlement, otherwise don't silently look near GPS.
+            if(!ambiguous&&anchor!=null)
+                appendStreetResults(searchDb,items,anchor.street,anchor.lat,anchor.lon,anchor.name,OfflineStreetSearch.CITY_RADIUS_KM,current);
+            else if(anchor==null&&streetQuery.city.isEmpty()&&bias)
+                appendStreetResults(searchDb,items,streetQuery.stem,lat,lon,"",OfflineStreetSearch.LOCAL_RADIUS_KM,current);
         }catch(Exception ignored){}
         return items;
+    }
+    private void appendStreetResults(SQLiteDatabase searchDb,org.json.JSONArray items,String text,double lat,double lon,String city,double radius,java.util.function.BooleanSupplier current)throws Exception{
+        if(text==null||text.length()<3||!current.getAsBoolean())return;
+        long deadline=android.os.SystemClock.elapsedRealtime()+1100L;
+        OfflineStreetSearch.Candidates candidates=new OfflineStreetSearch.Candidates();
+        OfflineStreetSearch.Matcher matcher=new OfflineStreetSearch.Matcher(text);
+        if(!matcher.valid)return;
+        java.util.HashMap<String,Integer> matchCache=new java.util.HashMap<>();
+        // First search the immediate neighborhood, expand only if budget permits.
+        for(double range:new double[]{Math.min(3,radius),radius}){
+            double[] box=OfflineStreetSearch.bounds(lat,lon,range);
+            String[] args={Double.toString(box[0]),Double.toString(box[1]),Double.toString(box[2]),Double.toString(box[3])};
+            try(Cursor rows=searchDb.rawQuery(OfflineStreetSearch.NEARBY_SQL,args)){
+                int scanned=0;
+                while(rows.moveToNext()){
+                    if((++scanned&63)==0&&(!current.getAsBoolean()||android.os.SystemClock.elapsedRealtime()>deadline))break;
+                    String name=rows.getString(1);Integer cached=matchCache.get(name);int rank=cached==null?matcher.match(name):cached;
+                    if(cached==null&&matchCache.size()<4000)matchCache.put(name,rank);
+                    if(rank<0)continue;
+                    double lower=OfflineStreetSearch.lowerBound(lat,lon,rows.getDouble(2),rows.getDouble(3),rows.getDouble(4),rows.getDouble(5));
+                    if(lower<=radius)candidates.add(new OfflineStreetSearch.Candidate(rows.getLong(0),name,rank,lower));
+                }
+            }
+            if(!current.getAsBoolean()||android.os.SystemClock.elapsedRealtime()>deadline||candidates.hasExact())break;
+        }
+        // Fetch geometry only for the small set of plausible names, not every road in the box.
+        java.util.Map<String,OfflineStreetSearch.Point> points=new java.util.HashMap<>();
+        java.util.Map<String,OfflineStreetSearch.Candidate> names=new java.util.HashMap<>();
+        for(OfflineStreetSearch.Candidate candidate:candidates.sorted()){
+            if(!current.getAsBoolean())return;
+            if(android.os.SystemClock.elapsedRealtime()>deadline+450L)break;
+            try(Cursor row=searchDb.rawQuery("SELECT geom FROM roads WHERE id=?",new String[]{Long.toString(candidate.id)})){
+                if(!row.moveToFirst())continue;byte[] geom=row.getBlob(0);if(geom==null||geom.length<2)continue;
+                OfflineStreetSearch.Point point=OfflineStreetSearch.nearest(decompress(geom),lat,lon);
+                if(point==null||point.km>radius)continue;
+                String key=OfflineStreetSearch.key(candidate.name);
+                OfflineStreetSearch.Point old=points.get(key);
+                if(old==null||point.km<old.km){points.put(key,point);names.put(key,candidate);}
+            }
+        }
+        java.util.ArrayList<String> keys=new java.util.ArrayList<>(points.keySet());
+        keys.sort((a,b)->{int order=Integer.compare(names.get(a).match,names.get(b).match);return order!=0?order:Double.compare(points.get(a).km,points.get(b).km);});
+        for(String key:keys.subList(0,Math.min(5,keys.size()))){
+            OfflineStreetSearch.Point point=points.get(key);String name=names.get(key).name;
+            org.json.JSONObject item=new org.json.JSONObject();
+            item.put("lat",point.lat);item.put("lon",point.lon);item.put("name",name);item.put("street",name);
+            item.put("source","OSM offline");item.put("precision","street");item.put("houseNumber","");
+            item.put("detail",(city.isEmpty()?"Tramo cerca del GPS":"Tramo cerca de "+city)+" · sin numeración confirmada");
+            items.put(item);
+        }
     }
     private static int color(String s){return Color.parseColor(s);}
     private static double mercatorY(double lat){

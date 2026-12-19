@@ -11,7 +11,12 @@ final class SearchAddressPolicy{
   String number="",street="",locality="";
   Parts(String raw){
    String q=raw==null?"":raw.trim();Matcher m=NUMBER.matcher(q);int start=-1,end=-1;
-   while(m.find()){number=m.group(1).toLowerCase(Locale.ROOT);start=m.start(1);end=m.end(1);}
+   while(m.find()){
+    String before=norm(q.substring(0,m.start(1))),after=norm(q.substring(m.end(1)));
+    // Numbers belonging to date-named streets or road refs are not civic numbers.
+    if(before.isEmpty()||before.matches(".*(?:^| )(?:ruta|carretera|calle|avenida|pasaje|pje)$")||after.matches("^de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?: .*|$)"))continue;
+    number=m.group(1).toLowerCase(Locale.ROOT);start=m.start(1);end=m.end(1);
+   }
    if(start>=0){street=norm(q.substring(0,start));locality=norm(q.substring(end));}
   }
  }
@@ -44,6 +49,7 @@ final class SearchAddressPolicy{
  // 3: incomplete or mismatched. Never treat a matching number alone as exact.
  static int rank(String q,String name,String detail,String street,String locality,String number,String precision){
   Parts p=new Parts(q);
+  if("street".equals(precision))return covers(words(p.number.isEmpty()?q:p.street,true),words(street+" "+detail,true))?2:3;
   if(!p.number.isEmpty()){
    List<String> wanted=words(p.street,true),actual=words(street,true),place=words(p.locality,false),provided=words(locality,false);
    boolean n=matchesNumber(q,number),s=covers(wanted,actual)&&covers(actual,wanted),l=place.isEmpty()||covers(place,provided);

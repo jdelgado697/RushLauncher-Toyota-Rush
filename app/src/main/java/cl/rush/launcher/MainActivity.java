@@ -2065,11 +2065,11 @@ public class MainActivity extends Activity implements LocationListener {
             JSONArray local=new JSONArray(),online=new JSONArray();boolean responded=false;
             try{
                 // Query the ready local database before HTTP, not after a slow or failed provider.
-                if(offlineChile!=null)local=offlineChile.searchPlaces(q,lat,lon);
+                if(offlineChile!=null)local=offlineChile.searchPlaces(q,lat,lon,()->homeSearchCurrent(requestId));
                 if(!homeSearchCurrent(requestId))return;
-                if(local.length()>0)homeSearchReply(callback,q,requestId,local,true,true,"Poblaciones offline · buscando más coincidencias");
+                if(local.length()>0)homeSearchReply(callback,q,requestId,local,true,true,"Lugares y calles offline · buscando más coincidencias");
                 if(!searchNetworkAvailable()){
-                    homeSearchReply(callback,q,requestId,local,true,false,local.length()>0?"Poblaciones offline":offlineChile!=null&&offlineChile.ready()?"Sin resultados offline. Para calles y comercios, conecta internet.":"Mapa offline aún preparándose. Intenta de nuevo.");
+                    homeSearchReply(callback,q,requestId,local,true,false,local.length()>0?"Mapa offline · calles sin números confirmados":offlineChile!=null&&offlineChile.ready()?"Sin coincidencias offline en esta zona. Para números exactos y comercios, conecta internet.":"Mapa offline aún preparándose. Intenta de nuevo.");
                     return;
                 }
                 if(!reserveHomeSearch(requestId))return;
@@ -2096,7 +2096,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(!homeSearchCurrent(requestId))return;
                 JSONArray all=mergeSearchRows(online,local,q);
                 boolean onlyLocal=online.length()==0&&local.length()>0;
-                String message=all.length()>0?(onlyLocal?"Poblaciones offline; comprueba la dirección.":"Selecciona un destino"):(responded?"Sin coincidencias. Prueba el nombre completo, calle y comuna.":"Los proveedores no respondieron. Comprueba internet o TomTom y pulsa Buscar.");
+                String message=all.length()>0?(onlyLocal?"Mapa offline; comprueba el tramo antes de navegar.":"Selecciona un destino"):(responded?"Sin coincidencias. Prueba el nombre completo, calle y comuna.":"Los proveedores no respondieron. Comprueba internet o TomTom y pulsa Buscar.");
                 homeSearchReply(callback,q,requestId,all,onlyLocal,false,message);
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
             catch(Exception e){homeSearchReply(callback,q,requestId,local,local.length()>0,false,"Búsqueda no disponible. Pulsa Buscar para reintentar.");}

@@ -490,21 +490,21 @@ function addResults(items,caption){
   btn.addEventListener('click',function(){
    if(!searchAllowed())return;
    if(!stopped()&&!passenger)return;
-   if(searchPolicy.rank(item,query.value)>0&&query.value.trim()){
+   if(searchPolicy.isStreet(item)||searchPolicy.rank(item,query.value)>0&&query.value.trim()){
     if(!window.confirm(precision+'. ¿Usar este punto igualmente? Comprueba la dirección antes de salir.'))return;
    }
    if(item.intelligent&&!window.confirm('¿Calcular ruta hacia '+String(item.name||'Destino')+'?'))return;
    if(!searchAllowed())return;
    if(addStop){
     if(!stopped()||!route||routeBusy)return;
-    var queued=stopQueue.add({lat:lat,lon:lon,name:String(item.name||'Destino')},destination);
+    var queued=stopQueue.add({lat:lat,lon:lon,name:searchPolicy.destinationName(item)},destination);
     if(!queued){searchFeedback('Parada duplicada, inválida o límite de cinco alcanzado.');return}
     dismissSearch();refreshNextStop();
     showStatus('Parada añadida: '+queued.name+' · '+stopQueue.count()+' pendientes.',true);return;
    }
    cancelSearchWork();++searchSeq;searchOpen=false;queueMode=false;
    clearResults();
-   query.value=String(item.name||'Destino').slice(0,100);
+   query.value=searchPolicy.destinationName(item);
    query.blur();
    if(item.source!=='TomTom')remember({name:query.value,detail:item.detail||'',lat:lat,lon:lon,street:item.street,locality:item.locality,houseNumber:item.houseNumber,precision:item.precision,source:item.source});
    selectDestination(lat,lon,query.value,true);
@@ -574,7 +574,7 @@ function receiveSearch(reply,explicit){
  searchRows=searchPolicy.rankedMerge(localSuggestions(q),items.length?items:searchRows,bias(),q);
  if(!partial)searchCache.request=null;
  if(searchRows.length){
-  var caption=partial?'Coincidencias disponibles · buscando más…':reply.offline?'Poblaciones offline y lugares guardados':items.length?'Coincidencias · distancia desde GPS':'Resultados guardados · '+(reply.message||'sin más coincidencias');
+  var caption=partial?'Coincidencias disponibles · buscando más…':reply.offline?'Lugares y calles del mapa offline':items.length?'Coincidencias · distancia desde GPS':'Resultados guardados · '+(reply.message||'sin más coincidencias');
   addResults(searchRows,caption);
   if(explicit&&!partial)showStatus('Selecciona el destino para calcular la ruta',true);
  }else if(!partial)searchFeedback(reply.message||'Sin coincidencias. Agrega número, comuna o ciudad.');
