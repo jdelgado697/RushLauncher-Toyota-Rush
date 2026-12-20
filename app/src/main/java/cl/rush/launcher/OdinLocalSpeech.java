@@ -34,6 +34,9 @@ final class OdinLocalSpeech {
     private volatile Model model;
     boolean modelReady(){return model!=null;}
     private boolean preferNative;
+    private volatile boolean routeBlocked;
+    boolean routeBlocked(){return routeBlocked;}
+    void clearRouteBlock(){routeBlocked=false;}
     private final OdinSpeakerEngine speaker=new OdinSpeakerEngine();
     private final OdinVoxLock isolation=new OdinVoxLock();
     private volatile boolean isolationRequired;
@@ -208,7 +211,7 @@ final class OdinLocalSpeech {
                 error=true;
                 if(isolationRequired&&(e instanceof FilterFailure||!isolation.ready())){
                     invalidateIsolation();h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Aislamiento: error de VoxLock; vuelve a preparar o detén aislamiento. No se envía audio sin filtrar.");});
-                }else if(e instanceof OdinMediaMic.RouteFailure){h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Audio: Hi-Fi bloqueó una ruta de llamada; revisa Bluetooth o la radio.");});}
+                }else if(e instanceof OdinMediaMic.RouteFailure){routeBlocked=true;h.post(()->{if(!closed&&ticket==generation.get())diagnostic.accept("Audio: Hi-Fi bloqueó entrada no verificada o frecuencia incompatible con música.");});}
             }
         }
         finally{

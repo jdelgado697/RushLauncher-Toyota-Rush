@@ -40,11 +40,13 @@ final class OdinRealtime {
     private volatile WebSocket ws;
     private volatile AudioRecord recorder;
     private volatile AudioTrack player;
+    private int playbackRate=48000;
+    private OdinStereoPcm stereo;
     private volatile boolean closed,streaming;
     private volatile String outputItem;
     private volatile long outputStart,outputFrames;
     private volatile String activeResponseId="",blockedResponseId="";
-    private boolean responseActive,followupRequested;private volatile long responseProgress;private long turnProgress;
+    private volatile boolean responseActive;private boolean followupRequested;private volatile long responseProgress;private long turnProgress;
     private volatile AcousticEchoCanceler aec;
     private volatile NoiseSuppressor ns;
     private final AtomicInteger epoch=new AtomicInteger();
@@ -137,47 +139,90 @@ final class OdinRealtime {
     private void completeCall(String value){String id=pendingCall;pendingCall=null;h.removeCallbacks(callTimeout);if(id!=null)sendOutput(id,value);}
     private void sendOutput(String id,String value){if(!send(obj("type","conversation.item.create","item",obj("type","function_call_output","call_id",id,"output",value)))){fail("IA protegida: no se pudo devolver consulta.");return;}followupRequested=true;maybeFollowup();}
     private void maybeFollowup(){if(!closed&&followupRequested&&!responseActive&&pendingCall==null){followupRequested=false;if(!send(obj("type","response.create"))){fail("IA protegida: no se pudo solicitar respuesta.");return;}responseActive=true;responseProgress=SystemClock.elapsedRealtime();}}
+    /** Called with playbackLock held. No AudioTrack exists during connection or mic capture. */
+    private AudioTrack openPlayer(){
+        AudioManager audio=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
+        if(OdinVoiceProfile.hiFi(context)&&OdinMediaMic.callMode(audio))throw new IllegalStateException("call route");
+        int rate=OdinStereoPcm.preferredRate(audio==null?null:audio.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE));
+        int out=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
+        if(out<=0&&rate!=48000){rate=48000;out=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);}
+        if(out<=0)throw new IllegalStateException("stereo unavailable");
+        AudioTrack track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(out,rate*4/10)).setTransferMode(AudioTrack.MODE_STREAM).build();
+        try{
+            if(track.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException("stereo not initialized");
+            playbackRate=rate;stereo=new OdinStereoPcm(rate);protectedWritten=0;track.play();player=track;return track;
+        }catch(RuntimeException e){try{track.release();}catch(RuntimeException ignored){}throw e;}
+    }
+    private void releasePlayer(){
+        AudioTrack p=player;player=null;protectedWritten=0;
+        if(stereo!=null){stereo.reset();stereo=null;}
+        if(p!=null){
+            try{p.pause();p.flush();}catch(RuntimeException ignored){}
+            try{p.release();}catch(RuntimeException ignored){}
+        }
+    }
     private void startAudio() throws java.io.IOException {
-        int out=AudioTrack.getMinBufferSize(RATE,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
-        if(out<=0)throw new IllegalStateException();
-        player=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(out,4800)).setTransferMode(AudioTrack.MODE_STREAM).build();
-        if(player.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException();
-        player.play();streaming=true;
+        streaming=true;
         new Thread(()->{
-            int stamp=epoch.get();long written=0;
+            int stamp=epoch.get();boolean reported=false;
             try{
                 while(!closed){
-                    AudioChunk chunk;synchronized(playbackLock){chunk=output.poll();writerBusy=chunk!=null;}AudioTrack p=player;if(p==null)break;
-                    byte[] bytes=chunk==null?null:chunk.bytes;
-                    int now=epoch.get();if(now!=stamp){stamp=now;written=0;}
-                    if(bytes==null){
-                        writerBusy=false;
-                        if(written>Integer.toUnsignedLong(p.getPlaybackHeadPosition()))musicMix.hold();else musicMix.finish();
-                        Thread.sleep(20);continue;
+                    AudioChunk chunk;byte[] bytes=null;
+                    synchronized(playbackLock){
+                        if(closed)break;
+                        int now=epoch.get();if(now!=stamp){stamp=now;releasePlayer();reported=false;}
+                        chunk=output.poll();writerBusy=chunk!=null;
+                        if(chunk!=null&&chunk.epoch==stamp){
+                            if(player==null){openPlayer();reported=false;}
+                            bytes=stereo.convert(chunk.bytes);
+                        }else if(chunk==null){
+                            if(playbackPending()){
+                                if(!responseActive&&SystemClock.elapsedRealtime()-lastDelta>8000)throw new IllegalStateException("playback drain timeout");
+                                musicMix.hold();
+                            }
+                            else{
+                                musicMix.finish();
+                                if(player!=null&&SystemClock.elapsedRealtime()-lastDelta>(responseActive?1500:350)){releasePlayer();reported=false;}
+                            }
+                        }
                     }
-                    if(chunk.epoch!=stamp){writerBusy=false;continue;}
-                    int at=0;
-                    while(!closed&&stamp==epoch.get()&&at<bytes.length){
-                        int n;
-                        synchronized(playbackLock){if(closed||stamp!=epoch.get())break;musicMix.hold();n=p.write(bytes,at,Math.min(960,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);}
-                        if(n<0)throw new IllegalStateException();
-                        if(n==0){Thread.sleep(10);continue;}
-                        at+=n;written+=n/2;protectedWritten=written;
-                    }
+                    if(bytes==null){writerBusy=false;Thread.sleep(20);continue;}
+                    int at=0;long lastWrite=SystemClock.elapsedRealtime();
+                    try{
+                        while(!closed&&stamp==epoch.get()&&at<bytes.length){
+                            int n;String diagnostic=null;
+                            synchronized(playbackLock){
+                                AudioTrack p=player;
+                                if(closed||stamp!=epoch.get()||p==null)break;
+                                if(OdinVoiceProfile.hiFi(context)){
+                                    AudioDeviceInfo route=p.getRoutedDevice();
+                                    AudioManager audio=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
+                                    if(OdinMediaMic.callMode(audio)||(route!=null&&route.getType()==AudioDeviceInfo.TYPE_BLUETOOTH_SCO))throw new IllegalStateException("call route");
+                                }
+                                musicMix.hold();n=p.write(bytes,at,Math.min(3840,bytes.length-at),AudioTrack.WRITE_NON_BLOCKING);
+                                if(n>0){if(n%4!=0)throw new IllegalStateException("unaligned stereo frame");protectedWritten+=n/4;if(!reported&&p.getRoutedDevice()!=null){reported=true;diagnostic=OdinAudioDiagnostics.playback(p);}}
+                            }
+                            if(diagnostic!=null){final String message=diagnostic;h.post(()->{if(!closed)status.accept(message);});}
+                            if(n<0)throw new IllegalStateException("audio write");
+                            if(n==0){if(SystemClock.elapsedRealtime()-lastWrite>5000)throw new IllegalStateException("playback write timeout");Thread.sleep(10);continue;}
+                            at+=n;lastWrite=SystemClock.elapsedRealtime();
+                        }
+                    }finally{java.util.Arrays.fill(bytes,(byte)0);java.util.Arrays.fill(chunk.bytes,(byte)0);}
                     writerBusy=false;
                 }
-            }catch(Exception e){if(!closed)h.post(()->fail("Odín: reproducción interrumpida."));}
-            finally{musicMix.finish();}
+            }catch(Exception e){if(!closed)h.post(()->fail("Odín: reproducción multimedia interrumpida."));}
+            finally{synchronized(playbackLock){releasePlayer();writerBusy=false;}musicMix.finish();}
         },"odin-speaker").start();
     }
-    private boolean playbackIdle(AudioTrack p){synchronized(playbackLock){return !writerBusy&&output.isEmpty()&&p!=null&&SystemClock.elapsedRealtime()-lastDelta>650&&!playbackPending();}}
+    private boolean playbackIdle(){synchronized(playbackLock){return !writerBusy&&output.isEmpty()&&player==null&&SystemClock.elapsedRealtime()-lastDelta>650;}}
     private void checkProtectedTurn(){
         if(closed||!protectedMode())return;
         if(!allowed()){fail("IA protegida: perfil, aislamiento o permiso dejaron de estar activos.");return;}
         long now=SystemClock.elapsedRealtime();if(responseActive&&now-responseProgress>25000){cooldown.accept(10000L);fail("IA protegida: respuesta sin progreso; comandos locales disponibles.");return;}
+        if(turnCapturing&&OdinMediaMic.musicPriority(context)&&OdinMediaMic.musicActive(context)){status.accept("Odín: música prioritaria · captura cerrada.");close();return;}
         if(turnCapturing&&now-turnProgress>8000){fail("IA protegida: captura local sin respuesta.");return;}
-        AudioTrack p=player;
-        if(streaming&&!turnCapturing&&!responseActive&&!followupRequested&&pendingCall==null&&playbackIdle(p)){
+        if(streaming&&!turnCapturing&&!responseActive&&!followupRequested&&pendingCall==null&&playbackIdle()){
+            if(OdinMediaMic.musicPriority(context)&&OdinMediaMic.musicActive(context)){status.accept("Odín: música prioritaria · conversación en espera manual.");close();return;}
             turnCapturing=true;turnProgress=now;status.accept("IA protegida: escuchando turno local");
             protectedMic.startProtected((phrase,audio)->{
                 turnCapturing=false;if(closed)return;if(!allowed()){close();return;}
@@ -204,9 +249,10 @@ final class OdinRealtime {
         synchronized(playbackLock){epoch.incrementAndGet();output.clear();musicMix.finish();AudioTrack p=player;String id=outputItem;outputItem=null;
         if(p!=null)try{
             long frames=Math.max(0,Integer.toUnsignedLong(p.getPlaybackHeadPosition())-outputStart);
-            p.pause();p.flush();p.play();
-            if(id!=null&&frames<outputFrames)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",Math.min(frames,outputFrames)*1000/RATE));
+            long sourceFrames=frames*RATE/playbackRate;
+            if(id!=null&&sourceFrames<outputFrames)send(obj("type","conversation.item.truncate","item_id",id,"content_index",0,"audio_end_ms",Math.min(sourceFrames,outputFrames)*1000/RATE));
         }catch(Exception ignored){}
+        releasePlayer();
         }
     }
     void beforeVolumeChange(){musicMix.suppressUntilEnd();}
@@ -215,7 +261,7 @@ final class OdinRealtime {
         if(closed)return;closed=true;streaming=false;if(protectedMic!=null)protectedMic.cancel();h.removeCallbacksAndMessages(null);output.clear();epoch.incrementAndGet();
         WebSocket w=ws;ws=null;if(w!=null)w.cancel();
         OdinMediaMic r=mediaMic;mediaMic=null;recorder=null;if(r!=null)r.close();
-        AudioTrack p=player;player=null;if(p!=null){try{p.pause();p.flush();p.release();}catch(Exception ignored){}}
+        synchronized(playbackLock){releasePlayer();}
         if(aec!=null)aec.release();if(ns!=null)ns.release();musicMix.close();
         http.dispatcher().cancelAll();http.connectionPool().evictAll();ended.run();
     }

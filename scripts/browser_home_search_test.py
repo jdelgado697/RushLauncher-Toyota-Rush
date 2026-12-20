@@ -21,7 +21,7 @@ var mockPoi='''+json.dumps(poi,ensure_ascii=True)+''';
 window.Rush={
  routeHomeNav:function(){throw Error("Route should never run during query")},
  voiceIsStopped:function(){return true},hasValidatedInternet:function(){return false},
- offlineRouteAvailable:function(){return false},installedRushVersion:function(){return "11.2.7-RushOTA"},
+ offlineRouteAvailable:function(){return false},installedRushVersion:function(){return "11.2.8-RushOTA"},
  cancelHomeSearch:function(){delivery=""},
  searchHomePro:function(q,lat,lon,key,id,predictive){
    calls.push([q,id,predictive]);delivery="";
@@ -39,7 +39,7 @@ function run(q){document.getElementById("homeNavInput").value=q;document.getElem
 const rows=document.getElementById("homeNavResults");
 check(typeof window.RushHomeNavigation==="object","real home UI initialized");
 window.rushUpdateState({});
-check(document.getElementById("rushUpdateHomeBadge").textContent==="11.2.7","installed version not overwritten with 10.0.0");
+check(document.getElementById("rushUpdateHomeBadge").textContent==="11.2.8","installed version not overwritten with 10.0.0");
 let oldTimerFails=false;try{let obj={set:window.setTimeout};let id=obj.set(()=>{},10);clearTimeout(id)}catch(e){oldTimerFails=true}
 check(true,"original timer receiver failure in Chrome: "+oldTimerFails);
 run("Villarrica");

@@ -15,7 +15,9 @@ final class RushVoiceAssistant {
     private final Context context;
     private final Output status,action;
     private final java.util.function.BooleanSupplier foregroundAllowed;
-    private boolean activeAtListen;
+    private boolean activeAtListen,explicitCapture;
+    private boolean musicPriorityWait(){return OdinHiFiPolicy.waitForMusic(OdinVoiceProfile.hiFi(context),OdinMediaMic.musicPriority(context),localSpeech.routeBlocked(),OdinMediaMic.musicActive(context));}
+    private void waitForMusic(){activeUntil=0;show("Odín: música prioritaria · pulsa para hablar o espera a que termine Spotify.");schedule(2500);}
     private final Handler h=new Handler(Looper.getMainLooper());
     private SpeechRecognizer rec;
     private OdinLocalSpeech localSpeech;
@@ -25,9 +27,10 @@ final class RushVoiceAssistant {
     private final Runnable captureWatchdog=this::checkCapture;
     private void checkCapture(){
         if(!armed||!listening||rec!=null)return;
+        if(!explicitCapture&&musicPriorityWait()){finishRecognition();waitForMusic();return;}
         long now=SystemClock.elapsedRealtime();
         if(now-lastCaptureProgress>=(localSpeech.modelReady()?8000:35000)){finishRecognition();bundledFailure(false,"Odín: captura sin respuesta. Recuperando micrófono.");return;}
-        h.postDelayed(captureWatchdog,2000);
+        h.postDelayed(captureWatchdog,OdinMediaMic.musicPriority(context)?500:2000);
     }
     private void bundledFailure(boolean explicit,String message){
         bundledFailed=true;h.removeCallbacks(recoverLocal);
@@ -35,6 +38,7 @@ final class RushVoiceAssistant {
             activeUntil=0;show("Odín: VoxLock requiere preparar o detener aislamiento en Ajustes.");
             status.accept("Aislamiento: referencia no disponible · micro cerrado; Voice ID no se omite.");return;
         }
+        if(localSpeech.routeBlocked()&&musicPriorityWait()){bundledFailed=false;waitForMusic();return;}
         show(message);h.postDelayed(recoverLocal,Math.min(60000L,3000L*(++bundledFailures)));if(explicit)listen(true);
     }
     private boolean background,enrolling,isolationEnrollment;
@@ -115,7 +119,7 @@ final class RushVoiceAssistant {
     void start(){
         h.removeCallbacks(expireIsolation);confirming=false;cancelEnrollment();
         if(cloud!=null){closeCloud();activeUntil=0;}
-        stopSpeech();finishRecognition();h.removeCallbacks(recoverLocal);armed=true;failures=0;manual=true;bundledFailed=false;bundledFailures=0;
+        stopSpeech();finishRecognition();h.removeCallbacks(recoverLocal);localSpeech.clearRouteBlock();armed=true;failures=0;manual=true;bundledFailed=false;bundledFailures=0;
         activeUntil=SystemClock.elapsedRealtime()+windowMillis();listen(true);
     }
     private void schedule(long delay){
@@ -125,11 +129,14 @@ final class RushVoiceAssistant {
     private void listen(boolean explicit){
         if(!armed||confirming||enrolling||navBlocked||talking||cloud!=null||cloudStarting||listening)return;
         if(localSpeech.isolationBlocked()){bundledFailure(false,"");return;}
+        if(!explicit&&musicPriorityWait()){waitForMusic();return;}
+        if(!OdinMediaMic.musicActive(context))localSpeech.clearRouteBlock();
+        explicitCapture=explicit;
         activeAtListen=OdinCommandSession.active(explicit,background,strictWake(),SystemClock.elapsedRealtime(),activeUntil);
         if(!bundledFailed){
             final int ticket=++generation;
             boolean wakeOnly=!activeAtListen;
-            listening=true;local=true;lastCaptureProgress=SystemClock.elapsedRealtime();h.removeCallbacks(captureWatchdog);h.postDelayed(captureWatchdog,2000);
+            listening=true;local=true;lastCaptureProgress=SystemClock.elapsedRealtime();h.removeCallbacks(captureWatchdog);h.postDelayed(captureWatchdog,OdinMediaMic.musicPriority(context)?500:2000);
             show(wakeOnly?"Odín atento · esperando nombre":"Odín escuchando comando…");
             long expires=activeAtListen&&!explicit?activeUntil:0L;
             final boolean[] firstMeter={true};
@@ -228,7 +235,7 @@ final class RushVoiceAssistant {
         if(phrase.trim().isEmpty()){status.accept("Resultado: Odín activado. Di tu comando.");speak("Te escucho.");}
         else{String reason=SystemClock.elapsedRealtime()<cloudRetryUntil?"reintento IA temporalmente aplazado":cloudBlocker(p);status.accept("IA protegida: "+reason);status.accept("Resultado: frase no reconocida como comando local. "+reason);speak("No reconocí una instrucción local. Prueba con una orden corta, como siguiente canción o baja el volumen.");}
     }
-    void refreshPolicy(){confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context)&&localSpeech!=null)localSpeech.clearIsolation();if(!localSpeech.isolationBlocked()){bundledFailed=false;bundledFailures=0;h.removeCallbacks(recoverLocal);}closeCloud();stopSpeech();activeUntil=0;if(armed)schedule(400);}
+    void refreshPolicy(){localSpeech.clearRouteBlock();confirming=false;cancelEnrollment();finishRecognition();if(!OdinVoiceProfile.enabled(context)&&localSpeech!=null)localSpeech.clearIsolation();if(!localSpeech.isolationBlocked()){bundledFailed=false;bundledFailures=0;h.removeCallbacks(recoverLocal);}closeCloud();stopSpeech();activeUntil=0;if(armed)schedule(400);}
     void beforeVolumeChange(){musicMix.suppressUntilEnd();if(cloud!=null)cloud.beforeVolumeChange();}
     private void dispatchCloudLocal(String cmd){
         if(!strictWake()&&foregroundAllowed.getAsBoolean())activeUntil=SystemClock.elapsedRealtime()+windowMillis();

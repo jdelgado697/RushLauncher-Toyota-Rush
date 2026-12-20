@@ -1818,7 +1818,7 @@ public class MainActivity extends Activity implements LocationListener {
     // explícita, tal como exige la política del servidor público de Nominatim.
     // Los dos servicios pueden limitar solicitudes; no ofrecen SLA.
     private static final String RUSH_NAV_UA =
-            "RushLauncher/11.2.7 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
+            "RushLauncher/11.2.8 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
     private static boolean validCoord(double lat, double lon) {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -3449,6 +3449,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void odinStopIsolation(){runUi(()->{if(!odinForeground()||!voiceStopped()){voiceState("Aislamiento: estaciona para cambiar el filtro.");return;}if(voiceAssistant!=null)voiceAssistant.stopIsolation();});}
         @JavascriptInterface public boolean odinVoiceIdEnabled(){return OdinVoiceProfile.enabled(MainActivity.this);}
         @JavascriptInterface public boolean odinVoiceIdExists(){return OdinVoiceProfile.exists(MainActivity.this);}
+        @JavascriptInterface public boolean odinMusicPriority(){return getSharedPreferences("rush_odin",MODE_PRIVATE).getBoolean("musicPriority",true);}
+        @JavascriptInterface public void odinSetMusicPriority(boolean enabled){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("musicPriority",enabled).apply();if(voiceAssistant!=null)voiceAssistant.refreshPolicy();voiceState(enabled?"Audio: prioridad musical activa; escucha automática suspendida durante reproducción.":"Audio: escucha simultánea seleccionada; depende de la ruta del dispositivo.");});}
         @JavascriptInterface public boolean odinHiFi(){return OdinVoiceProfile.hiFi(MainActivity.this);}
         @JavascriptInterface public void odinSetHiFi(boolean enabled){runUi(()->{getSharedPreferences("rush_odin",MODE_PRIVATE).edit().putBoolean("hiFi",enabled).apply();if(voiceAssistant!=null){voiceAssistant.beforeVolumeChange();voiceAssistant.refreshPolicy();}voiceState(enabled?"Audio: Hi-Fi · sin reducción multimedia ni fallback Android.":"Audio: mezcla compatible seleccionada.");});}
         @JavascriptInterface public void odinEnrollVoiceId(){runUi(()->{

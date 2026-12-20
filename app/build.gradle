@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 171
-        versionName '11.2.7-RushOTA'
+        versionCode 172
+        versionName '11.2.8-RushOTA'
     }
 
     buildFeatures { aidl true }

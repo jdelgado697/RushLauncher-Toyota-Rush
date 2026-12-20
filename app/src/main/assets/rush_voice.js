@@ -103,6 +103,7 @@ if($('odinStopIsolation'))$('odinStopIsolation').onclick=function(){R.odinStopIs
 if($('odinEnrollVoiceId'))$('odinEnrollVoiceId').onclick=function(){R.odinEnrollVoiceId()};
 if($('odinEraseVoiceId'))$('odinEraseVoiceId').onclick=function(){R.odinEraseVoiceId()};
 if($('odinHiFi')){try{$('odinHiFi').checked=R.odinHiFi()}catch(e){}$('odinHiFi').onchange=function(){R.odinSetHiFi(this.checked)};}
+if($('odinMusicPriority')){try{$('odinMusicPriority').checked=R.odinMusicPriority()}catch(e){}$('odinMusicPriority').onchange=function(){if(R&&R.odinSetMusicPriority)R.odinSetMusicPriority(this.checked)};}
 window.rushSyncProtectedCloud=function(){try{if($('odinProtectedCloud'))$('odinProtectedCloud').checked=R.odinProtectedCloud()}catch(e){}};window.rushSyncProtectedCloud();
 if($('odinProtectedCloud'))$('odinProtectedCloud').onchange=function(){R.odinSetProtectedCloud(this.checked)};
 window.rushSyncBrain=function(){try{if($('odinBrainEnabled'))$('odinBrainEnabled').checked=R.odinBrainEnabled()}catch(e){}};window.rushSyncBrain();
