@@ -73,6 +73,7 @@ function init(){
 function update(t){
  loop=0;var inPanel=!panel.hidden;
  if(doc.hidden){hideCanvas();gate.update(false,t);lastKey='';return}
+ if(!inPanel&&!visible(card)){hideCanvas();gate.update(false,t);stationary=false;lastKey='';lastFrame=0;schedule(500);return}
  var ok=stopped();stationary=gate.update(ok,t);
  if(inPanel&&!ok){close();inPanel=false;setText(note,'Visor 3D cerrado: vehículo en movimiento o velocidad no confirmada.')}
  if(!inPanel&&canvas.parentNode!==card){close()}

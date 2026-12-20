@@ -33,15 +33,15 @@ try{
  window.stationary=false;await sleep(350);check(panel.hidden,'movement immediately closes viewer within poll');check(canvas.parentNode===el('rushCarArea'),'canvas returned to card');
  window.stationary=true;el('rush3DOpenObd').click();await sleep(350);check(!panel.hidden,'OBD opens same viewer');
  canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));await sleep(280);check(canvas.hidden&&!el('rush3DFallback').hidden,'context loss uses photo');
- document.body.insertAdjacentHTML('beforeend','<pre id="rush3d-result">PASS '+checks.length+' checks</pre>');
-}catch(e){document.body.insertAdjacentHTML('beforeend','<pre id="rush3d-result">FAIL '+String(e)+'</pre>')}
+ const result=document.createElement('pre');result.id='rush3d-result';result.textContent='PASS '+checks.length+' checks';document.body.appendChild(result);
+}catch(e){const result=document.createElement('pre');result.id='rush3d-result';result.textContent='FAIL '+String(e);document.body.appendChild(result)}
 })();
 </script></body></html>'''
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)/'viewer.html';p.write_text(source)
  args=[chrome,'--headless','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files','--window-size=800,480','--virtual-time-budget=7000','--dump-dom',p.as_uri()]
  r=subprocess.run(args,capture_output=True,text=True,timeout=60)
- result=re.search(r'<pre id="rush3d-result">(.*?)</pre>',r.stdout)
+ result=re.search(r'<pre id="rush3d-result">(.*?)</pre>',r.stdout,re.S)
  assert r.returncode==0 and result, f'Chrome exit={r.returncode}: {r.stderr[-1000:]}'
- assert result.group(1).startswith('PASS'),html.unescape(result.group(1))
+ assert re.fullmatch(r'PASS [1-9][0-9]* checks',result.group(1)),html.unescape(result.group(1))
  print('Rush 3D Chrome: '+result.group(1))
