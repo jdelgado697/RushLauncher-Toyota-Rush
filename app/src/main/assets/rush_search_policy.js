@@ -56,9 +56,27 @@ Cache.prototype.valid=function(row,origin,now,online){return Number.isFinite(now
 Cache.prototype.put=function(q,origin,now,online,items){var key=norm(q);if(!key||!Array.isArray(items)||!items.length)return;this.rows=this.rows.filter(function(r){return r.key!==key});this.rows.unshift({key:key,origin:point(origin)?{lat:origin.lat,lon:origin.lon}:null,at:now,online:online,items:items.slice(0,10)});this.rows=this.rows.slice(0,24)};
 Cache.prototype.get=function(q,origin,now,online){var row=this.rows.find(r=>r.key===norm(q)&&this.valid(r,origin,now,online));return row?row.items:null};
 Cache.prototype.prefix=function(q,origin,now,online){var key=norm(q);if(key.length<3)return null;var row=this.rows.find(r=>r.key.length>=3&&key.startsWith(r.key)&&this.valid(r,origin,now,online));return row?row.items.filter(p=>matches(p,q)):null};
-function Watchdog(set,clear){this.set=set||setTimeout;this.clear=clear||clearTimeout;this.timer=null;this.id=null}
-Watchdog.prototype.cancel=function(){if(this.timer!==null)this.clear(this.timer);this.timer=null;this.id=null};
+// WebView timers are Window methods. Calling them as Watchdog methods can
+// throw Illegal invocation and prevent the native query from ever starting.
+function Watchdog(set,clear){this.set=set||function(fn,ms){return setTimeout(fn,ms)};this.clear=clear||function(id){clearTimeout(id)};this.timer=null;this.id=null}
+function towns(rows,q,origin){
+ var wanted=norm(q).split(' ').filter(w=>w&&w!=='chile'&&w!=='comuna');
+ if(!wanted.length||norm(q).length<3||!Array.isArray(rows))return [];
+ var full=wanted.join(' '),found=[];
+ for(var i=0;i<rows.length;i++){
+  var r=rows[i];if(!r||typeof r[0]!=='string'||typeof r[4]!=='string')continue;
+  var name=r[4],words=name.split(' ');
+  var rank=name===full?0:name.startsWith(full)?1:wanted.every(w=>words.some(v=>v===w||(w.length>=3&&v.startsWith(w))))?2:-1;
+  if(rank<0)continue;
+  var p={name:r[0],lat:r[1],lon:r[2],detail:'Centro cartográfico de población · Chile',precision:'place',source:'OSM local',locality:r[0]};
+  if(point(p))found.push({p:p,rank:rank,kind:r[3]||0,d:point(origin)?distance(origin,p):0});
+ }
+ found.sort((a,b)=>a.rank-b.rank||a.kind-b.kind||a.d-b.d);
+ var out=[];for(var j=0;j<found.length&&out.length<5;j++){var p=found[j].p;if(!out.some(x=>norm(x.name)===norm(p.name)&&distance(x,p)<1))out.push(p)}
+ return out;
+}
+Watchdog.prototype.cancel=function(){var timer=this.timer;this.timer=null;this.id=null;if(timer!==null)this.clear(timer)};
 Watchdog.prototype.start=function(id,timeout,expired){this.cancel();this.id=id;var self=this;this.timer=this.set(function(){if(self.id!==id)return;self.cancel();expired(id)},timeout)};
 Watchdog.prototype.accept=function(id,partial){if(this.id!==id)return false;if(!partial)this.cancel();return true};
-var api={isStreet:isStreet,destinationName:destinationName,Watchdog:Watchdog,norm:norm,matches:matches,distance:distance,allowed:allowed,merge:merge,Cache:Cache,requestedNumber:requestedNumber,precision:precision,prioritize:prioritize,rank:rank,rankedMerge:rankedMerge,typo:typo};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushSearchPolicy=api;
+var api={isStreet:isStreet,destinationName:destinationName,Watchdog:Watchdog,towns:towns,norm:norm,matches:matches,distance:distance,allowed:allowed,merge:merge,Cache:Cache,requestedNumber:requestedNumber,precision:precision,prioritize:prioritize,rank:rank,rankedMerge:rankedMerge,typo:typo};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RushSearchPolicy=api;
 })(typeof window!=='undefined'?window:this);

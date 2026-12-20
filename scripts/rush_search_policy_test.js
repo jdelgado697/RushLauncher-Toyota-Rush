@@ -50,3 +50,15 @@ assert(p.precision(area,'Gimnasio').includes('entrada no confirmada'));
 assert.equal(p.destinationName(area),'Gimnasio Municipal · punto aproximado');
 assert.equal(p.destinationName({...area,name:p.destinationName(area)}),p.destinationName(area));
 console.log('Approximate POI area label is retained');
+// Simulate the browser's receiver-sensitive timer functions. Ordinary Node mocks
+// used in earlier releases did not expose this failure.
+const vm=require('vm'),fs=require('fs');
+const realm=vm.createContext({console,token:0});
+vm.runInContext("globalThis.window=globalThis; globalThis.setTimeout=function(cb){'use strict';if(this!==undefined&&this!==globalThis)throw Error('Illegal invocation');return ++token};globalThis.clearTimeout=function(){'use strict';if(this!==undefined&&this!==globalThis)throw Error('Illegal invocation')}",realm);
+vm.runInContext(fs.readFileSync('app/src/main/assets/rush_search_policy.js','utf8'),realm);
+vm.runInContext("var watch=new RushSearchPolicy.Watchdog();watch.start(1,500,function(){});if(!watch.accept(1,false))throw Error('Missing timer acceptance')",realm);
+assert.equal(p.towns([], 'Villarrica',null).length,0);
+const settlementFixture=[['Fixturetown',-39,-72,1,'fixturetown'],['Fixturetown',-38,-72,3,'fixturetown']];
+assert.equal(p.towns(settlementFixture,'Fixturetown Chile',null).length,2);
+assert.equal(p.towns(settlementFixture,'fixture',null)[0].name,'Fixturetown');
+console.log('WebView receiver-safe default timers and independent settlement fallback passed');

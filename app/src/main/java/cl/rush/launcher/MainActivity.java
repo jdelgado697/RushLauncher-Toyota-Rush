@@ -783,8 +783,12 @@ public class MainActivity extends Activity implements LocationListener {
     private final Object homeSearchRateLock=new Object();
     private long nextHomeSearchAt=0L;
     private volatile int latestHomeSuggestionRequest=0;
+    private final Object homeSearchDeliveryLock=new Object();
+    private int homeSearchRevision=0;
+    private String homeSearchDelivery="";
     private boolean homeSearchCurrent(int id){return id>0&&id==latestHomeSuggestionRequest&&!activityClosing;}
-    private void cancelHomeSearch(int id){if(latestHomeSuggestionRequest==id)latestHomeSuggestionRequest=0;}
+    private void cancelHomeSearch(int id){synchronized(homeSearchDeliveryLock){if(latestHomeSuggestionRequest==id){latestHomeSuggestionRequest=0;homeSearchDelivery="";}}}
+    private String pollHomeSearch(int id){synchronized(homeSearchDeliveryLock){return homeSearchCurrent(id)?homeSearchDelivery:"";}}
     private boolean reserveHomeSearch(int id)throws InterruptedException{
         final long at;
         synchronized(homeSearchRateLock){long now=android.os.SystemClock.elapsedRealtime();at=Math.max(now,nextHomeSearchAt);nextHomeSearchAt=at+1300L;}
@@ -1814,7 +1818,7 @@ public class MainActivity extends Activity implements LocationListener {
     // explícita, tal como exige la política del servidor público de Nominatim.
     // Los dos servicios pueden limitar solicitudes; no ofrecen SLA.
     private static final String RUSH_NAV_UA =
-            "RushLauncher/11.2.6 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
+            "RushLauncher/11.2.7 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
     private static boolean validCoord(double lat, double lon) {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -2052,6 +2056,7 @@ public class MainActivity extends Activity implements LocationListener {
         try{
             JSONObject answer=new JSONObject();answer.put("query",q);answer.put("ok",items.length()>0);
             answer.put("items",items);answer.put("offline",offline);answer.put("partial",partial);answer.put("message",message);
+            synchronized(homeSearchDeliveryLock){if(!homeSearchCurrent(requestId))return;answer.put("requestId",requestId);answer.put("revision",++homeSearchRevision);homeSearchDelivery=answer.toString();}
             navReplyWithRequest(callback,answer,requestId);
         }catch(Exception e){navReplyWithRequest(callback,navError("No se pudo preparar la respuesta de búsqueda."),requestId);}
     }
@@ -2089,7 +2094,7 @@ public class MainActivity extends Activity implements LocationListener {
     private void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive){
         final String q=query==null?"":query.trim(),callback=predictive?"rushHomeSuggest":"rushHomeSearch",safeKey=key!=null&&key.matches("[A-Za-z0-9_-]{12,128}")?key:"";
         if(requestId<=0||activityClosing)return;
-        latestHomeSuggestionRequest=requestId;
+        synchronized(homeSearchDeliveryLock){latestHomeSuggestionRequest=requestId;homeSearchRevision=0;homeSearchDelivery="";}
         if(!HomeSearchPolicy.valid(q)){homeSearchReply(callback,q,requestId,new JSONArray(),false,false,"Escribe entre 3 y 100 caracteres.");return;}
         HomeLookup lookup=new HomeLookup(q,callback,requestId);
         homeLocalSearchExecutor.execute(()->{
@@ -3760,6 +3765,8 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void routeNav(double lat1,double lon1,double lat2,double lon2) {
             fetchNavigationRoute(lat1,lon1,lat2,lon2);
         }
+        @JavascriptInterface public String pollHomeSearch(int requestId){return MainActivity.this.pollHomeSearch(requestId);}
+        @JavascriptInterface public String installedRushVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
         @JavascriptInterface public void cancelHomeSearch(int requestId){MainActivity.this.cancelHomeSearch(requestId);}
         @JavascriptInterface public void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive) {
             MainActivity.this.searchHomePro(query,lat,lon,key,requestId,predictive);

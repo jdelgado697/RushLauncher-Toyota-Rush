@@ -16,6 +16,7 @@ var nativeApp=!!(window.Rush&&typeof window.Rush.routeHomeNav==='function');
 var stability=window.RushNavigationStability,health=new stability.Health();
 var destination=null,route=null,routeBusy=false,requestSeq=30,routeRequest=0,pendingDestination=null,previousRouteOrigin=null;
 var stopQueue=new window.RushStopQueue.Queue(),queueMode=false,pendingStopId=null,nextStop=$('homeNavNextStop');
+var searchPoll=null,searchRevision=0;
 var searchSeq=100+Math.floor(Date.now()%1000000000),searchTimer=null,lastSearchAt=0,lastRouteAt=0,lastReroute=0;
 var searchPolicy=window.RushSearchPolicy,searchCache=new searchPolicy.Cache(),searchWatch=new searchPolicy.Watchdog(),searchRows=[],passenger=false,searchOpen=false;
 var passengerToggle=$('rushPassengerSearch'),passengerStatus=$('rushPassengerSearchStatus'),changeDest=$('homeNavChangeDestination'),closeSearch=$('homeNavCloseSearch');
@@ -407,7 +408,9 @@ function refreshSearchLock(){
  if(changeDest){changeDest.hidden=!route;changeDest.disabled=!allowed}
  if(!allowed&&(searchOpen||!results.hidden||document.activeElement===query))dismissSearch();
 }
+function stopSearchPoll(){if(searchPoll!==null){clearInterval(searchPoll);searchPoll=null}}
 function cancelSearchWork(){
+ stopSearchPoll();searchRevision=0;
  if(searchTimer!==null){clearTimeout(searchTimer);searchTimer=null}
  searchWatch.cancel();searchCache.request=null;searchRows=[];
  try{if(nativeApp&&window.Rush.cancelHomeSearch)window.Rush.cancelHomeSearch(searchSeq)}catch(e){}
@@ -520,30 +523,37 @@ function pending(text){write(status,text);showing(status,true)}
 function localSuggestions(q){
  var intel=window.RushDriveIntelligence,local=intel?intel.suggestions(q):[];
  var matches=recent().filter(function(x){return searchPolicy.matches(x,q)});
- return searchPolicy.merge(local,matches,bias());
+ var towns=searchPolicy.towns(window.RushChileCities,q,bias());
+ return searchPolicy.rankedMerge(towns,searchPolicy.merge(local,matches,bias()),bias(),q);
 }
 function searchFeedback(message){
  results.textContent='';var line=document.createElement('div');line.className='home-nav-msg';line.textContent=message;results.appendChild(line);showing(results,true);syncSearchOverlay();
 }
 function startSearchRequest(ticket,q,predictive){
- var loc=bias(),online=internet();searchCache.request={id:ticket,q:q,origin:loc,online:online};
- // A native exception, lost WebView callback or stalled provider cannot leave a spinner forever.
- searchWatch.start(ticket,predictive?18000:32000,function(id){
-  if(id!==searchSeq||!searchAllowed())return;
-  try{if(nativeApp&&window.Rush.cancelHomeSearch)window.Rush.cancelHomeSearch(id)}catch(e){}
-  searchCache.request=null;
-  if(searchRows.length)addResults(searchRows,'Resultados disponibles · servicio lento');
-  else searchFeedback('No hay respuesta del buscador todavía. Comprueba la conexión y pulsa Buscar.');
- });
  try{
+  var loc=bias(),online=internet();searchCache.request={id:ticket,q:q,origin:loc,online:online};
+  // Timer setup belongs inside the same failure boundary as the native call.
+  searchWatch.start(ticket,predictive?18000:32000,function(id){
+   stopSearchPoll();
+   if(id!==searchSeq||!searchAllowed())return;
+   try{if(nativeApp&&window.Rush.cancelHomeSearch)window.Rush.cancelHomeSearch(id)}catch(e){}
+   searchCache.request=null;
+   if(searchRows.length)addResults(searchRows,'Resultados locales disponibles · servicio lento');
+   else searchFeedback('Sin respuesta del buscador. Comprueba la conexión y pulsa Buscar.');
+  });
   if(typeof window.Rush.searchHomePro==='function')window.Rush.searchHomePro(q,loc?loc.lat:0,loc?loc.lon:0,ttKey(),ticket,predictive);
   else if(predictive&&typeof window.Rush.suggestHomeNav==='function')window.Rush.suggestHomeNav(q,loc?loc.lat:0,loc?loc.lon:0,ticket);
   else if(!predictive&&typeof window.Rush.searchHomeNav==='function')window.Rush.searchHomeNav(q,loc?loc.lat:0,loc?loc.lon:0,ticket);
   else throw Error('Puente de búsqueda no disponible');
+  // Pull the latest reply even if the native evaluateJavascript callback is lost.
+  if(typeof window.Rush.pollHomeSearch==='function'&&searchCache.request)searchPoll=setInterval(function(){
+   if(ticket!==searchSeq||!searchAllowed()){stopSearchPoll();return}
+   try{var raw=window.Rush.pollHomeSearch(ticket);if(raw)receiveSearch(JSON.parse(raw),!predictive)}catch(e){}
+  },750);
  }catch(e){
-  searchWatch.cancel();searchCache.request=null;
-  if(searchRows.length)addResults(searchRows,'Resultados guardados · búsqueda no disponible');
-  else searchFeedback('Búsqueda no disponible. Pulsa Buscar para reintentar.');
+  stopSearchPoll();try{searchWatch.cancel()}catch(ignored){}searchCache.request=null;
+  if(searchRows.length)addResults(searchRows,'Resultados locales · servicio no disponible');
+  else searchFeedback('No se pudo iniciar la búsqueda. Pulsa Buscar para reintentar.');
  }
 }
 function scheduleSuggestions(){
@@ -553,7 +563,7 @@ function scheduleSuggestions(){
  var origin=bias(),online=internet(),local=localSuggestions(q),cached=searchCache.get(q,origin,performance.now(),online);
  var provisional=cached||searchCache.prefix(q,origin,performance.now(),online);
  searchRows=searchPolicy.rankedMerge(local,provisional||[],origin,q);
- if(searchRows.length)addResults(searchRows,cached?'Coincidencias recientes · zona actual':provisional?'Coincidencias preliminares · buscando…':'Favoritos y recientes');
+ if(searchRows.length)addResults(searchRows,cached?'Coincidencias recientes · zona actual':provisional?'Coincidencias preliminares · buscando…':'Coincidencias locales');
  else if(q.length>=3)searchFeedback('Buscando lugares cerca de tu posición…');
  else clearResults();
  if(q.length<3||cached)return;
@@ -566,13 +576,15 @@ function scheduleSuggestions(){
 }
 function receiveSearch(reply,explicit){
  if(!searchAllowed()||!reply||reply.requestId!==searchSeq||searchPolicy.norm(query.value)!==searchPolicy.norm(reply.query||query.value))return;
+ var revision=Number(reply.revision)||0;if(revision&&revision<=searchRevision)return;
  if(!searchWatch.accept(reply.requestId,reply.partial===true))return;
+ if(revision)searchRevision=revision;
  var q=query.value.trim(),items=reply.ok&&Array.isArray(reply.items)?reply.items:[];
  var req=searchCache.request,partial=reply.partial===true;
  // Cache complete provider data, never an unfinished/failed query.
  if(!partial&&req&&req.id===reply.requestId&&items.length&&!items.some(function(x){return x.source==='TomTom'})&&!reply.offline)searchCache.put(req.q,req.origin,performance.now(),req.online,items);
  searchRows=searchPolicy.rankedMerge(localSuggestions(q),items.length?items:searchRows,bias(),q);
- if(!partial)searchCache.request=null;
+ if(!partial){stopSearchPoll();searchCache.request=null;}
  if(searchRows.length){
   var caption=partial?'Coincidencias disponibles · buscando más…':reply.offline?'Lugares y calles del mapa offline':items.length?'Coincidencias · distancia desde GPS':'Resultados guardados · '+(reply.message||'sin más coincidencias');
   addResults(searchRows,caption);
@@ -586,7 +598,7 @@ function explicitSearch(){
  var q=query.value.trim();
  if(q.length<3){showStatus('Escribe al menos tres letras',true);return}
  cancelSearchWork();var ticket=++searchSeq;searchRows=localSuggestions(q);
- if(searchRows.length)addResults(searchRows,'Favoritos y recientes · buscando más…');else searchFeedback('Buscando '+q+' en Chile…');
+ if(searchRows.length)addResults(searchRows,'Coincidencias locales · buscando más…');else searchFeedback('Buscando '+q+' en Chile…');
  if(!nativeApp){searchFeedback('Búsqueda disponible al instalar el APK Android');return;}
  startSearchRequest(ticket,q,false);
 }

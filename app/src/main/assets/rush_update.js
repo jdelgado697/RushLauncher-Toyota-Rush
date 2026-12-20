@@ -2,7 +2,9 @@
 (function(){
 'use strict';
 var $=function(id){return document.getElementById(id)};
-var native=window.Rush;
+var native=window.Rush,badge=$('rushUpdateHomeBadge'),installed=badge?badge.textContent.trim():'';
+try{if(native&&typeof native.installedRushVersion==='function'){var actual=String(native.installedRushVersion()||'').replace(/-RushOTA$/,'');if(/^\d+\.\d+\.\d+$/.test(actual))installed=actual}}catch(e){}
+if(badge)badge.textContent=installed;
 window.rushUpdateState=function(s){
  if(!s)return;
  $('rushUpdateStatus').textContent=String(s.message||'');
@@ -12,7 +14,7 @@ window.rushUpdateState=function(s){
  $('rushUpdateProgress').value=Number(s.progress)||0;
  $('rushUpdateDownload').disabled=!s.canDownload;
  $('rushUpdateInstall').disabled=!s.canInstall;
- var badge=$('rushUpdateHomeBadge');if(badge){badge.textContent=s.canInstall?'OTA lista':s.downloading?'OTA '+(Number(s.progress)||0)+'%':s.canDownload?'OTA disponible':'10.0.0';badge.title=String(s.message||'');}
+ if(badge){badge.textContent=installed;badge.title=String(s.message||'');badge.setAttribute('aria-label','Versión instalada '+installed+'. '+badge.title);}
 };
 $('rushUpdateCheck').onclick=function(){if(native&&native.checkRushUpdate)native.checkRushUpdate()};
 $('rushUpdateAuto').onchange=function(){if(native&&native.setRushAutoUpdate)native.setRushAutoUpdate(this.checked)};

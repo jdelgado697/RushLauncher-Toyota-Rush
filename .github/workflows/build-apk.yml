@@ -242,7 +242,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "11.2.6" in html and "id=\"navTestSpeech\"" in html
+          assert "11.2.7" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -292,7 +292,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '11.2.6' in html
+          assert '11.2.7' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -333,11 +333,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '11.2.6' in html and 'home-map-marker::after' in html
+          assert '11.2.7' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 11.2.6' in label
+          assert 'Rush Launcher 11.2.7' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -420,7 +420,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">11.2.6' in html
+          assert 'version-pill">11.2.7' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -685,7 +685,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 170" in gradle
+          assert "versionCode 171" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -873,7 +873,7 @@ jobs:
           for lang in ("default", "es"):
               url="https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":"Santiago Chile","limit":2,"lang":lang,"countrycode":"CL"})
               try:
-                  with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"RushLauncher/11.2.6 (manual release smoke test)","Accept":"application/json"}),timeout=9) as response:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"RushLauncher/11.2.7 (manual release smoke test)","Accept":"application/json"}),timeout=9) as response:
                       data=json.load(response)
                       print(f"Photon lang={lang}: HTTP {response.status}, features={len(data.get('features',[]))}")
               except urllib.error.HTTPError as exc:
@@ -929,7 +929,7 @@ jobs:
           console.log('OK: Xuper primero entre videos; otros videos, música y otras apps ordenadas.');
           NODE
 
-      - name: Reutilizar mapa nacional verificado de 4.20.8
+      - name: Reutilizar mapas e índice verificados de 11.2.6
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -937,11 +937,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/old-artifact
-          gh release download v11.1.10-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
+          gh release download v11.2.6-ota --repo "$REPO" --pattern '*.apk' --dir /tmp/old-artifact
           OLD_APK=$(find /tmp/old-artifact -type f -name '*.apk' -print -quit)
           test -n "$OLD_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$OLD_APK" > /tmp/rush-previous-cert.txt
           unzip -p "$OLD_APK" assets/chile_offline.db > app/src/main/assets/chile_offline.db
+          unzip -p "$OLD_APK" assets/chile_destinations.db > app/src/main/assets/chile_destinations.db
           python3 - <<'PY'
           import sqlite3
           path='app/src/main/assets/chile_offline.db'
@@ -957,33 +958,10 @@ jobs:
       - name: Verificar búsqueda de calles con SQLite real
         run: python3 scripts/verify_offline_street_db.py app/src/main/assets/chile_offline.db
 
-      - name: Generar índice offline de destinos y direcciones OSM Chile
-        shell: bash
+      - name: Generar respaldo local de poblaciones y probar búsqueda real en Chrome
         run: |
-          set -euo pipefail
-          python3 -m venv /tmp/rush-poi-venv
-          /tmp/rush-poi-venv/bin/pip install 'osmium>=4.0,<5'
-          mkdir -p /tmp/rush-poi
-          cd /tmp/rush-poi
-          # Independent official OSM extract mirrors; verify each with its own checksum.
-          fetched=false
-          for source in \
-            'https://download.openstreetmap.fr/extracts/south-america/chile.osm.pbf' \
-            'https://download.geofabrik.de/south-america/chile-latest.osm.pbf' \
-            'https://download-ext2.geofabrik.de/south-america/chile-latest.osm.pbf'; do
-            name=${source##*/}
-            rm -f chile*.pbf chile*.md5
-            if curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --retry-all-errors --connect-timeout 12 --max-time 600 "$source" -o "$name" \
-              && curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 12 --max-time 30 "$source.md5" -o "$name.md5" \
-              && md5sum --check "$name.md5"; then
-              if [ "$name" != chile-latest.osm.pbf ]; then mv "$name" chile-latest.osm.pbf; fi
-              fetched=true
-              break
-            fi
-          done
-          test "$fetched" = true
-          cd "$GITHUB_WORKSPACE"
-          /tmp/rush-poi-venv/bin/python scripts/build_chile_places.py /tmp/rush-poi/chile-latest.osm.pbf app/src/main/assets/chile_offline.db app/src/main/assets/chile_destinations.db
+          python3 scripts/build_chile_cities.py app/src/main/assets/chile_offline.db app/src/main/assets/rush_chile_cities.js
+          python3 scripts/browser_home_search_test.py
 
       - name: Preparar firma OTA permanente si está configurada
         shell: bash
@@ -1098,7 +1076,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='170'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='171'" /tmp/rush-badging.txt
           fi
           unzip -tq "$APK"
           sha256sum "$APK"
@@ -1150,6 +1128,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
             assert 'assets/chile_offline.db' in z.namelist()
             assert z.getinfo('assets/chile_destinations.db').file_size>1000000
+            assert b'Villarrica' in z.read('assets/rush_chile_cities.js')
             assert z.open('assets/chile_destinations.db').read(16)==b'SQLite format 3\x00'
             f=z.getinfo('assets/chile_offline.db')
             with z.open(f) as stream:
@@ -1190,7 +1169,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-11.2.6-Odin-APK
+          name: RushLauncher-11.2.7-Odin-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -1222,7 +1201,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.2.6: iconos de alto contraste en modo día; consultas offline y HTTPS independientes, diagnóstico de errores, índice de sitios y direcciones OSM Chile. Cobertura según datos registrados; los puntos de áreas se marcan aproximados. Conserva Odín y la firma OTA. Validación física Carlinkit pendiente.' --latest
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.2.7: temporizadores WebView seguros; recuperación de respuesta Android por consulta periódica; poblaciones OSM disponibles sin GPS, red o puente; número real de versión; prueba de Villarrica y lugares en Chrome con puente simulado. Conserva índice offline y Odín. Validación física Carlinkit pendiente.' --latest
 
       - name: Limpiar material de firma
         if: always()
