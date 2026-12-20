@@ -50,6 +50,8 @@ Renderer.prototype.dispose=function(){var gl=this.gl;this.parts.forEach(function
 var policy={parse:parse,decode:decode,confirmed:confirmed,budget:budget,Gate:Gate,Renderer:Renderer};
 if(typeof module!=='undefined'&&module.exports)module.exports=policy;
 if(!root.document)return;root.RushVehicle3DPolicy=policy;
+// Android 11.3.2 uses the real-model importer; original renderer is retained only for legacy tests.
+if(root.Rush&&typeof root.Rush.rushModelInfo==='function')return;
 var doc=root.document;
 function el(id){return doc.getElementById(id)}
 var card=el('rushCarArea'),canvas=el('rushVehicle3DCanvas'),panel=el('rush3DPanel'),stage=el('rush3DStage'),enabled=el('rush3DEnabled'),rotate=el('rush3DRotate'),status=el('rush3DStatus'),fallback=el('rush3DFallback'),note=el('rush3DSettingsStatus');

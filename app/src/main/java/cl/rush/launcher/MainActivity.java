@@ -126,6 +126,42 @@ public class MainActivity extends Activity implements LocationListener {
     private static final int RECOVERY_EXPORT=5202;
     private static final int NAV_DIAGNOSTIC_EXPORT=5296;
     private static final int HUMAN_VOICE_IMPORT=5297,WAZE_VOICE_IMPORT=5298;
+    private static final int RUSH_MODEL_IMPORT=5299;
+    private RushVehicleImport rushModelStore;
+    private volatile boolean rushModelBusy;
+    private synchronized RushVehicleImport rushModelStore(){
+        if(rushModelStore==null)rushModelStore=new RushVehicleImport(getFilesDir());
+        return rushModelStore;
+    }
+    private void rushModelStatus(String value){
+        javascript("if(window.rushModelChanged)window.rushModelChanged("+JSONObject.quote(value)+");");
+    }
+    private void pickRushModel(){
+        if(!odinForeground()||!voiceStopped()||rushModelBusy){rushModelStatus("Estaciona con una lectura reciente de velocidad.");return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Importar vehículo 3D")
+            .setMessage("Selecciona un GLB de tu vehículo o un modelo que tengas autorización para usar. Se guarda localmente, sin enviar el archivo a internet. Los materiales de luces importados no representan estados CAN.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Seleccionar GLB",(d,w)->{
+            if(!odinForeground()||!voiceStopped()||rushModelBusy)return;
+            try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,RUSH_MODEL_IMPORT);}
+            catch(Exception e){rushModelStatus("Selector de archivos no disponible.");}
+        }).show();
+    }
+    private void receiveRushModel(android.net.Uri uri){
+        if(rushModelBusy)return;
+        rushModelBusy=true; rushModelStatus("Validando GLB…");
+        new Thread(()->{
+            String status;
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                byte[] data=RushVehicleImport.read(in);RushVehicleImport.validate(data);
+                if(activityClosing)throw new IOException("Importación cancelada");
+                rushModelStore().save(data);status="Vehículo importado. Disponible al detenerte.";
+            }catch(Exception e){
+                status="No se importó el modelo. GLB 2.0 autónomo, máximo 12 MB, 150.000 triángulos y texturas PNG/JPEG hasta 2048 px; sin Draco ni KTX2.";
+            }finally{rushModelBusy=false;}
+            rushModelStatus(status);
+        },"rush-model-import").start();
+    }
+
     private boolean wazeImportBusy=false;
     private File wazeRoot(){return new File(getFilesDir(),"rush-waze-voice");}
     private String wazeId(){return getSharedPreferences("rush_waze_voice_v1",MODE_PRIVATE).getString("active","");}
@@ -1847,7 +1883,7 @@ public class MainActivity extends Activity implements LocationListener {
     // explícita, tal como exige la política del servidor público de Nominatim.
     // Los dos servicios pueden limitar solicitudes; no ofrecen SLA.
     private static final String RUSH_NAV_UA =
-            "RushLauncher/11.3.1 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
+            "RushLauncher/11.3.2 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
     private static boolean validCoord(double lat, double lon) {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -3351,6 +3387,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==RUSH_MODEL_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)receiveRushModel(data.getData());else rushModelStatus("Importación cancelada.");return;}
         if(requestCode==RUSH_HOME_ROLE_REQUEST){sendHomeState();sendStartupSettings();return;}
         if(requestCode==SMART_EXPORT||requestCode==SMART_IMPORT){handleSmartBackup(requestCode,resultCode,data);return;}
         if(requestCode==WAZE_VOICE_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)receiveWazePack(data.getData(),null);return;}
@@ -3515,6 +3552,18 @@ public class MainActivity extends Activity implements LocationListener {
         });}
         @JavascriptInterface public void setNavigationSessionActive(boolean active){runUi(()->MainActivity.this.setNavigationSessionActive(active));}
         @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}
+        @JavascriptInterface public String rushModelInfo(){return rushModelStore().info();}
+        @JavascriptInterface public String rushModelChunk(String revision,int offset){
+            return voiceStopped()&&odinForeground()?rushModelStore().chunk(revision,offset):"";
+        }
+        @JavascriptInterface public void rushPickModel(){runUi(()->pickRushModel());}
+        @JavascriptInterface public void rushRemoveModel(){runUi(()->{
+            if(!odinForeground()||!voiceStopped()||rushModelBusy)return;
+            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Eliminar modelo 3D").setMessage("Se eliminará la copia local. Se conservará la foto de respaldo.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{
+                    if(odinForeground()&&voiceStopped()&&!rushModelBusy){rushModelStore().erase();rushModelStatus("Modelo eliminado. Foto de respaldo activa.");}
+                }).show();
+        });}
         // Fixed, original local asset. No arbitrary path or network exposure to WebView.
         @JavascriptInterface public String rushVehicle3DModel(){
             try(InputStream in=getAssets().open("rush_vehicle_3d.glb");
