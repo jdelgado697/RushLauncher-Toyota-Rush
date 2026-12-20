@@ -338,3 +338,43 @@ html.rush-os-lite #rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{
 :root[data-theme=dark] .rush-health-tile[data-state="stale"] strong{color:#f0bd78}
 
 #rushScreen[data-rush-style="cockpit2"][data-cockpit-size][data-cockpit-side="left"].drive-ui .main{grid-template-columns:var(--cockpit-columns)!important;grid-template-rows:var(--cockpit-rows)!important;grid-template-areas:var(--cockpit-areas)!important}
+
+
+/* 11.2.10 · Instrumentos sin solapamiento. Las filas se calculan con el
+   tamaño real de cada tarjeta y conservan número/unidad antes del gráfico. */
+.rush-dial.rush-dial-fit {
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ grid-template-rows:var(--gauge-title,12px) minmax(0,1fr) var(--gauge-unit,12px) var(--gauge-source,0px)!important;
+ grid-template-areas:"title" "readout" "unit" "source"!important;
+ gap:0!important;padding:var(--gauge-pad,2px)!important;
+ min-width:0!important;min-height:0!important;max-width:100%!important;max-height:100%!important;
+ align-items:center!important;justify-items:center!important;align-content:stretch!important;
+ border-radius:9px!important;aspect-ratio:auto!important;height:100%!important;
+ overflow:hidden;
+}
+.rush-dial.rush-dial-fit > .dial-title,
+.rush-dial.rush-dial-fit > .dial-number,
+.rush-dial.rush-dial-fit > .dial-unit,
+.rush-dial.rush-dial-fit > .dial-source {
+ position:static!important;inset:auto!important;transform:none!important;
+ display:block!important;max-width:100%!important;width:auto!important;
+ margin:0!important;padding:0!important;line-height:1!important;letter-spacing:0!important;
+ text-align:center!important;text-shadow:none!important;white-space:nowrap!important;
+ align-self:center!important;justify-self:center!important;
+}
+.rush-dial.rush-dial-fit > .dial-title {grid-area:title;font-size:var(--gauge-title-font,9px)!important}
+.rush-dial.rush-dial-fit > .dial-number {grid-area:readout;font-size:var(--gauge-number,18px)!important;font-variant-numeric:tabular-nums;z-index:1}
+.rush-dial.rush-dial-fit > .dial-unit {grid-area:unit;font-size:var(--gauge-unit-font,9px)!important}
+.rush-dial.rush-dial-fit > .dial-source {grid-area:source;font-size:var(--gauge-source-font,8px)!important;display:none!important;overflow:hidden;text-overflow:ellipsis}
+.rush-dial.rush-dial-fit[data-gauge-source="yes"] > .dial-source {display:block!important}
+.rush-dial.rush-dial-fit[data-gauge-mode="micro"] > .dial-title,
+.rush-dial.rush-dial-fit[data-gauge-unit="no"] > .dial-unit {display:none!important}
+.rush-dial.rush-dial-fit > .dial-svg {
+ position:static!important;inset:auto!important;grid-area:readout;display:none!important;
+ width:var(--gauge-arc,0px)!important;height:var(--gauge-arc,0px)!important;
+ max-width:100%!important;max-height:100%!important;align-self:center;justify-self:center;
+ overflow:hidden!important;pointer-events:none;z-index:0;
+}
+.rush-dial.rush-dial-fit[data-gauge-mode="arc"] > .dial-svg {display:block!important}
+.home-gauges,.obd-gauge-row{grid-template-rows:minmax(0,1fr)}

@@ -23,7 +23,7 @@ function layout(style,w,h){
   musicH=Math.floor((h-gap)*(style==='cockpit2'?.40:size==='tiny'?.36:.33));gaugeH=h-gap-musicH;
   rows=[gaugeH,musicH];areas=left?['map gauge','map music']:['gauge map','music map'];
  }
- var gaugeLevel=gaugeH>=225&&panel>=250?'full':gaugeH>=155&&panel>=170?'medium':gaugeH>=90&&panel>=115?'small':'minimal';
+ var gaugeLevel=gaugeH>=270&&panel>=250?'full':gaugeH>=190&&panel>=170?'medium':gaugeH>=120&&panel>=115?'small':'minimal';
  var musicLevel=musicH>=105&&musicW>=300?'full':musicH>=70&&musicW>=160?'stacked':'controls';
  return {tier:size,mapSide:left?'left':'right',car:car,gap:gap,columns:left?[mapW,panel]:[panel,mapW],rows:rows,areas:areas,gaugeLevel:gaugeLevel,musicLevel:musicLevel,carH:carH,musicW:musicW,gaugeH:gaugeH,musicH:musicH};
 }
@@ -42,3 +42,4 @@ var api={tier:tier,layout:layout,lightState:lightState,musicFresh:musicFresh};
 if(typeof module!=='undefined'&&module.exports){module.exports=api;return}
 root.RushCockpit=api;
 })(typeof window!=='undefined'?window:this);
+
