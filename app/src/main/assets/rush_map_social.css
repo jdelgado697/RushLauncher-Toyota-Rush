@@ -63,3 +63,40 @@ html body .home-map.rush-map-social .rush-social-incident[data-incident]::before
 html body .home-map.rush-map-social .rush-social-incident[data-incident="JAM"]::before{background:#d93939;content:'≡'}
 html body .home-map.rush-map-social .rush-social-incident[data-incident="ROAD_WORK"]::before{background:#b96900;content:'▲'}
 html body .home-map.rush-map-social .rush-social-incident[data-incident="ROAD_CLOSURE"]::before{background:#c42c46;content:'−'}
+
+
+/* 11.2.6: explicit paint pairs, no inverted artwork or day/night leakage. */
+:root[data-theme=light] #rushScreen .dockbtn .dockicon{
+ color:#18374e!important;
+}
+:root[data-theme=light] #rushScreen[data-rush-style] .dockbtn:first-child .dockicon{
+ color:#14567b!important;
+}
+:root[data-theme=light] #rushScreen[data-rush-style] .dockbtn .dockicon.real-icon{
+ background:#33465b!important;border:1px solid #62758a;border-radius:8px;
+}
+:root[data-theme=light] #rushScreen[data-rush-style] .roundsettings,
+:root[data-theme=light] #rushScreen[data-rush-style] .musicctrl button:not(.primary){
+ color:#18374e!important;background:#e4edf4!important;border:1px solid #9aafc0!important;
+}
+:root[data-theme=light] #rushScreen[data-rush-style] .top-signal{color:#15577a!important}
+html body .home-map:not(.rush-nav-night) .home-map-tools button,
+html body .home-map:not(.rush-nav-night) .home-nav-guide-actions button{
+ background:#f8fafc!important;color:#18374e!important;border-color:#98adbe!important;
+}
+html body .home-map:not(.rush-nav-night) .home-map-tools button[aria-pressed=true]{
+ background:#18578b!important;color:#fff!important;border-color:#18578b!important;
+}
+html body .home-map:not(.rush-nav-night) .home-nav-results,
+html body .home-map:not(.rush-nav-night) .home-nav-results button{
+ background:#f8fafc!important;color:#18374e!important;border-color:#98adbe!important;
+}
+html body .home-map:not(.rush-nav-night) .home-nav-results button small,
+html body .home-map:not(.rush-nav-night) .home-nav-results .home-nav-msg{color:#405568!important}
+html body .home-map:not(.rush-nav-night) .home-nav-search input{
+ background:#f8fafc!important;color:#18374e!important;border-color:#5d7d98!important;
+}
+html body .home-map:not(.rush-nav-night) .home-nav-search input::placeholder{color:#405568!important}
+html body .home-map:not(.rush-nav-night) .home-nav-search button{
+ background:#18578b!important;color:#fff!important;border-color:#18578b!important;
+}

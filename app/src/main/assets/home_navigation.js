@@ -490,7 +490,7 @@ function addResults(items,caption){
   btn.addEventListener('click',function(){
    if(!searchAllowed())return;
    if(!stopped()&&!passenger)return;
-   if(searchPolicy.isStreet(item)||searchPolicy.rank(item,query.value)>0&&query.value.trim()){
+   if(searchPolicy.isStreet(item)||(item.precision==='area'||item.precision==='interpolated')||searchPolicy.rank(item,query.value)>0&&query.value.trim()){
     if(!window.confirm(precision+'. ¿Usar este punto igualmente? Comprueba la dirección antes de salir.'))return;
    }
    if(item.intelligent&&!window.confirm('¿Calcular ruta hacia '+String(item.name||'Destino')+'?'))return;
@@ -528,12 +528,12 @@ function searchFeedback(message){
 function startSearchRequest(ticket,q,predictive){
  var loc=bias(),online=internet();searchCache.request={id:ticket,q:q,origin:loc,online:online};
  // A native exception, lost WebView callback or stalled provider cannot leave a spinner forever.
- searchWatch.start(ticket,predictive?14000:24000,function(id){
+ searchWatch.start(ticket,predictive?18000:32000,function(id){
   if(id!==searchSeq||!searchAllowed())return;
   try{if(nativeApp&&window.Rush.cancelHomeSearch)window.Rush.cancelHomeSearch(id)}catch(e){}
   searchCache.request=null;
   if(searchRows.length)addResults(searchRows,'Resultados disponibles · servicio lento');
-  else searchFeedback('Sin respuesta del buscador. Comprueba internet y pulsa Buscar.');
+  else searchFeedback('No hay respuesta del buscador todavía. Comprueba la conexión y pulsa Buscar.');
  });
  try{
   if(typeof window.Rush.searchHomePro==='function')window.Rush.searchHomePro(q,loc?loc.lat:0,loc?loc.lon:0,ttKey(),ticket,predictive);
@@ -570,14 +570,14 @@ function receiveSearch(reply,explicit){
  var q=query.value.trim(),items=reply.ok&&Array.isArray(reply.items)?reply.items:[];
  var req=searchCache.request,partial=reply.partial===true;
  // Cache complete provider data, never an unfinished/failed query.
- if(!partial&&req&&req.id===reply.requestId&&items.length&&!items.some(function(x){return x.source==='TomTom'})&&(!reply.offline||!req.online))searchCache.put(req.q,req.origin,performance.now(),req.online,items);
+ if(!partial&&req&&req.id===reply.requestId&&items.length&&!items.some(function(x){return x.source==='TomTom'})&&!reply.offline)searchCache.put(req.q,req.origin,performance.now(),req.online,items);
  searchRows=searchPolicy.rankedMerge(localSuggestions(q),items.length?items:searchRows,bias(),q);
  if(!partial)searchCache.request=null;
  if(searchRows.length){
   var caption=partial?'Coincidencias disponibles · buscando más…':reply.offline?'Lugares y calles del mapa offline':items.length?'Coincidencias · distancia desde GPS':'Resultados guardados · '+(reply.message||'sin más coincidencias');
   addResults(searchRows,caption);
   if(explicit&&!partial)showStatus('Selecciona el destino para calcular la ruta',true);
- }else if(!partial)searchFeedback(reply.message||'Sin coincidencias. Agrega número, comuna o ciudad.');
+ }else searchFeedback(reply.message|| (partial?'Buscando lugares…':'Sin coincidencias. Agrega número, comuna o ciudad.'));
 }
 window.rushHomeSuggest=function(reply){receiveSearch(reply,false)};
 function explicitSearch(){

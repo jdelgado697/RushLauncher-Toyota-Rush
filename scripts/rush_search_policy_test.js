@@ -45,3 +45,8 @@ assert.equal(p.destinationName(road),'Manuel Bulnes · tramo aproximado');
 assert(p.isStreet({name:p.destinationName(road)}));
 assert.equal(p.destinationName({name:p.destinationName(road)}),p.destinationName(road));
 console.log('Offline street labels remain approximate in favorites; exact address wins');
+const area={name:'Gimnasio Municipal',precision:'area',lat:-39.37,lon:-72.63};
+assert(p.precision(area,'Gimnasio').includes('entrada no confirmada'));
+assert.equal(p.destinationName(area),'Gimnasio Municipal · punto aproximado');
+assert.equal(p.destinationName({...area,name:p.destinationName(area)}),p.destinationName(area));
+console.log('Approximate POI area label is retained');

@@ -11,7 +11,7 @@ function covers(a,b){return a.length>0&&a.every(w=>b.includes(w))}
 function typo(a,b){if(a===b)return true;if(Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>1)return false;if(a.length===b.length){var d=[];for(var i=0;i<a.length;i++)if(a[i]!==b[i])d.push(i);return d.length===1||d.length===2&&d[1]===d[0]+1&&a[d[0]]===b[d[1]]&&a[d[1]]===b[d[0]]}var x=a.length>b.length?a:b,y=a.length>b.length?b:a;for(var j=0;j<x.length;j++)if(x.slice(0,j)+x.slice(j+1)===y)return true;return false}
 function fuzzyCovers(a,b){return a.length>0&&a.every(w=>b.some(v=>typo(w,v)))}
 function isStreet(p){return !!(p&&(p.precision==='street'||/tramo aproximado$/.test(norm(p.name))))}
-function destinationName(p){var name=String(p.name||'Destino').slice(0,100);if(!isStreet(p)||/tramo aproximado$/.test(norm(name)))return name;return name.slice(0,75)+' · tramo aproximado'}
+function destinationName(p){var name=String(p.name||'Destino').slice(0,100);if(p.precision==='area')return /punto aproximado$/.test(norm(name))?name:name.slice(0,75)+' · punto aproximado';if(!isStreet(p)||/tramo aproximado$/.test(norm(name)))return name;return name.slice(0,75)+' · tramo aproximado'}
 function rank(p,q){
  var part=parts(q);
  if(isStreet(p))return covers(words(part.number?part.street:q,true),words((p.street||p.name||"")+" "+(p.detail||""),true))?2:3;
@@ -29,6 +29,7 @@ function rank(p,q){
 function precision(p,q){
  var n=requestedNumber(q),r=rank(p,q);
  if(isStreet(p))return 'Calle aproximada · sin número confirmado';
+ if(p.precision==='area')return 'Punto aproximado del área · entrada no confirmada';
  if(!String(q||'').trim())return '';
  if(n){if(r===0)return 'Dirección registrada';if(r===1)return 'Número aproximado';if(String(p.houseNumber||'').trim().toLowerCase()!==n)return 'Número no confirmado';return 'Calle o comuna no confirmada'}
  return r===0?'':r===2?'Coincidencia aproximada':'Nombre o zona no confirmados';

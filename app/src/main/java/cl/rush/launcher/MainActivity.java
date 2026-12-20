@@ -322,6 +322,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private final BuildingData3D buildingData3D = new BuildingData3D();
     private OfflineChileTiles offlineChile;
+    private OfflineDestinationIndex offlineDestinations;
     private static final String NMEA_PREFS = "rush_gps_iphone_direct";
     private static final String NMEA_HOST = "host";
     private static final String NMEA_PORT = "port";
@@ -776,6 +777,9 @@ public class MainActivity extends Activity implements LocationListener {
     private final java.util.concurrent.ThreadPoolExecutor homeSearchExecutor =
         new java.util.concurrent.ThreadPoolExecutor(2,2,0L,java.util.concurrent.TimeUnit.MILLISECONDS,
             new java.util.concurrent.ArrayBlockingQueue<>(1),new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    private final java.util.concurrent.ThreadPoolExecutor homeLocalSearchExecutor =
+        new java.util.concurrent.ThreadPoolExecutor(2,2,0L,java.util.concurrent.TimeUnit.MILLISECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(1),new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
     private final Object homeSearchRateLock=new Object();
     private long nextHomeSearchAt=0L;
     private volatile int latestHomeSuggestionRequest=0;
@@ -963,6 +967,8 @@ public class MainActivity extends Activity implements LocationListener {
         // Base nacional de calles: se descomprime una sola vez en segundo plano.
         offlineChile=new OfflineChileTiles(this);
         new Thread(offlineChile::warmUp,"rush-offline-chile").start();
+        offlineDestinations=new OfflineDestinationIndex(this);
+        new Thread(offlineDestinations::warmUp,"rush-offline-destinations").start();
         rushUpdater=new RushUpdater(this, payload -> javascript("if(window.rushUpdateState)window.rushUpdateState("+payload.toString()+");"));
         webView = new WebView(this);
         webView.setBackgroundColor(0xFFE9EDF4);
@@ -1808,7 +1814,7 @@ public class MainActivity extends Activity implements LocationListener {
     // explícita, tal como exige la política del servidor público de Nominatim.
     // Los dos servicios pueden limitar solicitudes; no ofrecen SLA.
     private static final String RUSH_NAV_UA =
-            "RushLauncher/4.9 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
+            "RushLauncher/11.2.6 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
     private static boolean validCoord(double lat, double lon) {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -1971,17 +1977,11 @@ public class MainActivity extends Activity implements LocationListener {
             return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         }catch(Exception e){return false;}
     }
-    private boolean searchNetworkAvailable(){
-        // VALIDATED can stay false on tethered Android boxes even though HTTPS works.
-        // Keep routing's stricter health check; search tests its HTTPS providers directly.
-        try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-            return cm!=null&&cm.getActiveNetwork()!=null;
-        }catch(RuntimeException e){return false;}
-    }
     private void offlinePlaceReply(String callback,String q,double lat,double lon,int requestId){
         JSONObject result=new JSONObject();
         try{JSONArray items=offlineChile==null?new JSONArray():offlineChile.searchPlaces(q,lat,lon);
-            boolean ready=offlineChile!=null&&offlineChile.ready();
+            if(offlineDestinations!=null)items=mergeSearchRows(offlineDestinations.search(q,lat,lon,()->!activityClosing),items,q);
+            boolean ready=(offlineChile!=null&&offlineChile.ready())||(offlineDestinations!=null&&offlineDestinations.ready());
             result.put("ok",ready);result.put("offline",true);result.put("query",q);result.put("items",items);
             result.put("message",!ready?"Base de Chile todavía no disponible; comprueba espacio y estado del mapa.":items.length()==0?"Sin coincidencias en poblaciones offline; direcciones requieren internet.":"Poblaciones del mapa local; no son direcciones exactas.");
         }catch(Exception ignored){}
@@ -2055,51 +2055,86 @@ public class MainActivity extends Activity implements LocationListener {
             navReplyWithRequest(callback,answer,requestId);
         }catch(Exception e){navReplyWithRequest(callback,navError("No se pudo preparar la respuesta de búsqueda."),requestId);}
     }
+    // Publish each independent lane as soon as it completes. Both results are
+    // cumulative; network failures cannot block local search or erase it.
+    private final class HomeLookup {
+        final String query,callback;final int id;
+        JSONArray local=new JSONArray(),online=new JSONArray();
+        boolean localDone,onlineDone,responded;String issue="";
+        HomeLookup(String q,String cb,int i){query=q;callback=cb;id=i;}
+        synchronized void localResult(JSONArray rows,boolean done){local=rows;localDone=done;publish();}
+        synchronized void onlineResult(JSONArray rows,boolean done,boolean answered,String failure){online=rows;onlineDone=done;responded=answered;issue=failure;publish();}
+        private void publish(){
+            if(!homeSearchCurrent(id))return;
+            boolean partial=!(localDone&&onlineDone);
+            JSONArray all=mergeSearchRows(online,local,query);
+            boolean offline=online.length()==0&&local.length()>0;
+            String message;
+            if(partial)message=localDone?"Buscando con proveedores online…":"Buscando en el índice de Chile…";
+            else if(all.length()>0)message=offline?"Resultados del mapa offline · verifica los puntos aproximados":"Selecciona un destino";
+            else if(responded)message="Sin coincidencias. Prueba la calle, comercio o comuna completos.";
+            else message="Servicios sin respuesta ("+(issue.isEmpty()?"conexión":issue)+"). "+(offlineDestinations!=null&&offlineDestinations.ready()?"Sin coincidencias en el índice offline.":"Índice offline no disponible: comprueba almacenamiento y vuelve a intentar.");
+            homeSearchReply(callback,query,id,all,offline,partial,message);
+        }
+    }
+    private static String searchIssue(Exception e){
+        if(e instanceof javax.net.ssl.SSLException)return "TLS / fecha del equipo";
+        if(e instanceof java.net.UnknownHostException)return "DNS / internet";
+        if(e instanceof java.net.SocketTimeoutException)return "tiempo de espera";
+        if(e instanceof java.net.ConnectException)return "conexión";
+        String m=e.getMessage();
+        if(m!=null&&m.matches("Servidor HTTP [0-9]{3}"))return m;
+        return "servicio no disponible";
+    }
     private void searchHomePro(String query,double lat,double lon,String key,int requestId,boolean predictive){
         final String q=query==null?"":query.trim(),callback=predictive?"rushHomeSuggest":"rushHomeSearch",safeKey=key!=null&&key.matches("[A-Za-z0-9_-]{12,128}")?key:"";
-        if(requestId<=0)return;
+        if(requestId<=0||activityClosing)return;
         latestHomeSuggestionRequest=requestId;
         if(!HomeSearchPolicy.valid(q)){homeSearchReply(callback,q,requestId,new JSONArray(),false,false,"Escribe entre 3 y 100 caracteres.");return;}
+        HomeLookup lookup=new HomeLookup(q,callback,requestId);
+        homeLocalSearchExecutor.execute(()->{
+            if(!homeSearchCurrent(requestId))return;
+            JSONArray local=new JSONArray();
+            try{
+                if(offlineDestinations!=null){
+                    local=offlineDestinations.search(q,lat,lon,()->homeSearchCurrent(requestId));
+                    if(local.length()>0)lookup.localResult(local,false);
+                }
+                if(homeSearchCurrent(requestId)&&offlineChile!=null)
+                    local=mergeSearchRows(local,offlineChile.searchPlaces(q,lat,lon,()->homeSearchCurrent(requestId)),q);
+            }catch(Exception ignored){}
+            lookup.localResult(local,true);
+        });
         homeSearchExecutor.execute(()->{
             if(!homeSearchCurrent(requestId))return;
-            JSONArray local=new JSONArray(),online=new JSONArray();boolean responded=false;
+            JSONArray online=new JSONArray();boolean responded=false;String issue="";
             try{
-                // Query the ready local database before HTTP, not after a slow or failed provider.
-                if(offlineChile!=null)local=offlineChile.searchPlaces(q,lat,lon,()->homeSearchCurrent(requestId));
-                if(!homeSearchCurrent(requestId))return;
-                if(local.length()>0)homeSearchReply(callback,q,requestId,local,true,true,"Lugares y calles offline · buscando más coincidencias");
-                if(!searchNetworkAvailable()){
-                    homeSearchReply(callback,q,requestId,local,true,false,local.length()>0?"Mapa offline · calles sin números confirmados":offlineChile!=null&&offlineChile.ready()?"Sin coincidencias offline en esta zona. Para números exactos y comercios, conecta internet.":"Mapa offline aún preparándose. Intenta de nuevo.");
-                    return;
-                }
+                // Do not infer HTTPS reachability from Android network capabilities.
+                // USB/hotspot/Carlinkit networks can report misleading status.
                 if(!reserveHomeSearch(requestId))return;
                 if(!safeKey.isEmpty()){
-                    try{online=tomtomPlaceSearch(q,lat,lon,safeKey,predictive);responded=true;}catch(Exception ignored){}
-                    if(online.length()>0)homeSearchReply(callback,q,requestId,mergeSearchRows(online,local,q),false,true,"TomTom · buscando más coincidencias");
+                    try{online=tomtomPlaceSearch(q,lat,lon,safeKey,predictive);responded=true;}catch(Exception e){issue=searchIssue(e);}
+                    if(online.length()>0)lookup.onlineResult(online,false,responded,issue);
                 }
                 if(!homeSearchCurrent(requestId))return;
                 if(!usefulSearch(online,q)){
-                    try{JSONArray osm=suggestionsFromFeatures(photonFeatures(q,false,lat,lon),10);responded=true;
-                        online=mergeSearchRows(online,osm,q);
-                    }catch(Exception ignored){}
-                    if(online.length()>0)homeSearchReply(callback,q,requestId,mergeSearchRows(online,local,q),false,true,"Coincidencias · buscando más resultados");
+                    try{online=mergeSearchRows(online,suggestionsFromFeatures(photonFeatures(q,false,lat,lon),10),q);responded=true;}
+                    catch(Exception e){issue=searchIssue(e);}
+                    if(online.length()>0)lookup.onlineResult(online,false,responded,issue);
                 }
                 if(!homeSearchCurrent(requestId))return;
-                // Public Nominatim is never used for predictive input.
+                // Public Nominatim exclusively for user-submitted searches.
                 if(!predictive&&!usefulSearch(online,q)){
                     boolean permitted;
                     synchronized(homeSearchRateLock){long now=android.os.SystemClock.elapsedRealtime();permitted=lastFullHomeSearch==0||now-lastFullHomeSearch>=1500;if(permitted)lastFullHomeSearch=now;}
                     if(permitted&&homeSearchCurrent(requestId)){
-                        try{JSONArray osm=explicitOsmSearch(q,lat,lon);responded=true;online=mergeSearchRows(online,osm,q);}catch(Exception ignored){}
+                        try{online=mergeSearchRows(online,explicitOsmSearch(q,lat,lon),q);responded=true;}
+                        catch(Exception e){issue=searchIssue(e);}
                     }
                 }
-                if(!homeSearchCurrent(requestId))return;
-                JSONArray all=mergeSearchRows(online,local,q);
-                boolean onlyLocal=online.length()==0&&local.length()>0;
-                String message=all.length()>0?(onlyLocal?"Mapa offline; comprueba el tramo antes de navegar.":"Selecciona un destino"):(responded?"Sin coincidencias. Prueba el nombre completo, calle y comuna.":"Los proveedores no respondieron. Comprueba internet o TomTom y pulsa Buscar.");
-                homeSearchReply(callback,q,requestId,all,onlyLocal,false,message);
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
-            catch(Exception e){homeSearchReply(callback,q,requestId,local,local.length()>0,false,"Búsqueda no disponible. Pulsa Buscar para reintentar.");}
+            catch(Exception e){issue=searchIssue(e);}
+            finally{lookup.onlineResult(online,true,responded,issue);}
         });
     }
     private void suggestHomeNavigationDestination(String query,double lat,double lon,int requestId){
@@ -2128,7 +2163,7 @@ public class MainActivity extends Activity implements LocationListener {
                 && focusLat>=-56.5 && focusLat<=-17
                 && focusLon>=-76 && focusLon<=-66;
         navigationExecutor.execute(()->{
-            if(!searchNetworkAvailable()){offlinePlaceReply(callback,q,focusLat,focusLon,requestId);return;}
+            
             try{
                 String url="https://nominatim.openstreetmap.org/search"
                         +"?format=jsonv2&limit=6&addressdetails=0&countrycodes=cl&q="
@@ -3097,6 +3132,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(externalNmea!=null)externalNmea.disconnect();
         buildingData3D.shutdown();
         if(offlineChile!=null)offlineChile.close();
+        if(offlineDestinations!=null)offlineDestinations.close();
         if(locationManager!=null){
             try{locationManager.removeUpdates(this);}catch(SecurityException ignored){}
         }
@@ -3114,7 +3150,7 @@ public class MainActivity extends Activity implements LocationListener {
         navigationExecutor.shutdownNow();
         trafficQuoteExecutor.shutdownNow();
         suggestionsExecutor.shutdownNow();
-        latestHomeSuggestionRequest=0;homeSearchExecutor.shutdownNow();
+        latestHomeSuggestionRequest=0;homeSearchExecutor.shutdownNow();homeLocalSearchExecutor.shutdownNow();
         iconExecutor.shutdownNow();
         if (obdReader != null) obdReader.disconnect();
         if (webView != null) {
