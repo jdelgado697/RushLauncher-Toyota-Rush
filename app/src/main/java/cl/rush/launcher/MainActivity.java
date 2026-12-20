@@ -1847,7 +1847,7 @@ public class MainActivity extends Activity implements LocationListener {
     // explícita, tal como exige la política del servidor público de Nominatim.
     // Los dos servicios pueden limitar solicitudes; no ofrecen SLA.
     private static final String RUSH_NAV_UA =
-            "RushLauncher/11.2.10 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
+            "RushLauncher/11.3.0 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
     private static boolean validCoord(double lat, double lon) {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -3515,6 +3515,19 @@ public class MainActivity extends Activity implements LocationListener {
         });}
         @JavascriptInterface public void setNavigationSessionActive(boolean active){runUi(()->MainActivity.this.setNavigationSessionActive(active));}
         @JavascriptInterface public boolean voiceIsStopped(){return voiceStopped();}
+        // Fixed, original local asset. No arbitrary path or network exposure to WebView.
+        @JavascriptInterface public String rushVehicle3DModel(){
+            try(InputStream in=getAssets().open("rush_vehicle_3d.glb");
+                ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buf=new byte[8192]; int n;
+                while((n=in.read(buf))!=-1){
+                    if(out.size()+n>500000)return "";
+                    out.write(buf,0,n);
+                }
+                return android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
+            }catch(IOException|RuntimeException e){return "";}
+        }
+
         @JavascriptInterface public void voiceReadFor(String token,String text){runUi(()->{if(odinForeground()&&token!=null&&!token.isEmpty()&&text!=null&&!text.isEmpty()&&text.length()<=280&&voiceAssistant!=null)voiceAssistant.readFor(token,text);});}
         @JavascriptInterface public boolean voiceSpotifyCurrent(int ticket){return spotifyConnect!=null&&spotifyConnect.voiceResultCurrent(ticket);}
         @JavascriptInterface public void voiceReadAsync(String text){runUi(()->{if(odinAvailable()&&text!=null&&!text.isEmpty()&&text.length()<=280&&voiceAssistant!=null)voiceAssistant.readAsync(text);});}
