@@ -965,9 +965,23 @@ jobs:
           /tmp/rush-poi-venv/bin/pip install 'osmium>=4.0,<5'
           mkdir -p /tmp/rush-poi
           cd /tmp/rush-poi
-          curl --fail --location --proto '=https' --retry 3 --connect-timeout 15 --max-time 600 https://download.geofabrik.de/south-america/chile-latest.osm.pbf -o chile-latest.osm.pbf
-          curl --fail --location --proto '=https' --retry 3 --connect-timeout 15 https://download.geofabrik.de/south-america/chile-latest.osm.pbf.md5 -o chile-latest.osm.pbf.md5
-          md5sum --check chile-latest.osm.pbf.md5
+          # Independent official OSM extract mirrors; verify each with its own checksum.
+          fetched=false
+          for source in \
+            'https://download.openstreetmap.fr/extracts/south-america/chile.osm.pbf' \
+            'https://download.geofabrik.de/south-america/chile-latest.osm.pbf' \
+            'https://download-ext2.geofabrik.de/south-america/chile-latest.osm.pbf'; do
+            name=${source##*/}
+            rm -f chile*.pbf chile*.md5
+            if curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --retry-all-errors --connect-timeout 12 --max-time 600 "$source" -o "$name" \
+              && curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 12 --max-time 30 "$source.md5" -o "$name.md5" \
+              && md5sum --check "$name.md5"; then
+              if [ "$name" != chile-latest.osm.pbf ]; then mv "$name" chile-latest.osm.pbf; fi
+              fetched=true
+              break
+            fi
+          done
+          test "$fetched" = true
           cd "$GITHUB_WORKSPACE"
           /tmp/rush-poi-venv/bin/python scripts/build_chile_places.py /tmp/rush-poi/chile-latest.osm.pbf app/src/main/assets/chile_offline.db app/src/main/assets/chile_destinations.db
 
