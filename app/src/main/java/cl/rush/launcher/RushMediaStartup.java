@@ -17,6 +17,7 @@ final class RushMediaStartup {
     static boolean resumeDeferred(boolean deferred,boolean foreground,boolean pageReady,boolean interactive,boolean musicEnabled,boolean projectionPending){
         return deferred&&foreground&&pageReady&&interactive&&musicEnabled&&!projectionPending;
     }
+    static boolean mayRetryLocal(boolean used,boolean musicEnabled,boolean commandSent){return !used&&musicEnabled&&!commandSent;}
     static boolean shouldOpenSpotify(boolean enabled,boolean foreground,boolean installed,boolean playing,boolean projectionPending){
         return enabled&&foreground&&installed&&!playing&&!projectionPending;
     }

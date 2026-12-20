@@ -25,6 +25,10 @@ public class RushMediaStartupTest {
   check(!RushMediaStartup.resumeDeferred(true,true,false,true,true,false));
   check(!RushMediaStartup.resumeDeferred(true,true,true,false,true,false));
   check(!RushMediaStartup.resumeDeferred(true,true,true,true,false,false));
+  check(RushMediaStartup.mayRetryLocal(false,true,false));
+  check(!RushMediaStartup.mayRetryLocal(true,true,false));
+  check(!RushMediaStartup.mayRetryLocal(false,false,false));
+  check(!RushMediaStartup.mayRetryLocal(false,true,true));
   System.out.println("Multimedia Pro: independent boot slots, migration and playback protection passed");
  }
 }

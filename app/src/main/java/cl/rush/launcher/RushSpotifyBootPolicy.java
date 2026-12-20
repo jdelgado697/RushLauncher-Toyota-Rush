@@ -13,5 +13,12 @@ final class RushSpotifyBootPolicy {
         }
         return "";
     }
+    static String cachedTrack(String value){return value!=null&&value.matches("spotify:track:[A-Za-z0-9]{22}")?value:"";}
+    static String selectFallback(String configured,String current,String cached){
+        String valid=fallback(configured);
+        if(!valid.isEmpty())return valid;
+        // The SDK resumes the current track if available; otherwise play a previously verified track.
+        return current==null||current.isEmpty()?cachedTrack(cached):"";
+    }
     static boolean mayOpen(boolean foreground,boolean allowed,boolean navigation,boolean alreadyOpened){return foreground&&allowed&&!navigation&&!alreadyOpened;}
 }

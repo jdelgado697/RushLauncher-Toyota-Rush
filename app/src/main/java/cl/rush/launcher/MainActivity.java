@@ -418,7 +418,8 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean startupForeground=false;
     private boolean startupInterrupted=false;
     private String startupOpenStatus="Pendiente";
-    private boolean startupWakeDeferred;
+    private boolean startupWakeDeferred,startupSpotifyOpened,startupLocalRetryUsed,pendingSystemHome;
+    private static final int RUSH_HOME_ROLE_REQUEST=5205;
     private long lastScreenOff=0L;
     private volatile long lastCoreObd=0L,lastCoreCan=0L;
     private volatile String coreObdStatus="Sin conexión",coreNmeaStatus="Sin conexión";
@@ -438,7 +439,12 @@ public class MainActivity extends Activity implements LocationListener {
             mainHandler.postDelayed(startupMusic,2500L);
             return;
         }
-        if(!localSpotifyEnabled()&&!spotifyConnect.voiceTargetConfigured()){startupOpenStatus="Pendiente: autoriza Spotify Local o vincula un destino Connect";sendStartupSettings();return;}
+        if(!localSpotifyEnabled()&&!spotifyConnect.voiceTargetConfigured()){
+            // Installed local Spotify is discoverable even when Connect exposes no device ID.
+            // Opening it does not grant playback permission; do not consume the music boot slot.
+            if(RushMediaStartup.shouldOpenSpotify(startupPrefs().getBoolean("openSpotify",true),startupForeground,spotifyInstalled(),startupAudioActive(),startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted)&&!startupSpotifyOpened)openSpotifyForStartup();
+            startupOpenStatus="Autoriza Spotify Local en Smart Start para iniciar canciones sin destino Connect";sendStartupSettings();return;
+        }
         boolean wake=startupWakeDeferred;startupWakeDeferred=false;
         if(wake){if(!mediaStartup.done("music"))claimStartup("music");startSpotifyAutomatically(true);}
         else if(claimStartup("music"))startSpotifyAutomatically(false);
@@ -454,9 +460,10 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(RuntimeException e){return false;}
     }
     private boolean openSpotifyForStartup(){
+        if(startupSpotifyOpened||!startupForeground||!odinInteractive()||startupAudioActive()||navSpeechPriority||navBackgroundRequested)return false;
         Intent intent=getPackageManager().getLaunchIntentForPackage("com.spotify.music");
         if(intent==null){startupOpenStatus="Spotify no instalado en Carlinkit";return false;}
-        try{intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);startupOpenStatus="Spotify abierto en Carlinkit";return true;}
+        try{intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);startupSpotifyOpened=true;if(startupBoot>=0)startupPrefs().edit().putInt("spotify_open_boot",startupBoot).apply();startupOpenStatus="Spotify abierto en Carlinkit";return true;}
         catch(RuntimeException e){startupOpenStatus="Android bloqueó la apertura automática";return false;}
     }
     private void startSpotifyAutomatically(boolean wake){
@@ -469,7 +476,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(!installed){startupOpenStatus="Spotify oficial no instalado";sendStartupSettings();return;}
             if(projection){startupWakeDeferred=true;startupOpenStatus="AutoKit tiene prioridad; Spotify pendiente al regresar a Rush";sendStartupSettings();return;}
             startupOpenStatus="Spotify Local: verificando reproductor";sendStartupSettings();
-            localSpotify().startAutomatic(()->{if(!RushSpotifyBootPolicy.mayOpen(startupForeground,startupPrefs().getBoolean("openSpotify",true),navSpeechPriority||navBackgroundRequested,false)||!odinInteractive())return false;boolean opened=openSpotifyForStartup();sendStartupSettings();return opened;},startupPrefs().getBoolean("spotifyTransferLocal",true),startupPrefs().getString("spotifyFallback",""));
+            localSpotify().startAutomatic(()->{if(!RushSpotifyBootPolicy.mayOpen(startupForeground,startupPrefs().getBoolean("openSpotify",true),navSpeechPriority||navBackgroundRequested,false)||!odinInteractive())return false;boolean opened=openSpotifyForStartup();sendStartupSettings();return opened;},startupPrefs().getBoolean("spotifyTransferLocal",false),startupPrefs().getString("spotifyFallback",""),this::retryLocalStartup);
             return;
         }
         if(RushMediaStartup.shouldOpenSpotify(open,startupForeground,installed,active,projection)){
@@ -487,13 +494,18 @@ public class MainActivity extends Activity implements LocationListener {
         // The Connect request survives onPause while the launched Spotify app becomes ready.
         spotifyConnect.playAutomaticStartup(wake);
     }
+    private void retryLocalStartup(){
+        if(!RushMediaStartup.mayRetryLocal(startupLocalRetryUsed,startupPrefs().getBoolean("music",true),false)||!odinInteractive()||isFinishing()||isDestroyed())return;
+        startupLocalRetryUsed=true;startupWakeDeferred=true;startupOpenStatus="Spotify: segundo intento local pendiente";sendStartupSettings();
+        if(startupForeground){mainHandler.removeCallbacks(startupMusic);mainHandler.postDelayed(startupMusic,12000L);}
+    }
     private SharedPreferences startupPrefs(){return getSharedPreferences("rush_startup_v1",MODE_PRIVATE);}
     private void sendStartupSettings(){
         JSONObject o=new JSONObject();try{
             o.put("projection",startupPrefs().getBoolean("projection",false));
             o.put("music",startupPrefs().getBoolean("music",true));
             o.put("wake",startupPrefs().getBoolean("wake",true));
-            o.put("spotifyTransferLocal",startupPrefs().getBoolean("spotifyTransferLocal",true));o.put("spotifyFallback",startupPrefs().getString("spotifyFallback",""));o.put("openSpotify",startupPrefs().getBoolean("openSpotify",true));o.put("openStatus",startupOpenStatus);o.put("spotifyLocal",localSpotifyEnabled());
+            o.put("homeSelected",isDefaultHome());o.put("spotifyInstalled",spotifyInstalled());o.put("spotifyTransferLocal",startupPrefs().getBoolean("spotifyTransferLocal",false));o.put("spotifyFallback",startupPrefs().getString("spotifyFallback",""));o.put("openSpotify",startupPrefs().getBoolean("openSpotify",true));o.put("openStatus",startupOpenStatus);o.put("spotifyLocal",localSpotifyEnabled());
             try{android.content.pm.PackageInfo p=getPackageManager().getPackageInfo(getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES);byte[] hash=java.security.MessageDigest.getInstance("SHA-1").digest(p.signatures[0].toByteArray());StringBuilder sb=new StringBuilder();for(byte x:hash){if(sb.length()>0)sb.append(":");sb.append(String.format(java.util.Locale.ROOT,"%02X",x&255));}o.put("spotifySha1",sb.toString());o.put("spotifyPackage",getPackageName());}catch(Exception ignored){}
             o.put("musicDispatched",mediaStartup.done("music"));o.put("projectionDispatched",mediaStartup.done("projection"));
         }catch(Exception ignored){}
@@ -505,6 +517,7 @@ public class MainActivity extends Activity implements LocationListener {
         startupBoot=Settings.Global.getInt(getContentResolver(),"boot_count",-1);
         // Older releases marked the whole boot before dispatch. Respect that marker once on upgrade.
         SharedPreferences prefs=startupPrefs();
+        startupSpotifyOpened=startupBoot>=0&&prefs.getInt("spotify_open_boot",-2)==startupBoot;
         if(!prefs.getBoolean("media85_migrated",false)){
             SharedPreferences.Editor e=prefs.edit().putBoolean("media85_migrated",true);
             if(startupBoot>=0&&prefs.getInt("last_boot",-2)==startupBoot)e.putInt("music_boot",startupBoot).putInt("projection_boot",startupBoot);
@@ -553,7 +566,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(startupForeground){connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();armOdin();}
                 if(gap>=15000L&&startupRanInProcess&&startupPrefs().getBoolean("wake",true)
                     &&startupPrefs().getBoolean("music",true)&&spotifyConnect!=null){
-                    startupWakeDeferred=true;if(startupForeground)scheduleVehicleStartup();
+                    startupSpotifyOpened=false;startupLocalRetryUsed=false;startupWakeDeferred=true;if(startupForeground)scheduleVehicleStartup();
                 }else if(startupForeground)scheduleVehicleStartup();
             }
         }
@@ -894,6 +907,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        pendingSystemHome=getIntent()!=null&&getIntent().hasCategory(Intent.CATEGORY_HOME);
         smartBackup=new RushBackup(this);
         applySmartBackupAtStart();
         offlineRouter=new RushOfflineRouter(this);
@@ -1401,6 +1415,12 @@ public class MainActivity extends Activity implements LocationListener {
 
     private boolean isDefaultHome() {
         try {
+            if(Build.VERSION.SDK_INT>=29){
+                android.app.role.RoleManager roles=getSystemService(android.app.role.RoleManager.class);
+                if(roles!=null&&roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)&&roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME))return true;
+            }
+        }catch(RuntimeException ignored){}
+        try {
             Intent home = new Intent(Intent.ACTION_MAIN);
             home.addCategory(Intent.CATEGORY_HOME);
             android.content.pm.ResolveInfo resolved =
@@ -1417,7 +1437,7 @@ public class MainActivity extends Activity implements LocationListener {
                 new ComponentName(this, "cl.rush.launcher.obd415.HomeAlias"));
             available = enabled == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
         } catch (Exception ignored) { }
-        javascript("window.rushHomeState({available:" + available
+        javascript("if(window.rushHomeState)window.rushHomeState({available:" + available
                 + ",selected:" + isDefaultHome() + "});");
     }
 
@@ -1425,6 +1445,15 @@ public class MainActivity extends Activity implements LocationListener {
         try {
             setHomeOption(true);
             sendHomeState();
+            if(isDefaultHome()){sendStartupSettings();message("Rush ya es la pantalla de inicio de Android.");return;}
+            if(Build.VERSION.SDK_INT>=29){
+                try{
+                    android.app.role.RoleManager roles=getSystemService(android.app.role.RoleManager.class);
+                    if(roles!=null&&roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)){
+                        startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME),RUSH_HOME_ROLE_REQUEST);return;
+                    }
+                }catch(RuntimeException ignored){}
+            }
             // Android muestra la elección si el firmware soporta apps HOME.
             try {
                 startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
@@ -1442,9 +1471,9 @@ public class MainActivity extends Activity implements LocationListener {
 
     private void dispatchExternalNavigation() {
         Intent incoming = getIntent();
-        if (incoming == null || !incoming.hasExtra("rush_open_apps") || !pageLoaded) return;
-        boolean openApps = incoming.getBooleanExtra("rush_open_apps", false);
-        incoming.removeExtra("rush_open_apps");
+        if (!pageLoaded||incoming==null||(!pendingSystemHome&&!incoming.hasExtra("rush_open_apps")))return;
+        boolean openApps=incoming.getBooleanExtra("rush_open_apps",false);
+        pendingSystemHome=false;incoming.removeExtra("rush_open_apps");
         javascript("if(window.rushExternalNav)window.rushExternalNav("
                 + (openApps ? "'apps'" : "'home'") + ");");
     }
@@ -1818,7 +1847,7 @@ public class MainActivity extends Activity implements LocationListener {
     // explícita, tal como exige la política del servidor público de Nominatim.
     // Los dos servicios pueden limitar solicitudes; no ofrecen SLA.
     private static final String RUSH_NAV_UA =
-            "RushLauncher/11.2.8 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
+            "RushLauncher/11.2.9 (+https://github.com/jdelgado697/RushLauncher-Toyota-Rush)";
     private static boolean validCoord(double lat, double lon) {
         return Double.isFinite(lat) && Double.isFinite(lon)
                 && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
@@ -3170,6 +3199,7 @@ public class MainActivity extends Activity implements LocationListener {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        pendingSystemHome=intent!=null&&intent.hasCategory(Intent.CATEGORY_HOME);
         if (spotifyConnect != null&&spotifyConnect.handles(intent.getData())){spotifyConnect.handleRedirect(intent);intent.setData(null);}
         dispatchExternalNavigation();
     }
@@ -3321,6 +3351,7 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==RUSH_HOME_ROLE_REQUEST){sendHomeState();sendStartupSettings();return;}
         if(requestCode==SMART_EXPORT||requestCode==SMART_IMPORT){handleSmartBackup(requestCode,resultCode,data);return;}
         if(requestCode==WAZE_VOICE_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)receiveWazePack(data.getData(),null);return;}
         if(requestCode==HUMAN_VOICE_IMPORT){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)importHumanVoice(data.getData());return;}
