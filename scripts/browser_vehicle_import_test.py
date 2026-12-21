@@ -5,13 +5,13 @@ from pathlib import Path
 assets=Path('app/src/main/assets').resolve()
 chrome=shutil.which('google-chrome') or shutil.which('google-chrome-stable') or shutil.which('chromium')
 assert chrome
-raw=base64.b64encode((assets/'rush_vehicle_3d.glb').read_bytes()).decode()
+raw=base64.b64encode((assets/'rush_toyota_rush.glb').read_bytes()).decode()
 source=re.sub(r'<script\b[^>]*>.*?</script>','',(assets/'index.html').read_text(),flags=re.S)
 source=re.sub(r'</body>|</html>','',source)
 source=source.replace('<head>',"<head><base href='"+assets.as_uri()+"/'>",1)
 source+=f'''<script>
 window.fixture=atob("{raw}");window.modelInstalled=false;window.stationary=false;window.pick=0;window.rm=0;window.chunks=0;
-window.Rush={{voiceIsStopped:()=>window.stationary,rushModelInfo:()=>window.modelInstalled?fixture.length+":100":"",rushModelChunk:(rev,off)=>{{window.chunks++;return btoa(fixture.slice(off,off+192*1024))}},rushPickModel:()=>window.pick++,rushRemoveModel:()=>window.rm++}};
+window.Rush={{voiceIsStopped:()=>window.stationary,rushModelInfo:()=>window.modelInstalled?fixture.length+":1":"",rushModelChunk:(rev,off)=>{{window.chunks++;return btoa(fixture.slice(off,off+192*1024))}},rushPickModel:()=>window.pick++,rushRemoveModel:()=>window.rm++}};
 </script>'''
 source+='<script src="rush_model_viewer.js"></script><script src="rush_vehicle_import.js"></script>'
 source+=r'''<script>
@@ -30,14 +30,14 @@ source+=r'''<script>
  check(!panel.hidden&&!el('rush3DFallback').hidden,'photo fallback visible without model');
  el('rush3DImportPanel').click();check(pick===1,'import button calls native bridge');
  window.modelInstalled=true;window.rushModelChanged('Imported fixture');
- await waitFor(()=>viewer()&&viewer().loaded,'GLB did not load',14000);
- check(chunks>0,'native file chunks used');check(el('rush3DFallback').hidden,'loaded model replaces fallback');
+ await waitFor(()=>viewer()&&viewer().loaded&&el('rush3DFallback').hidden,'GLB did not load',16000);
+ check(chunks>1,'bundled GLB read in multiple native chunks');check(el('rush3DFallback').hidden,'loaded model replaces fallback');
  check(viewer().getBoundingBoxCenter()!=null,'GLB rendered by actual viewer');
  check(viewer().hasAttribute('auto-rotate'),'stationary rotation enabled');
  el('rush3DRotatePanel').click();await sleep(400);check(!viewer().hasAttribute('auto-rotate'),'rotation toggle works');
  window.stationary=false;await sleep(500);
  check(panel.hidden&&!viewer(),'motion releases real 3D viewer');
- window.stationary=true;el('rush3DOpen').click();await waitFor(()=>viewer()&&viewer().loaded,'reload did not load',14000);
+ window.stationary=true;el('rush3DOpen').click();await waitFor(()=>viewer()&&viewer().loaded&&el('rush3DFallback').hidden,'reload did not load',16000);
  document.documentElement.classList.add('rush-perf-economy');await sleep(400);
  check(!viewer()&&!el('rush3DFallback').hidden,'economy restores photo');
  const result=document.createElement('pre');result.id='rush-import-result';result.textContent='PASS '+checks.length+' checks';document.body.appendChild(result);
@@ -46,7 +46,7 @@ source+=r'''<script>
 </script></body></html>'''
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)/'viewer.html';p.write_text(source)
- args=[chrome,'--headless','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files','--disable-background-networking','--window-size=800,480','--virtual-time-budget=38000','--dump-dom',p.as_uri()]
+ args=[chrome,'--headless','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files','--disable-background-networking','--window-size=800,480','--virtual-time-budget=44000','--dump-dom',p.as_uri()]
  r=subprocess.run(args,capture_output=True,text=True,timeout=100)
  result=re.search(r'<pre id="rush-import-result">(.*?)</pre>',r.stdout,re.S)
  assert r.returncode==0 and result, f'Chrome exit={r.returncode}: {r.stderr[-1200:]}'

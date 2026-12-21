@@ -1109,6 +1109,8 @@ jobs:
           cmp app/src/main/assets/rush_vehicle_3d.glb /tmp/rush-vehicle-3d.glb
           unzip -p "$APK" assets/rush_model_viewer.js > /tmp/rush-model-viewer.js
           cmp app/src/main/assets/rush_model_viewer.js /tmp/rush-model-viewer.js
+          unzip -p "$APK" assets/rush_toyota_rush.glb > /tmp/rush-toyota.glb
+          cmp app/src/main/assets/rush_toyota_rush.glb /tmp/rush-toyota.glb
           unzip -tq "$APK"
           sha256sum "$APK"
           echo "OK: APK firmada, sin servicios de accesibilidad ni lectura de notificaciones"
@@ -1232,7 +1234,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.3.2: Rush 3D Live: importación local de un GLB autorizado, visor Google model-viewer, foto real si no hay modelo, giro solo con velocidad confirmada en reposo, ahorro gráfico. Modelo real no incluido; se debe importar. Las luces del modelo no representan CAN. Disponible en Vehículo y Tablero OBD, sin cambiar geometría del cockpit. Mantiene Smart Start, Odín Hi-Fi, búsqueda e instrumentos adaptativos. Prueba WebGL estricta y sondeo inactivo reducido. Validación física Carlinkit pendiente.' --latest
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.3.2: Rush 3D Live: importación local de un GLB autorizado, visor Google model-viewer, foto real si no hay modelo, giro solo con velocidad confirmada en reposo, ahorro gráfico. Modelo Toyota Rush 2021 reconstruido visualmente a partir de referencias, no escaneo exacto. Permite importar otro GLB. Las luces del modelo no representan CAN. Disponible en Vehículo y Tablero OBD, sin cambiar geometría del cockpit. Mantiene Smart Start, Odín Hi-Fi, búsqueda e instrumentos adaptativos. Prueba WebGL estricta y sondeo inactivo reducido. Validación física Carlinkit pendiente.' --latest
 
       - name: Limpiar material de firma
         if: always()

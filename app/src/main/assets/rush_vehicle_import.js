@@ -1,4 +1,4 @@
-/* Real vehicle GLB, locally imported through Android. Google model-viewer is bundled by CI. */
+/* Toyota Rush reference-based GLB with optional local import. Google model-viewer is bundled by CI. */
 (function(root){
 'use strict';
 const d=root.document,R=root.Rush;
@@ -52,8 +52,8 @@ async function load(rev,host){
   if(!ensure(g)||info()!==rev)return;
   url=URL.createObjectURL(new Blob(chunks,{type:'model/gltf-binary'}));
   const v=d.createElement('model-viewer');viewer=v;
-  v.id='rushImportedVehicle';v.setAttribute('alt','Modelo 3D importado del vehículo');
-  v.setAttribute('loading','eager');v.setAttribute('reveal','auto');v.setAttribute('environment-image','neutral');
+  v.id='rushImportedVehicle';v.setAttribute('alt',rev.endsWith(':1')?'Reconstrucción 3D Toyota Rush 2021':'Modelo 3D importado del vehículo');
+  v.setAttribute('camera-orbit','-45deg 75deg auto');v.setAttribute('loading','eager');v.setAttribute('reveal','auto');v.setAttribute('environment-image','neutral');
   v.setAttribute('shadow-intensity','.45');v.setAttribute('exposure','1.05');v.setAttribute('interaction-prompt','none');v.setAttribute('disable-zoom','');
   v.setAttribute('rotation-per-second','18deg');v.setAttribute('auto-rotate-delay','0');v.classList.add('rush-model-loading');
   v.addEventListener('load',()=>{if(g===generation&&viewer===v){loaded=true;v.classList.remove('rush-model-loading');wake()}});
@@ -86,12 +86,12 @@ function update(){
   fallback.hidden=inPanel;
  }else fallbackActive();
  turn.setAttribute('aria-pressed',String(rotate.checked));turn.disabled=!rev||!stationary;
- controls.forEach((c,i)=>{if(c)c.disabled=!ok||(i===2&&!rev)});
- setText(note,modelStatus||(!rev?'Sin GLB importado · foto del Toyota Rush.':failed===rev?'No se pudo mostrar el GLB. Importa otro modelo.':'Modelo local · las luces del GLB no indican estados CAN.'));
- if(inPanel)setText(status,!rev?'Importa un GLB de tu Toyota Rush.':economy()?'Foto de respaldo · ahorro gráfico':!enabled.checked?'3D desactivado':failed===rev?'No se pudo mostrar el modelo · foto de respaldo':!stationary?'Confirmando vehículo detenido…':!loaded?'Cargando modelo local…':rotate.checked&&!reduced()?'Modelo local · giro automático':'Modelo local · arrastra para explorar');
+ controls.forEach((c,i)=>{if(c)c.disabled=!ok||(i===2&&(!rev||rev.endsWith(':1')))});
+ setText(note,modelStatus||(!rev?'Modelo no disponible · foto del Toyota Rush.':failed===rev?'No se pudo mostrar el GLB. Importa otro modelo.':rev.endsWith(':1')?'Toyota Rush 2021 · reconstrucción visual. Luces del GLB no vinculadas al CAN.':'Modelo importado · luces del GLB no vinculadas al CAN.'));
+ if(inPanel)setText(status,!rev?'Foto de respaldo · no hay un modelo válido.':economy()?'Foto de respaldo · ahorro gráfico':!enabled.checked?'3D desactivado':failed===rev?'No se pudo mostrar el modelo · foto de respaldo':!stationary?'Confirmando vehículo detenido…':!loaded?'Cargando modelo local…':rotate.checked&&!reduced()?(rev.endsWith(':1')?'Toyota Rush · giro automático':'Modelo importado · giro automático'):(rev.endsWith(':1')?'Toyota Rush · arrastra para explorar':'Modelo importado · arrastra para explorar'));
  timer=root.setTimeout(update,230);
 }
-function open(){if(!stopped()){setText(note,'Estaciona y espera una lectura de velocidad reciente.');const toast=$('rush3DToast');if(toast){toast.textContent=note.textContent;toast.hidden=false;root.clearTimeout(toast._timer);toast._timer=root.setTimeout(()=>{toast.hidden=true},3500)}return}panel.hidden=false;wake()}
+function open(){if(!stopped()){setText(note,'Estaciona y espera una lectura de velocidad reciente.');const toast=$('rush3DToast');if(toast){toast.textContent=note.textContent;toast.hidden=false;root.clearTimeout(toast._timer);toast._timer=root.setTimeout(()=>{toast.hidden=true},3500)}return}panel.hidden=false;if(failed){failed='';modelStatus=''}wake()}
 ['rush3DOpen','rush3DOpenObd','rush3DOpenCard'].forEach(id=>{let e=$(id);if(e)e.addEventListener('click',open)});
 controls.forEach((e,i)=>{if(e)e.addEventListener('click',()=>{if(!stopped())return;modelStatus='';if(i===2)R.rushRemoveModel();else R.rushPickModel()})});
 enabled.addEventListener('change',()=>{save('rush3d-enabled',enabled.checked);wake()});
@@ -99,6 +99,6 @@ rotate.addEventListener('change',()=>{save('rush3d-rotate',rotate.checked);wake(
 turn.addEventListener('click',()=>{if(!stopped())return;rotate.checked=!rotate.checked;save('rush3d-rotate',rotate.checked);wake()});
 root.rushModelChanged=function(message){modelStatus=String(message||'');release();failed='';wake()};
 new MutationObserver(wake).observe(panel,{attributes:true,attributeFilter:['hidden']});
-d.addEventListener('visibilitychange',()=>{if(d.hidden){if(timer)clearTimeout(timer);timer=0;release();start=null}else wake()});
+d.addEventListener('visibilitychange',()=>{if(d.hidden){if(timer)clearTimeout(timer);timer=0;release();start=null}else{failed='';wake()}});
 root.addEventListener('resize',wake);wake();
 })(window);

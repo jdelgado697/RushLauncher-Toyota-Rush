@@ -18,7 +18,7 @@ android {
     buildFeatures { aidl true }
 
     androidResources {
-        noCompress += ['wav', 'zip', 'onnx']
+        noCompress += ['wav', 'zip', 'onnx', 'glb']
     }
 
     compileOptions {
