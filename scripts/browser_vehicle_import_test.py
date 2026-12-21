@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actual Google model-viewer, fixture only, plus safety/fallback and chunked import."""
+"""Actual Google model-viewer with bundled Rush GLB and real-time browser/bridge smoke tests."""
 import base64, html, re, shutil, subprocess, tempfile
 from pathlib import Path
 assets=Path('app/src/main/assets').resolve()
@@ -19,7 +19,7 @@ source+=r'''<script>
  const checks=[],el=id=>document.getElementById(id),panel=el('rush3DPanel');
  function check(ok,msg){if(!ok)throw Error(msg);checks.push(msg)}
  function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
- async function waitFor(test,msg,max=10000){for(let i=0;i<max/200;i++){if(test())return;await sleep(200)}throw Error(msg)}
+ async function waitFor(test,msg,max=10000){for(let i=0;i<max/200;i++){if(test())return;await sleep(200)}throw Error(msg+' · '+JSON.stringify({loaded:viewer()?.loaded,visible:viewer()?.modelIsVisible,chunks,status:el('rush3DStatus').textContent}))}
  function viewer(){return el('rushImportedVehicle')}
  try{
  await sleep(300);
@@ -30,7 +30,7 @@ source+=r'''<script>
  check(!panel.hidden&&!el('rush3DFallback').hidden,'photo fallback visible without model');
  el('rush3DImportPanel').click();check(pick===1,'import button calls native bridge');
  window.modelInstalled=true;window.rushModelChanged('Imported fixture');
- await waitFor(()=>viewer()&&viewer().loaded&&el('rush3DFallback').hidden,'GLB did not load',16000);
+ await waitFor(()=>viewer()&&viewer().loaded&&el('rush3DFallback').hidden,'GLB did not load',24000);
  check(chunks>1,'bundled GLB read in multiple native chunks');check(el('rush3DFallback').hidden,'loaded model replaces fallback');
  check(viewer().getBoundingBoxCenter()!=null,'GLB rendered by actual viewer');
  check(viewer().hasAttribute('auto-rotate'),'stationary rotation enabled');
@@ -38,6 +38,7 @@ source+=r'''<script>
  window.stationary=false;await sleep(500);
  check(panel.hidden&&!viewer(),'motion releases real 3D viewer');
  window.stationary=true;el('rush3DOpen').click();await waitFor(()=>viewer()&&viewer().loaded&&el('rush3DFallback').hidden,'reload did not load',16000);
+ check(viewer().getBoundingBoxCenter()!=null,'reopened model ready');
  document.documentElement.classList.add('rush-perf-economy');await sleep(400);
  check(!viewer()&&!el('rush3DFallback').hidden,'economy restores photo');
  const result=document.createElement('pre');result.id='rush-import-result';result.textContent='PASS '+checks.length+' checks';document.body.appendChild(result);
@@ -46,9 +47,8 @@ source+=r'''<script>
 </script></body></html>'''
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)/'viewer.html';p.write_text(source)
- args=[chrome,'--headless','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files','--disable-background-networking','--window-size=800,480','--virtual-time-budget=44000','--dump-dom',p.as_uri()]
- r=subprocess.run(args,capture_output=True,text=True,timeout=100)
- result=re.search(r'<pre id="rush-import-result">(.*?)</pre>',r.stdout,re.S)
- assert r.returncode==0 and result, f'Chrome exit={r.returncode}: {r.stderr[-1200:]}'
- assert re.fullmatch(r'PASS [1-9][0-9]* checks',result.group(1)),html.unescape(result.group(1))
+ runner=Path('scripts/browser_vehicle_import_runner.cjs').resolve()
+ r=subprocess.run(['node',str(runner),chrome,p.as_uri()],capture_output=True,text=True,timeout=105)
+ result=re.search(r'^(PASS [1-9][0-9]* checks)$',r.stdout,re.M)
+ assert r.returncode==0 and result, f'Chrome exit={r.returncode}: {r.stdout[-1500:]} {r.stderr[-1500:]}'
  print('Rush imported GLB: '+result.group(1))

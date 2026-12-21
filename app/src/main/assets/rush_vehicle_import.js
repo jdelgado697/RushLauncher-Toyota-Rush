@@ -30,7 +30,7 @@ function engine(){
  return enginePromise;
 }
 function fallbackActive(){card.classList.remove('has-rush-3d');fallback.hidden=false}
-function release(){generation++;loading=false;loaded=false;fallbackActive();if(viewer){viewer.removeAttribute('auto-rotate');viewer.removeAttribute('src');viewer.remove();viewer=null}if(url){URL.revokeObjectURL(url);url=null}}
+function release(){generation++;loading=false;loaded=false;fallbackActive();if(viewer){viewer.removeAttribute('auto-rotate');viewer.src=null;viewer.remove();viewer=null}if(url){URL.revokeObjectURL(url);url=null}}
 function close(){if(!panel.hidden)panel.hidden=true;release();start=null}
 function ensure(g){return g===generation&&stopped()&&!d.hidden&&!economy()&&enabled.checked}
 async function load(rev,host){
@@ -60,7 +60,7 @@ async function load(rev,host){
   v.addEventListener('error',()=>{if(g===generation){failed=rev;release();wake()}});
   v.addEventListener('webglcontextlost',()=>{if(g===generation){failed=rev;release();wake()}});
   host.appendChild(v);v.src=url;
-  root.setTimeout(()=>{if(g===generation&&!loaded){failed=rev;release();wake()}},15000);
+  root.setTimeout(()=>{if(g===generation&&!loaded){failed=rev;release();wake()}},22000);
  }catch(e){if(g===generation){failed=rev;release();wake()}}
  finally{if(g===generation)loading=false}
 }
@@ -78,6 +78,8 @@ function update(){
  if(!allow){if(viewer||loading)release()}
  else if(viewer&&viewer.parentNode!==host){host.appendChild(viewer)}
  else if(!viewer&&!loading)load(rev,host);
+ // A loaded, visible model is render-ready even if the load event was deferred by WebView.
+ if(viewer&&allow&&!loaded&&viewer.loaded===true&&viewer.modelIsVisible===true){loaded=true;viewer.classList.remove('rush-model-loading')}
  if(viewer&&loaded&&allow){
   const spinning=stationary&&rotate.checked&&!reduced();
   viewer.toggleAttribute('auto-rotate',spinning);
