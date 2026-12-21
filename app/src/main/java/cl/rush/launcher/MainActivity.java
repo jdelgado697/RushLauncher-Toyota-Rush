@@ -133,36 +133,18 @@ public class MainActivity extends Activity implements LocationListener {
         if(rushModelStore==null)rushModelStore=new RushVehicleImport(getFilesDir());
         return rushModelStore;
     }
-    private static final String RUSH_BUNDLED_MODEL="rush_toyota_rush.glb";
-    private volatile long rushBundledLength=-1;
-    private long bundledModelLength(){
-        long value=rushBundledLength;
-        if(value>=0)return value;
-        try(android.content.res.AssetFileDescriptor fd=getAssets().openFd(RUSH_BUNDLED_MODEL)){
-            long n=fd.getLength();
-            rushBundledLength=n>=28&&n<=RushVehicleImport.MAX_BYTES?n:0;
-        }catch(IOException|RuntimeException ex){rushBundledLength=0;}
-        return rushBundledLength;
-    }
-    private String modelRevision(){
-        String imported=rushModelStore().info();
-        if(!imported.isEmpty())return imported;
-        long n=bundledModelLength();return n>0?n+":1":"";
-    }
+    private RushModernViewer rushModernViewer;
+    private String modelRevision(){return rushModelStore().info();}
     private String modelChunk(String revision,int offset){
         if(!voiceStopped()||!odinForeground()||revision==null||!revision.equals(modelRevision()))return "";
-        if(!revision.endsWith(":1"))return rushModelStore().chunk(revision,offset);
-        long length=bundledModelLength();
-        if(offset<0||offset>=length)return "";
-        byte[] part=new byte[(int)Math.min(RushVehicleImport.MAX_CHUNK,length-offset)];
-        try(android.content.res.AssetFileDescriptor fd=getAssets().openFd(RUSH_BUNDLED_MODEL);
-            InputStream in=fd.createInputStream()){
-            long left=offset;
-            while(left>0){long k=in.skip(left);if(k<=0){if(in.read()<0)return "";k=1;}left-=k;}
-            for(int i=0;i<part.length;){int k=in.read(part,i,part.length-i);if(k<=0)return "";i+=k;}
-            return android.util.Base64.encodeToString(part,android.util.Base64.NO_WRAP);
-        }catch(IOException|RuntimeException e){return "";}
+        return rushModelStore().chunk(revision,offset);
     }
+    private void openRushModernModel(boolean spin){
+        if(!odinForeground()||!voiceStopped()){rushModelStatus("Estaciona con una lectura reciente de velocidad.");return;}
+        if(rushModernViewer==null)rushModernViewer=new RushModernViewer(this,()->odinForeground()&&voiceStopped());
+        rushModernViewer.show(spin);
+    }
+    private void closeRushModernModel(){if(rushModernViewer!=null)rushModernViewer.close();}
     private void rushModelStatus(String value){
         javascript("if(window.rushModelChanged)window.rushModelChanged("+JSONObject.quote(value)+");");
     }
@@ -3177,6 +3159,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
+        closeRushModernModel();
         voiceConfirmationEpoch++;cancelOdinSpotify();
         if(recovery!=null)recovery.flush();nmeaRecovery.reset();obdRecovery.reset();
         if(voiceAssistant!=null){if(odinLeaseActive&&odinInteractive())voiceAssistant.backgroundMode(true);else if(odinInteractive()&&odinEnabled())voiceAssistant.suspendForeground();else voiceAssistant.cancel();}
@@ -3215,6 +3198,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
+        closeRushModernModel();
         activityClosing=true;navBackgroundDeferred=false;pageLoaded=false;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();
         mainHandler.removeCallbacksAndMessages(null);
         navBackgroundRequested=false;RushNavigationService.stop(this);
@@ -3587,25 +3571,16 @@ public class MainActivity extends Activity implements LocationListener {
             return modelChunk(revision,offset);
         }
         @JavascriptInterface public void rushPickModel(){runUi(()->pickRushModel());}
+        @JavascriptInterface public void rushOpenModernModel(boolean spin){runUi(()->openRushModernModel(spin));}
         @JavascriptInterface public void rushRemoveModel(){runUi(()->{
             if(!odinForeground()||!voiceStopped()||rushModelBusy)return;
-            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Restablecer Toyota Rush 3D").setMessage("Se eliminará solo el modelo importado y se restablecerá la reconstrucción Toyota Rush incluida.")
+            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Restablecer Toyota Rush 3D").setMessage("Se eliminará solo el modelo importado y volverá la fotografía local del Toyota Rush. El visor moderno en línea seguirá disponible.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,w)->{
-                    if(odinForeground()&&voiceStopped()&&!rushModelBusy){rushModelStore().erase();rushModelStatus("Toyota Rush 3D incluido restaurado.");}
+                    if(odinForeground()&&voiceStopped()&&!rushModelBusy){rushModelStore().erase();rushModelStatus("Foto del Toyota Rush restaurada.");}
                 }).show();
         });}
         // Fixed, original local asset. No arbitrary path or network exposure to WebView.
-        @JavascriptInterface public String rushVehicle3DModel(){
-            try(InputStream in=getAssets().open("rush_vehicle_3d.glb");
-                ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                byte[] buf=new byte[8192]; int n;
-                while((n=in.read(buf))!=-1){
-                    if(out.size()+n>500000)return "";
-                    out.write(buf,0,n);
-                }
-                return android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
-            }catch(IOException|RuntimeException e){return "";}
-        }
+        @JavascriptInterface public String rushVehicle3DModel(){return "";}
 
         @JavascriptInterface public void voiceReadFor(String token,String text){runUi(()->{if(odinForeground()&&token!=null&&!token.isEmpty()&&text!=null&&!text.isEmpty()&&text.length()<=280&&voiceAssistant!=null)voiceAssistant.readFor(token,text);});}
         @JavascriptInterface public boolean voiceSpotifyCurrent(int ticket){return spotifyConnect!=null&&spotifyConnect.voiceResultCurrent(ticket);}

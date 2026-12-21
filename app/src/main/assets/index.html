@@ -1588,7 +1588,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
  </section>
  <div class="rightarea">
   <section class="cararea" id="rushCarArea" aria-label="Mi Toyota Rush">
-    <canvas id="rushVehicle3DCanvas" hidden aria-label="Modelo 3D original de SUV gris"></canvas><button id="rush3DOpenCard" class="rush3d-card-open" type="button" aria-label="Abrir visor Toyota 3D">3D</button>
+    <canvas id="rushVehicle3DCanvas" hidden aria-label="Visor de vehículo local"></canvas><button id="rush3DOpenCard" class="rush3d-card-open" type="button" aria-label="Abrir visor Toyota 3D">3D</button>
     <img id="rushVehicle" class="carphoto" src="rush_gray.webp" alt="Toyota Rush 2021 XLI gris, vehículo completo" decoding="async" loading="eager" />
     <svg id="rushVehicleLightArt" class="rush-car-light-layer" viewBox="0 0 170 129" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
      <defs>
@@ -1975,9 +1975,9 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
   </div>
   <div class="set-line" id="rush3DSettings">
    <h3>Rush 3D Live</h3>
-   <p class="muted">Incluye una reconstrucción visual del Toyota Rush 2021 en plata, basada en fotografías y dimensiones de referencia. También puedes importar tu GLB. El visor funciona solo con velocidad confirmada en reposo.</p>
-   <div class="tile-buttons"><label><input type="checkbox" id="rush3DEnabled" checked> Activar 3D</label><label><input type="checkbox" id="rush3DRotate" checked> Rotación automática</label><button class="actionbtn highlight" type="button" id="rush3DOpen">Ver Toyota 3D</button><button class="actionbtn" type="button" id="rush3DImport">Importar GLB</button><button class="actionbtn" type="button" id="rush3DRemove">Restablecer Toyota</button></div>
-   <p id="rush3DSettingsStatus" class="muted" role="status">Toyota Rush 2021 · reconstrucción visual.</p>
+   <p class="muted">Toyota Rush moderno en 3D en línea (Nieve5677 / Sketchfab), con fotografía local de respaldo. También puedes importar tu GLB. El visor funciona solo con velocidad confirmada en reposo.</p>
+   <div class="tile-buttons"><label><input type="checkbox" id="rush3DEnabled" checked> Activar 3D</label><label><input type="checkbox" id="rush3DRotate" checked> Rotación automática</label><button class="actionbtn highlight" type="button" id="rush3DOpen">Ver Toyota 3D</button><button class="actionbtn" type="button" id="rush3DImport">Importar GLB</button><button class="actionbtn" type="button" id="rush3DRemove">Restaurar foto</button></div>
+   <p id="rush3DSettingsStatus" class="muted" role="status">Toyota Rush · fotografía local hasta importar un GLB autorizado.</p>
   </div>
   <div class="set-line" id="vehicleLightsSettings">
    <h3>Luces en la imagen del Toyota Rush</h3>
@@ -2494,7 +2494,7 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
  <div class="sheet rush3d-sheet" role="dialog" aria-modal="true" aria-label="Rush 3D Live">
   <div class="sheet-head"><h2>Rush 3D Live</h2><button class="close" type="button" data-close="rush3DPanel">Cerrar ✕</button></div>
   <div id="rush3DStage"><img id="rush3DFallback" src="rush_gray.webp" alt="Foto de respaldo del Toyota Rush gris"></div>
-  <div class="rush3d-footer"><p id="rush3DStatus" class="muted" role="status">Cargando Toyota Rush 3D…</p><button id="rush3DImportPanel" class="actionbtn" type="button">Importar GLB</button><button id="rush3DRotatePanel" class="actionbtn" type="button" aria-pressed="true">Giro automático</button></div>
+  <div class="rush3d-footer"><p id="rush3DStatus" class="muted" role="status">Toyota Rush · fotografía local</p><button id="rush3DModernOnline" class="actionbtn highlight" type="button">Ver Rush moderno 3D · Internet</button><button id="rush3DImportPanel" class="actionbtn" type="button">Importar GLB</button><button id="rush3DRotatePanel" class="actionbtn" type="button" aria-pressed="true">Giro automático</button></div>
  </div>
 </div>
 <div id="rush3DToast" role="status" class="toast" hidden></div>
@@ -2548,6 +2548,5 @@ body>.home-map.rush-map-fullscreen.has-active-route .rush-traffic-detail:not([hi
 <script src="rush_drive_intelligence.js"></script>
 <script src="rush_ultimate.js"></script>
 <script src="rush_cockpit_health.js"></script>
-<script src="rush_vehicle_3d.js"></script>
 <script src="rush_vehicle_import.js"></script>
 </body></html>

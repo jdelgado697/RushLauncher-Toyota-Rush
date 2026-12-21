@@ -26,7 +26,7 @@ public final class RushVehicleImportTest {
     public static void main(String[] args)throws Exception{
         byte[] raw=Files.readAllBytes(Path.of("app/src/main/assets/rush_vehicle_3d.glb"));
         RushVehicleImport.validate(raw);
-        byte[] toyota=Files.readAllBytes(Path.of("app/src/main/assets/rush_toyota_rush.glb"));
+        byte[] toyota=Files.readAllBytes(Path.of("scripts/fixtures/rush_model_fixture.glb"));
         RushVehicleImport.validate(toyota);
         rejects(Arrays.copyOf(raw,100),"truncation");
         rejects(mutate(raw,j->j.getJSONArray("buffers").getJSONObject(0).put("uri","https://example.com/data")),"external resource");
@@ -34,6 +34,6 @@ public final class RushVehicleImportTest {
         rejects(mutate(raw,j->j.getJSONArray("nodes").getJSONObject(0).put("children",new JSONArray().put(0))),"node cycle");
         rejects(mutate(raw,j->j.getJSONArray("bufferViews").getJSONObject(0).put("byteLength",Integer.MAX_VALUE)),"buffer out of bounds");
         rejects(mutate(raw,j->j.getJSONArray("accessors").getJSONObject(0).put("count",999999)),"excessive vertex count");
-        System.out.println("Rush GLB import validator: valid fixture, bundled Toyota Rush, and 6 invalid cases passed.");
+        System.out.println("Rush GLB import validator: valid fixture, imported model fixture, and 6 invalid cases passed.");
     }
 }
