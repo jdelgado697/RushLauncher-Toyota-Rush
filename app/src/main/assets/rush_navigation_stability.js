@@ -20,7 +20,7 @@ Health.prototype.sample=function(hasGps,online){
 // Only remove managed, detached-from-registry raster elements. No arbitrary DOM cleanup.
 function orphaned(children,active,overlays,retained,parents){
  var tracked=new Set();[active,overlays,parents].forEach(function(store){Object.keys(store||{}).forEach(function(k){tracked.add(store[k])})});(retained||[]).forEach(function(el){tracked.add(el)});
- return Array.prototype.filter.call(children||[],function(el){return el.classList&&(el.classList.contains('rush-base-tile')||el.classList.contains('rush-traffic-flow')||el.classList.contains('rush-traffic-incidents'))&&!tracked.has(el)});
+ return Array.prototype.filter.call(children||[],function(el){return el.classList&&(el.classList.contains('rush-base-tile')||el.classList.contains('rush-traffic-flow')||el.classList.contains('rush-traffic-incidents')||el.classList.contains('rush-hybrid-tile'))&&!tracked.has(el)});
 }
 function RasterAudit(){this.samples=0;this.peak=0;this.orphans=0}
 RasterAudit.prototype.sample=function(count,orphans){if(!Number.isInteger(count)||count<0||!Number.isInteger(orphans)||orphans<0)return;this.samples++;this.peak=Math.max(this.peak,count);this.orphans+=orphans};

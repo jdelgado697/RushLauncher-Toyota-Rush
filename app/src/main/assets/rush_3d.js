@@ -7,9 +7,9 @@
 (function(){
  'use strict';
  var host=null,layer=null,canvas=null,ctx=null,button=null;
- var enabled=true,buildings=[],scene=null,coverage=null;
+ var enabled=false,suppressed=false,buildings=[],scene=null,coverage=null;
  var lastRequest=0,pending=false,pendingId=0,requestAt=0,blockUntil=0;
- try{enabled=localStorage.getItem('rush_map_3d_4203')!=='no'}catch(e){}
+ try{enabled=localStorage.getItem('rush_map_3d_4203')==='yes'}catch(e){}
  function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
  function distance(a,b){
   if(!a||!b)return Infinity;
@@ -17,15 +17,16 @@
   return Math.hypot((a.lat-b.lat)*111320,
     (a.lon-b.lon)*111320*Math.cos(lat));
  }
- function isEnabled(){return enabled}
+ function isEnabled(){return enabled&&!suppressed}
+ function setSuppressed(next){next=!!next;if(suppressed===next)return;suppressed=next;updateButton()}
  function updateButton(){
-  if(host)host.classList.toggle('rush-map-3d',enabled);
+  if(host)host.classList.toggle('rush-map-3d',isEnabled());
   if(button){
-   button.setAttribute('aria-pressed',enabled?'true':'false');
-   button.textContent=enabled?'3D ✓':'2D';
-   button.title=enabled?'Cámara 3D activa; cambiar a 2D':'Activar edificios y perspectiva 3D';
+   button.setAttribute('aria-pressed',isEnabled()?'true':'false');
+   button.textContent=isEnabled()?'3D ✓':'2D';button.disabled=suppressed;
+   button.title=suppressed?'2D estable para esta cartografía/pantalla':enabled?'Cámara 3D activa; cambiar a 2D':'Activar edificios y perspectiva 3D';
   }
-  if(canvas)canvas.hidden=!enabled;
+  if(canvas)canvas.hidden=!isEnabled();
  }
  function setEnabled(next){
   enabled=!!next;
@@ -50,14 +51,14 @@
  function cameraTransform(bearing,offset,following,live){
   var rotation=following&&live?-bearing:0;
   var shift=following&&live?offset:0;
-  if(!enabled)
+  if(!isEnabled())
    return following&&live?'translate3d(0,'+shift+'px,0) rotate('+rotation+'deg)':'none';
   // Inclinacion estable: rotar mapa ANTES de inclinar la camara.
   return 'translate3d(0,'+shift+'px,0) perspective(1120px) rotateX(46deg) rotateZ('+
     rotation+'deg) scale(1.30)';
  }
  function inputScale(){
-  return enabled?{x:1/1.30,y:1/(1.30*Math.cos(46*Math.PI/180))}:{x:1,y:1};
+  return isEnabled()?{x:1/1.30,y:1/(1.30*Math.cos(46*Math.PI/180))}:{x:1,y:1};
  }
  function drawPoly(points,dy){
   ctx.beginPath();
@@ -74,7 +75,7 @@
   var dpr=window.RushPerformance&&window.RushPerformance.effective()==='economy'?1:clamp(window.devicePixelRatio||1,1,1.25);
   var cw=Math.round(w*dpr),ch=Math.round(h*dpr);
   if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
-  if(!enabled){ctx.clearRect(0,0,cw,ch);return}
+  if(!isEnabled()){ctx.clearRect(0,0,cw,ch);return}
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
   if(!buildings.length||scene.zoom<16)return;
@@ -120,7 +121,7 @@
   }
  }
  function maybeRequest(){
-  if(document.hidden||!scene||!enabled||!scene.live||scene.zoom<16||window.RushPerformance&&window.RushPerformance.effective()==='economy')return;
+  if(document.hidden||!scene||!isEnabled()||!scene.live||scene.zoom<16||window.RushPerformance&&window.RushPerformance.effective()==='economy')return;
   if(!window.Rush||typeof window.Rush.fetch3dBuildings!=='function')return;
   var point={lat:scene.lat,lon:scene.lon},now=Date.now();
   if(coverage&&now-coverage.time<18*60000&&distance(point,coverage)<230)return;
@@ -138,7 +139,7 @@
  function update(lat,lon,zoom,project,w,h,live){
   if(!host||!canvas)return;
   scene={lat:lat,lon:lon,zoom:zoom,project:project,w:w,h:h,live:live};
-  if(enabled)maybeRequest();
+  if(isEnabled())maybeRequest();
   draw();
  }
  window.rush3dBuildings=function(id,payload){
@@ -156,5 +157,5 @@
   draw();
  };
  window.Rush3D={mount:mount,update:update,cameraTransform:cameraTransform,
-  inputScale:inputScale,isEnabled:isEnabled,setEnabled:setEnabled};
+  inputScale:inputScale,isEnabled:isEnabled,setEnabled:setEnabled,setSuppressed:setSuppressed};
 })();

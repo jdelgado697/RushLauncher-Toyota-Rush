@@ -404,3 +404,15 @@ html.rush-os-lite #rushScreen[data-rush-style="viking"] .home-gauges .rush-dial{
 .rush3d-footer p{flex:1 1 130px;min-width:0}
 #rush3DPanel .rush3d-sheet{overflow:auto}
 #rush3DSettings .tile-buttons{flex-wrap:wrap}
+
+/* Rush 11.3.3: one flat base raster; only route/traffic on top. */
+html body .home-map.rush-raster-composite .home-map-tiles>img.rush-base-tile,
+html body .home-map.rush-raster-composite .home-map-tiles>img.rush-hybrid-tile{opacity:0!important;filter:none!important;}
+html body .home-map .home-map-tiles{transform-style:flat!important;backface-visibility:visible!important}
+html body .home-map .home-map-tiles>img.rush-base-tile{width:258px;height:258px;border:0;outline:none;box-shadow:none}
+#rushRasterCanvas{opacity:1;filter:none;image-rendering:auto}
+html body .home-map.rush-nav-night:not(.rush-satellite-map):not(.rush-tomtom-map) #rushRasterCanvas{filter:brightness(.69) saturate(.78)}
+html body .home-map.rush-nav-night.rush-satellite-map #rushRasterCanvas{filter:brightness(.82)}
+.rush-hybrid-tile{position:absolute;pointer-events:none;filter:none!important;opacity:1;z-index:1}
+.home-map .rush-map-layer-state:not([hidden]){position:absolute;bottom:31px;right:7px;max-width:calc(100% - 90px);z-index:7;background:#142a3cf2;color:#fff;font-size:10px;font-weight:650;padding:3px 7px;border-radius:5px;pointer-events:none}
+.home-map .rush-map-layer-state[hidden]{display:none!important}

@@ -445,11 +445,13 @@ function cartoControlsUpdate(extra){
  var osm=$('cartoUseOsm'),tom=$('cartoUseTomtom'),traffic=$('cartoToggleTraffic');
  if(osm)osm.setAttribute('aria-pressed',state.provider==='osm'?'true':'false');
  if(tom)tom.setAttribute('aria-pressed',state.provider==='tomtom'?'true':'false');
+ if($('cartoUseSatellite'))$('cartoUseSatellite').setAttribute('aria-pressed',state.provider==='satellite'?'true':'false');
+ if($('cartoUseHybrid'))$('cartoUseHybrid').setAttribute('aria-pressed',state.provider==='hybrid'?'true':'false');
  if(traffic){
   traffic.setAttribute('aria-pressed',state.traffic?'true':'false');
   traffic.textContent=state.traffic?'Desactivar tráfico':'Activar tráfico';
  }
- var text='Mapa '+(state.provider==='tomtom'?'TomTom Orbis':'OpenStreetMap')+
+ var text='Mapa '+({tomtom:'TomTom Orbis',satellite:'Satelital',hybrid:'Híbrido',osm:'OpenStreetMap'}[state.provider]||'OpenStreetMap')+
    ' · tráfico '+(state.traffic?'activado':'desactivado')+
    ' · clave '+(state.hasKey?'guardada':'sin configurar');
  write('cartoTomtomStatus',extra||text);
@@ -500,13 +502,15 @@ if($('cartoUseTomtom'))$('cartoUseTomtom').addEventListener('click',function(){
  }
  cartoConfigure({provider:'tomtom'});
 });
+if($('cartoUseSatellite'))$('cartoUseSatellite').addEventListener('click',function(){cartoConfigure({provider:'satellite'})});
+if($('cartoUseHybrid'))$('cartoUseHybrid').addEventListener('click',function(){cartoConfigure({provider:'hybrid'})});
 if($('cartoToggleTraffic'))$('cartoToggleTraffic').addEventListener('click',function(){
  var cfg=window.RushHomeMap&&window.RushHomeMap.getCartography();
  if(!cfg||!cfg.hasKey){
   cartoControlsUpdate('Necesitas una clave TomTom para consultar el tráfico real.');
   return;
  }
- cartoConfigure({traffic:!cfg.traffic});
+ cartoConfigure({traffic:!cfg.trafficEnabled});
 });
 cartoControlsUpdate();
 window.rushExternalNmeaState=function(info) {
