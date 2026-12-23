@@ -519,6 +519,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void startAuthorizedSpotify(boolean wake){
         if(!startupForeground||!odinInteractive()||isFinishing()||isDestroyed()||!startupPrefs().getBoolean("music",true))return;
+        if(navSpeechPriority||(voiceAssistant!=null&&voiceAssistant.isUserTurnActive())){startupWakeDeferred=true;mainHandler.removeCallbacks(startupMusic);mainHandler.postDelayed(startupMusic,2500L);return;}
         if(startupAudioActive()){startupOpenStatus="Audio activo: no se cambia la canción";sendStartupSettings();return;}
         if(localSpotifyEnabled()){
             startupOpenStatus="Spotify Local: conexión en segundo plano";sendStartupSettings();

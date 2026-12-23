@@ -882,7 +882,7 @@ jobs:
           assert 'spotifySeek(' in native
           assert 'NotificationListenerService' not in spotify
           assert 'BIND_NOTIFICATION_LISTENER_SERVICE' not in spotify
-          assert 'NotificationListenerService' not in manifest
+          assert manifest.count('android.service.notification.NotificationListenerService') == 1
           assert 'PlaybackAccessService' not in manifest
           assert 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE' in manifest and 'cl.rush.launcher.MediaAccessListener' in manifest
           assert 'android.permission.BIND_ACCESSIBILITY_SERVICE' not in manifest
@@ -1102,10 +1102,14 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
-          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -E 'PlaybackAccessService|NotificationListenerService|BIND_NOTIFICATION_LISTENER_SERVICE|MEDIA_CONTENT_CONTROL|BIND_ACCESSIBILITY_SERVICE|RushNavAccessibilityService|TYPE_ACCESSIBILITY_OVERLAY'; then
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/rush-manifest.txt
+          if grep -E 'PlaybackAccessService|MEDIA_CONTENT_CONTROL|BIND_ACCESSIBILITY_SERVICE|RushNavAccessibilityService|TYPE_ACCESSIBILITY_OVERLAY' /tmp/rush-manifest.txt; then
             echo "La APK incluye capacidades sensibles prohibidas."
             exit 1
           fi
+          grep -F 'cl.rush.launcher.MediaAccessListener' /tmp/rush-manifest.txt
+          test "$(grep -c 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE' /tmp/rush-manifest.txt)" -eq 1
+          test "$(grep -c 'android.service.notification.NotificationListenerService' /tmp/rush-manifest.txt)" -eq 1
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/rush-signature.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
             # Android API 26+ validates v2/v3; apksigner need not report v1 as used.

@@ -122,7 +122,7 @@ final class RushSpotifySession {
         if(report!=null)report.accept(message);if(done!=null)done.accept(handled);}
     private void step(){
         if(!pending||closed||!foreground)return;
-        if(allowed==null||!allowed.getAsBoolean()){finish(true,"Spotify: arranque cancelado o audio prioritario.");return;}
+        if(allowed==null||!allowed.getAsBoolean()){finish(sent,"Spotify: arranque diferido por audio prioritario.");return;}
         if(SystemClock.elapsedRealtime()>=deadline){finish(sent,sent?"Spotify: orden enviada, avance aún no confirmado.":"Spotify: no hay sesión local disponible.");return;}
         try{
             MediaController c=controller();
