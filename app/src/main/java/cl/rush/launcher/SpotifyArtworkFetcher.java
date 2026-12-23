@@ -61,8 +61,8 @@ final class SpotifyArtworkFetcher {
             String cover = cache.get(webAddress);
             if (cover == null) {
                 cover = fetch(webAddress);
-                // También cachea un fallo para no consultar de nuevo cada segundo.
-                cache.put(webAddress, cover);
+                // Cachea solo éxitos: un arranque sin internet no debe perder la carátula permanentemente.
+                if(!cover.isEmpty())cache.put(webAddress, cover);
             }
             final String ready = cover;
             main.post(() -> { if (!closed) listener.onResult(trackUri, ready); });

@@ -758,7 +758,7 @@ function renderMusic(info){
  // La carátula llega tanto por la API autenticada como por oEmbed público
  // asociado al id de la pista en los broadcasts Android de Spotify.
  var url=s&&typeof s.cover==='string'?s.cover:'';
- var allowed=/^https:\/\/(?:(?:i|mosaic)\.scdn\.co|image-cdn-[a-z0-9-]+\.spotifycdn\.com)\/[a-zA-Z0-9/_-]+$/.test(url);
+ var allowed=/^https:\/\/(?:(?:i|mosaic)\.scdn\.co|image-cdn-[a-z0-9-]+\.spotifycdn\.com)\/[a-zA-Z0-9/_-]+$/.test(url)||(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url)&&url.length<=250000);
  if(cover&&album){
   if(allowed){
    cover.onerror=function(){
@@ -818,24 +818,28 @@ function updateMusicProgress(){
  write('musicTime',spotifyTime(position)+' / '+spotifyTime(duration)+(s.source==='broadcast'?' aprox.':''));
 }
 
+var sessionPlayback=null,sessionPlaybackAt=0;
+function sessionInfo(){return sessionPlayback&&sessionPlayback.hasData&&Date.now()>=sessionPlaybackAt&&Date.now()-sessionPlaybackAt<15000?sessionPlayback:null;}
 function localFresh(now){return window.RushCockpitHealth?window.RushCockpitHealth.media(now,localPlaybackAt,localPlayback):localPlaybackAt>0&&now>=localPlaybackAt&&now-localPlaybackAt<15000}
 function localInfo(){var now=Date.now(),s=localFresh(now)?localPlayback:null;if(!s)return null;
- var data=Object.assign({},s);if(state.spotify&&data.trackUri&&state.spotify.trackUri===data.trackUri)data.cover=state.spotify.cover;return data;
+ var data=Object.assign({},s);var session=sessionInfo();if(!data.cover&&session&&data.trackUri&&data.trackUri===session.trackUri)data.cover=session.cover;if(!data.cover&&state.spotify&&data.trackUri&&state.spotify.trackUri===data.trackUri)data.cover=state.spotify.cover;return data;
 }
-function renderLocal(){var s=localInfo();if(!s){var b=state.spotify,age=Date.now()-Number(b&&b.updatedAt);if(b&&b.hasData&&Number.isFinite(age)&&age>=0&&age<15000){renderMusic(b);write('mediaBrand','Spotify · Android');write('songState','Estado Android · salida local no confirmada');return;}}renderMusic(s);if(!s){write('mediaBrand','Spotify Local');write('songState','Esperando estado local confirmado');}else if(!s.hasData){write('mediaBrand','Spotify Local');write('songState','Sin canción local activa');}}
+function renderLocal(){var s=localInfo();if(!s&&sessionInfo()){renderMusic(sessionInfo());return;}if(!s){var b=state.spotify,age=Date.now()-Number(b&&b.updatedAt);if(b&&b.hasData&&Number.isFinite(age)&&age>=0&&age<15000){renderMusic(b);write('mediaBrand','Spotify · Android');write('songState','Estado Android · salida local no confirmada');return;}}renderMusic(s);if(!s){write('mediaBrand','Spotify Local');write('songState','Esperando estado local confirmado');}else if(!s.hasData){write('mediaBrand','Spotify Local');write('songState','Sin canción local activa');}}
 window.rushSpotifyLocalMode=function(selected){selected=selected===true;if(localSelected===selected)return;localSelected=selected;if(selected){renderLocal();}else{localPlayback=null;localPlaybackAt=0;if(!state.spotifyConnected)renderMusic(state.spotify);else{renderMusic(null);write('songState','Consultando Spotify Connect…');}}};
 window.rushSpotifyLocalPlayback=function(data){if(!data||data.source!=='local')return;localPlayback=data;localPlaybackAt=Date.now();if(localSelected)renderLocal();};
 window.RushCockpitMedia={nowPlaying:function(){if(!localSelected)return null;var s=localInfo();return s&&s.hasData&&s.playing&&s.track?'Está sonando '+s.track+(s.artist?' de '+s.artist:'')+'.':null;}};
+window.rushSpotifySessionState=function(data){if(!data||data.source!=='session'||data.package!=='com.spotify.music')return;sessionPlayback=data;sessionPlaybackAt=Date.now();if(localSelected){renderLocal();return;}renderMusic(data);};
 window.rushSpotifyState=function(info){
  state.spotify=info;
  if(localSelected){if(!localFresh(Date.now())||(info&&localPlayback&&localPlayback.trackUri===info.trackUri))renderLocal();return;}
- if(!state.spotifyConnected)renderMusic(info);
+ if(!state.spotifyConnected)renderMusic(sessionInfo()||info);
 };
 window.rushSpotifyConnectState=function(result){
  state.spotifyConnected=!!(result&&result.connected);
  state.spotifyConfigured=!!(result&&result.configured);
  write('spotifyConnectStatus',result&&result.message?result.message:'Estado de Spotify desconocido');
  if(localSelected)return;
+ if(sessionInfo()){renderMusic(sessionInfo());return;}
  if(!state.spotifyConnected){
   renderMusic(state.spotify);
   write('mediaBrand','Música');
@@ -847,6 +851,7 @@ window.rushSpotifyConnectState=function(result){
 };
 window.rushSpotifyApiPlayback=function(data){
  if(localSelected||!state.spotifyConnected)return;
+ if(sessionInfo()){renderMusic(sessionInfo());return;}
  if(!data||!data.hasData){
   renderMusic(null);
   write('mediaBrand','Spotify');
@@ -1082,7 +1087,7 @@ document.addEventListener('visibilitychange',function(){
 setDrivingMode(saved.drive,false);
 updateTime();updateWeather();renderMetrics();renderObdAdvanced();
 setInterval(function(){if(!document.hidden)updateTime()},30000);
-setInterval(function(){if(document.hidden)return;if(localSelected&&!localFresh(Date.now())&&state.currentPlayback){var b=state.currentPlayback;var a=Date.now()-Number(b.updatedAt);if(b.source==='local'||!Number.isFinite(a)||a<0||a>=15000)renderLocal();}updateMusicProgress()},1000);
+setInterval(function(){if(document.hidden)return;if(state.currentPlayback&&state.currentPlayback.source==='session'&&!sessionInfo()){if(localSelected)renderLocal();else renderMusic(state.spotify);}if(localSelected&&!localFresh(Date.now())&&state.currentPlayback){var b=state.currentPlayback;var a=Date.now()-Number(b.updatedAt);if(b.source==='local'||!Number.isFinite(a)||a<0||a>=15000)renderLocal();}updateMusicProgress()},1000);
 // Si el vehículo permanece estacionado, también renovar clima cada 15 min.
 // No se lanzan solicitudes cuando el clima está apagado o no hay GPS.
 setInterval(function(){

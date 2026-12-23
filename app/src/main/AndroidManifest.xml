@@ -30,6 +30,7 @@
         </intent>
         <package android:name="btools.routingapp" />
         <package android:name="com.spotify.music" />
+        <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.waze" />
         <package android:name="com.google.android.youtube" />
@@ -51,6 +52,10 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rush_update_paths" />
         </provider>
+        <!-- Optional Android-granted media session access; this listener never reads notification content. -->
+        <service android:name="cl.rush.launcher.MediaAccessListener" android:label="Rush · sesiones multimedia" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <service android:name="cl.rush.launcher.RushNavigationService" android:exported="false" android:foregroundServiceType="location" android:stopWithTask="true" />
         <service android:name="cl.rush.launcher.OdinContinuityService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true" />
         <activity

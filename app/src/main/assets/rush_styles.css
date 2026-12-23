@@ -416,3 +416,27 @@ html body .home-map.rush-nav-night.rush-satellite-map #rushRasterCanvas{filter:b
 .rush-hybrid-tile{position:absolute;pointer-events:none;filter:none!important;opacity:1;z-index:1}
 .home-map .rush-map-layer-state:not([hidden]){position:absolute;bottom:31px;right:7px;max-width:calc(100% - 90px);z-index:7;background:#142a3cf2;color:#fff;font-size:10px;font-weight:650;padding:3px 7px;border-radius:5px;pointer-events:none}
 .home-map .rush-map-layer-state[hidden]{display:none!important}
+
+/* 11.3.4: album art remains visible in compact driving layouts.
+   Reserve a narrow, bounded column rather than putting artwork over controls. */
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .music{
+ grid-template-columns:minmax(30px,clamp(36px,22%,76px)) minmax(0,1fr)!important;
+ gap:4px!important;align-items:center;overflow:hidden;
+}
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .music .album{
+ display:grid!important;place-items:center;align-self:center;justify-self:center;
+ width:100%;height:auto;max-width:76px;max-height:100%;min-width:0;min-height:0;aspect-ratio:1;
+ padding:0;overflow:hidden;border-radius:9px;
+}
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .music .album .rush-cover{
+ width:100%;height:100%;object-fit:cover;grid-area:1/1;max-width:100%;max-height:100%;
+}
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .music .album.spotify-cover .rush-app-icon{display:none!important}
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .musicbody{width:100%;min-width:0;min-height:0;overflow:hidden}
+#rushScreen[data-rush-style][data-cockpit-music="stacked"].drive-ui .musicrow,
+#rushScreen[data-rush-style][data-cockpit-music="controls"].drive-ui .musicrow{display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0}
+#rushScreen[data-rush-style][data-cockpit-music="controls"].drive-ui .musicnames{display:block!important;min-width:0}
+#rushScreen[data-rush-style][data-cockpit-music="controls"].drive-ui .musicnames strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:10px}
+#rushScreen[data-rush-style][data-cockpit-music="controls"].drive-ui .musicnames small{display:none!important}
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .musicctrl{display:flex;min-width:0;flex-wrap:nowrap;justify-content:center;gap:3px}
+#rushScreen[data-rush-style][data-cockpit-size][data-cockpit-music].drive-ui .musicctrl button{flex-shrink:1;min-width:0}

@@ -18,6 +18,9 @@ final class RushSpotifyLocal {
     private final Consumer<String> status;
     private final Consumer<org.json.JSONObject> metadata;
     private int metadataTicket;
+    private String coverTrack="",coverData="";
+    private boolean coverPending=false;
+    private long coverRetryAt=0;
     private final Runnable metadataPoll=this::pollMetadata;
     private SpotifyAppRemote remote;
     private boolean connecting,closed,foreground;
@@ -72,7 +75,20 @@ final class RushSpotifyLocal {
         try{r.getPlayerApi().getPlayerState().setResultCallback(state->h.post(()->{
             if(closed||!foreground||!enabled()||remote!=r||ticket!=metadataTicket||!r.isConnected())return;
             try{org.json.JSONObject data=new org.json.JSONObject();data.put("hasData",state.track!=null);data.put("playing",state.track!=null&&!state.isPaused);data.put("app","Spotify Local");data.put("source","local");data.put("package","com.spotify.music");data.put("updatedAt",System.currentTimeMillis());data.put("position",Math.max(0L,state.playbackPosition));
-                if(state.track!=null){if(!state.isPaused)rememberTrack(state.track.uri);data.put("track",state.track.name);data.put("trackUri",state.track.uri);data.put("duration",Math.max(0L,state.track.duration));data.put("artist",state.track.artist==null?"":state.track.artist.name);}
+                if(state.track!=null){if(!state.isPaused)rememberTrack(state.track.uri);data.put("track",state.track.name);data.put("trackUri",state.track.uri);data.put("duration",Math.max(0L,state.track.duration));data.put("artist",state.track.artist==null?"":state.track.artist.name);
+                    String trackUri=state.track.uri==null?"":state.track.uri;
+                    if(!trackUri.equals(coverTrack)){coverTrack=trackUri;coverData="";coverPending=false;coverRetryAt=0;}
+                    if(!coverData.isEmpty())data.put("cover",coverData);
+                    else if(state.track.imageUri!=null&&!coverPending&&now()>=coverRetryAt){
+                        coverPending=true;coverRetryAt=now()+15000;
+                        try{r.getImagesApi().getImage(state.track.imageUri).setResultCallback(bitmap->h.post(()->{
+                            if(closed||remote!=r||!trackUri.equals(coverTrack))return;
+                            coverPending=false;coverData=RushSpotifySession.bitmapData(bitmap);
+                            if(foreground&&!coverData.isEmpty())pollMetadata();
+                        })).setErrorCallback(error->h.post(()->{if(trackUri.equals(coverTrack))coverPending=false;}));}
+                        catch(RuntimeException ignored){coverPending=false;}
+                    }
+                }
                 metadata.accept(data);
             }catch(Exception ignored){}
         })).setErrorCallback(error->{});}catch(RuntimeException ignored){}
@@ -234,6 +250,6 @@ final class RushSpotifyLocal {
         },600);
     }
     void seek(long millis){if(millis<0||!enabled())return;cancelVoice();finishAuto();markManual();int op=++operation;submit(false,()->{if(op==operation&&ready())result(remote.getPlayerApi().seekTo(millis),"Spotify Local: posición ajustada");});}
-    void disconnect(){generation++;metadataTicket++;h.removeCallbacks(metadataPoll);cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
+    void disconnect(){generation++;metadataTicket++;coverPending=false;h.removeCallbacks(metadataPoll);cancelPlayback();connecting=false;authorizing=false;authorizedAction=null;h.removeCallbacks(backgroundClose);if(timeout!=null)h.removeCallbacks(timeout);SpotifyAppRemote r=remote;remote=null;if(r!=null)try{SpotifyAppRemote.disconnect(r);}catch(RuntimeException ignored){}}
     void close(){closed=true;disconnect();h.removeCallbacksAndMessages(null);}
 }

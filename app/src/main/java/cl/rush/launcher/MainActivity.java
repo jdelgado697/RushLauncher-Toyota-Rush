@@ -408,7 +408,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     private void connectSavedNmea() {
-        if(externalNmea==null || !nmeaSettings().getBoolean(NMEA_ENABLED,false))return;
+        if(externalNmea==null || !RushSpotifySessionPolicy.savedNmea(nmeaSettings().contains(NMEA_HOST),nmeaSettings().getBoolean(NMEA_ENABLED,false)))return;
         externalNmea.connect(nmeaSettings().getString(NMEA_HOST,"192.168.0.100"),
              nmeaSettings().getInt(NMEA_PORT,10110));
     }
@@ -457,6 +457,9 @@ public class MainActivity extends Activity implements LocationListener {
     };
     private SpotifyConnectClient spotifyConnect;
     private RushSpotifyLocal spotifyLocal;
+    private RushSpotifySession spotifySession;
+    private boolean sessionAccessRequested;
+    private boolean startupNativeTried;
     private RushSpotifyLocal localSpotify(){if(spotifyLocal==null)spotifyLocal=new RushSpotifyLocal(this,spotifyConnect,msg->{spotifyConnect.reportAutomaticStartup(msg);voiceState("Resultado: "+msg);sendStartupSettings();},data->javascript("if(window.rushSpotifyLocalPlayback)window.rushSpotifyLocalPlayback("+data.toString()+");"));spotifyLocal.foreground(startupForeground);return spotifyLocal;}
     private boolean localSpotifyEnabled(){return startupPrefs().getBoolean("spotifyLocal",false);}
     private static boolean startupRanInProcess=false;
@@ -466,7 +469,7 @@ public class MainActivity extends Activity implements LocationListener {
     private boolean startupForeground=false;
     private boolean startupInterrupted=false;
     private String startupOpenStatus="Pendiente";
-    private boolean startupWakeDeferred,startupSpotifyOpened,startupLocalRetryUsed,pendingSystemHome;
+    private boolean startupWakeDeferred,startupLocalRetryUsed,pendingSystemHome;
     private static final int RUSH_HOME_ROLE_REQUEST=5205;
     private long lastScreenOff=0L;
     private volatile long lastCoreObd=0L,lastCoreCan=0L;
@@ -487,12 +490,6 @@ public class MainActivity extends Activity implements LocationListener {
             mainHandler.postDelayed(startupMusic,2500L);
             return;
         }
-        if(!localSpotifyEnabled()&&!spotifyConnect.voiceTargetConfigured()){
-            // Installed local Spotify is discoverable even when Connect exposes no device ID.
-            // Opening it does not grant playback permission; do not consume the music boot slot.
-            if(RushMediaStartup.shouldOpenSpotify(startupPrefs().getBoolean("openSpotify",true),startupForeground,spotifyInstalled(),startupAudioActive(),startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted)&&!startupSpotifyOpened)openSpotifyForStartup();
-            startupOpenStatus="Autoriza Spotify Local en Smart Start para iniciar canciones sin destino Connect";sendStartupSettings();return;
-        }
         boolean wake=startupWakeDeferred;startupWakeDeferred=false;
         if(wake){if(!mediaStartup.done("music"))claimStartup("music");startSpotifyAutomatically(true);}
         else if(claimStartup("music"))startSpotifyAutomatically(false);
@@ -507,44 +504,35 @@ public class MainActivity extends Activity implements LocationListener {
             return (am!=null&&am.isMusicActive())||(!localSpotifyEnabled()&&Boolean.TRUE.equals(spotifyPlaying)&&age>=0&&age<15000);
         }catch(RuntimeException e){return false;}
     }
-    private boolean openSpotifyForStartup(){
-        if(startupSpotifyOpened||!startupForeground||!odinInteractive()||startupAudioActive()||navSpeechPriority||navBackgroundRequested)return false;
-        Intent intent=getPackageManager().getLaunchIntentForPackage("com.spotify.music");
-        if(intent==null){startupOpenStatus="Spotify no instalado en Carlinkit";return false;}
-        try{intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);startupSpotifyOpened=true;if(startupBoot>=0)startupPrefs().edit().putInt("spotify_open_boot",startupBoot).apply();startupOpenStatus="Spotify abierto en Carlinkit";return true;}
-        catch(RuntimeException e){startupOpenStatus="Android bloqueó la apertura automática";return false;}
-    }
     private void startSpotifyAutomatically(boolean wake){
-        if(spotifyConnect==null||!odinInteractive()||isFinishing()||isDestroyed()||!startupPrefs().getBoolean("music",true))return;
-        boolean installed=spotifyInstalled(),active=startupAudioActive(),open=startupPrefs().getBoolean("openSpotify",true);
-        boolean projection=startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted;
-        if(localSpotifyEnabled()&&!startupForeground){startupWakeDeferred=true;startupOpenStatus="Spotify Local pendiente hasta volver a Rush";sendStartupSettings();return;}
+        if(spotifyConnect==null||!startupForeground||!odinInteractive()||isFinishing()||isDestroyed()||!startupPrefs().getBoolean("music",true))return;
+        if(!spotifyInstalled()){startupOpenStatus="Spotify oficial no instalado";sendStartupSettings();return;}
+        if(startupAudioActive()){startupOpenStatus="Audio activo: se conserva la reproducción";sendStartupSettings();if(spotifySession!=null)spotifySession.refresh();if(localSpotifyEnabled())localSpotify().refreshMetadata();return;}
+        if(startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted){startupWakeDeferred=true;startupOpenStatus="AutoKit tiene prioridad; Spotify pendiente";sendStartupSettings();return;}
+        // No Activity launch at ignition; only Spotify's own service or authorized SDK.
+        if(startupPrefs().getBoolean("openSpotify",true)&&spotifySession!=null&&!startupNativeTried){
+            startupNativeTried=true;
+            spotifySession.start(()->startupForeground&&pageLoaded&&odinInteractive()&&!isFinishing()&&!isDestroyed()&&startupPrefs().getBoolean("music",true)&&!navSpeechPriority&&(voiceAssistant==null||!voiceAssistant.isUserTurnActive()),this::startupAudioActive,
+                msg->{startupOpenStatus=msg;sendStartupSettings();},handled->{if(!handled)startAuthorizedSpotify(wake);});return;
+        }
+        startAuthorizedSpotify(wake);
+    }
+    private void startAuthorizedSpotify(boolean wake){
+        if(!startupForeground||!odinInteractive()||isFinishing()||isDestroyed()||!startupPrefs().getBoolean("music",true))return;
+        if(startupAudioActive()){startupOpenStatus="Audio activo: no se cambia la canción";sendStartupSettings();return;}
         if(localSpotifyEnabled()){
-            if(active){startupOpenStatus="Audio activo: se conserva la reproducción";sendStartupSettings();spotifyConnect.reportAutomaticStartup(startupOpenStatus);localSpotify().refreshMetadata();return;}
-            if(!installed){startupOpenStatus="Spotify oficial no instalado";sendStartupSettings();return;}
-            if(projection){startupWakeDeferred=true;startupOpenStatus="AutoKit tiene prioridad; Spotify pendiente al regresar a Rush";sendStartupSettings();return;}
-            startupOpenStatus="Spotify Local: verificando reproductor";sendStartupSettings();
-            localSpotify().startAutomatic(()->{if(!RushSpotifyBootPolicy.mayOpen(startupForeground,startupPrefs().getBoolean("openSpotify",true),navSpeechPriority||navBackgroundRequested,false)||!odinInteractive())return false;boolean opened=openSpotifyForStartup();sendStartupSettings();return opened;},startupPrefs().getBoolean("spotifyTransferLocal",false),startupPrefs().getString("spotifyFallback",""),this::retryLocalStartup);
-            return;
+            startupOpenStatus="Spotify Local: conexión en segundo plano";sendStartupSettings();
+            localSpotify().startAutomatic(()->false,startupPrefs().getBoolean("spotifyTransferLocal",false),startupPrefs().getString("spotifyFallback",""),this::retryLocalStartup);
+        }else if(spotifyConnect.voiceTargetConfigured()){
+            startupOpenStatus="Spotify Connect: destino guardado";sendStartupSettings();spotifyConnect.playAutomaticStartup(wake);
+        }else{
+            startupOpenStatus="Spotify no ofrece sesión local. Autoriza acceso multimedia o Spotify Local una vez en Smart Start.";sendStartupSettings();
+            if(!startupLocalRetryUsed)retryLocalStartup();
         }
-        if(RushMediaStartup.shouldOpenSpotify(open,startupForeground,installed,active,projection)){
-            openSpotifyForStartup();
-        }else if(active)startupOpenStatus="Audio activo: se conserva la reproducción";
-        else if(!installed)startupOpenStatus="Spotify local no instalado";
-        else if(projection)startupOpenStatus="AutoKit tiene prioridad";
-        else if(!startupForeground)startupOpenStatus="Segundo plano: solo Spotify Connect";
-        else startupOpenStatus="Apertura local desactivada";
-        sendStartupSettings();
-        if(active){spotifyConnect.reportAutomaticStartup("Ya hay audio activo. No se cambia la canción automáticamente.");return;}
-        if(!spotifyConnect.voiceTargetConfigured()){
-            spotifyConnect.reportAutomaticStartup("Vincula Spotify Premium y selecciona Carlinkit en Smart Start una vez para iniciar favoritas.");return;
-        }
-        // The Connect request survives onPause while the launched Spotify app becomes ready.
-        spotifyConnect.playAutomaticStartup(wake);
     }
     private void retryLocalStartup(){
         if(!RushMediaStartup.mayRetryLocal(startupLocalRetryUsed,startupPrefs().getBoolean("music",true),false)||!odinInteractive()||isFinishing()||isDestroyed())return;
-        startupLocalRetryUsed=true;startupWakeDeferred=true;startupOpenStatus="Spotify: segundo intento local pendiente";sendStartupSettings();
+        startupLocalRetryUsed=true;startupNativeTried=false;startupWakeDeferred=true;startupOpenStatus="Spotify: segundo intento local pendiente";sendStartupSettings();
         if(startupForeground){mainHandler.removeCallbacks(startupMusic);mainHandler.postDelayed(startupMusic,12000L);}
     }
     private SharedPreferences startupPrefs(){return getSharedPreferences("rush_startup_v1",MODE_PRIVATE);}
@@ -555,7 +543,7 @@ public class MainActivity extends Activity implements LocationListener {
             o.put("wake",startupPrefs().getBoolean("wake",true));
             o.put("homeSelected",isDefaultHome());o.put("spotifyInstalled",spotifyInstalled());o.put("spotifyTransferLocal",startupPrefs().getBoolean("spotifyTransferLocal",false));o.put("spotifyFallback",startupPrefs().getString("spotifyFallback",""));o.put("openSpotify",startupPrefs().getBoolean("openSpotify",true));o.put("openStatus",startupOpenStatus);o.put("spotifyLocal",localSpotifyEnabled());
             try{android.content.pm.PackageInfo p=getPackageManager().getPackageInfo(getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES);byte[] hash=java.security.MessageDigest.getInstance("SHA-1").digest(p.signatures[0].toByteArray());StringBuilder sb=new StringBuilder();for(byte x:hash){if(sb.length()>0)sb.append(":");sb.append(String.format(java.util.Locale.ROOT,"%02X",x&255));}o.put("spotifySha1",sb.toString());o.put("spotifyPackage",getPackageName());}catch(Exception ignored){}
-            o.put("musicDispatched",mediaStartup.done("music"));o.put("projectionDispatched",mediaStartup.done("projection"));
+            o.put("mediaAccess",spotifySession!=null&&spotifySession.permission());o.put("musicDispatched",mediaStartup.done("music"));o.put("projectionDispatched",mediaStartup.done("projection"));
         }catch(Exception ignored){}
         javascript("if(window.rushStartupSettings)window.rushStartupSettings("+o.toString()+");if(window.rushSpotifyLocalMode)window.rushSpotifyLocalMode("+localSpotifyEnabled()+");");
         if(spotifyConnect!=null)spotifyConnect.startupUiReady();
@@ -565,7 +553,6 @@ public class MainActivity extends Activity implements LocationListener {
         startupBoot=Settings.Global.getInt(getContentResolver(),"boot_count",-1);
         // Older releases marked the whole boot before dispatch. Respect that marker once on upgrade.
         SharedPreferences prefs=startupPrefs();
-        startupSpotifyOpened=startupBoot>=0&&prefs.getInt("spotify_open_boot",-2)==startupBoot;
         if(!prefs.getBoolean("media85_migrated",false)){
             SharedPreferences.Editor e=prefs.edit().putBoolean("media85_migrated",true);
             if(startupBoot>=0&&prefs.getInt("last_boot",-2)==startupBoot)e.putInt("music_boot",startupBoot).putInt("projection_boot",startupBoot);
@@ -591,7 +578,7 @@ public class MainActivity extends Activity implements LocationListener {
     }
     private void cancelPendingStartupMusic(){
         startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);loadStartupBoot();if(!mediaStartup.done("music"))claimStartup("music");
-        if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();
+        if(spotifySession!=null)spotifySession.cancel();if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();
     }
     private void resumeDeferredMusic(){
         if(RushMediaStartup.resumeDeferred(startupWakeDeferred,startupForeground,pageLoaded,odinInteractive(),startupPrefs().getBoolean("music",true),startupPrefs().getBoolean("projection",false)&&!mediaStartup.done("projection")&&!startupInterrupted)){
@@ -607,14 +594,14 @@ public class MainActivity extends Activity implements LocationListener {
             long now=android.os.SystemClock.elapsedRealtime();
             if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
                 lastScreenOff=now;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
-                if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();startupWakeDeferred=false;
+                if(spotifySession!=null)spotifySession.cancel();if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();startupWakeDeferred=false;
             }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
                 long gap=lastScreenOff==0?0:now-lastScreenOff;lastScreenOff=0;
                 if(!pageLoaded)return;
                 if(startupForeground){connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();armOdin();}
                 if(gap>=15000L&&startupRanInProcess&&startupPrefs().getBoolean("wake",true)
                     &&startupPrefs().getBoolean("music",true)&&spotifyConnect!=null){
-                    startupSpotifyOpened=false;startupLocalRetryUsed=false;startupWakeDeferred=true;if(startupForeground)scheduleVehicleStartup();
+                    startupLocalRetryUsed=false;startupNativeTried=false;startupWakeDeferred=true;if(startupForeground)scheduleVehicleStartup();
                 }else if(startupForeground)scheduleVehicleStartup();
             }
         }
@@ -623,6 +610,8 @@ public class MainActivity extends Activity implements LocationListener {
         @Override public void run(){
             if(!startupForeground||isFinishing()||isDestroyed())return;
             recoveryTick();
+            if(spotifySession!=null)spotifySession.refresh();
+            if(spotifyArtwork!=null&&spotifyCover.isEmpty()&&!SpotifyArtworkFetcher.spotifyWebAddress(spotifyTrackUri).isEmpty()&&android.os.SystemClock.elapsedRealtime()-spotifyCoverAsked>=30000L){spotifyCoverAsked=android.os.SystemClock.elapsedRealtime();spotifyArtwork.lookup(spotifyTrackUri);}
             if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
             sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
             mainHandler.postDelayed(this,5000L);
@@ -635,7 +624,7 @@ public class MainActivity extends Activity implements LocationListener {
         boolean nmeaRecent=lastExternalNmeaFixMs>0&&now-lastExternalNmeaFixMs<15000L;
         boolean obdRecent=lastCoreObd>0&&now-lastCoreObd<20000L;
         if(recovery.enabled()&&nmeaOn&&externalNmea!=null){
-            if(nmeaRecovery.update(now,!nmeaRecent)){
+            if(nmeaRecovery.update(now,!nmeaRecent&&!externalNmea.isActive())){
                 recovery.event("nmea_reconnect",nmeaRecovery.attempts());
                 externalNmea.disconnect();connectSavedNmea();
             }
@@ -875,6 +864,7 @@ public class MainActivity extends Activity implements LocationListener {
     private String spotifyAlbum = "";
     private String spotifyTrackUri = "";
     private String spotifyCover = "";
+    private long spotifyCoverAsked=0L;
     private long spotifyDurationMs = 0;
     private long spotifyPositionMs = 0;
     private long spotifyPositionReceivedAt = 0;
@@ -900,6 +890,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if (!incomingUri.equals(spotifyTrackUri)) {
                     spotifyTrackUri = incomingUri;
                     spotifyCover = "";
+                    spotifyCoverAsked=android.os.SystemClock.elapsedRealtime();
                     if (spotifyArtwork != null) spotifyArtwork.lookup(spotifyTrackUri);
                 }
                 // Spotify documenta length en segundos (Integer).
@@ -958,6 +949,12 @@ public class MainActivity extends Activity implements LocationListener {
         pendingSystemHome=getIntent()!=null&&getIntent().hasCategory(Intent.CATEGORY_HOME);
         smartBackup=new RushBackup(this);
         applySmartBackupAtStart();
+        // Enable previously configured devices on this requested upgrade; future explicit disconnects are preserved.
+        if(!startupPrefs().getBoolean("ignition1134_migrated",false)){
+            obdSettings().edit().putBoolean(OBD_AUTOMATIC,true).commit();
+            if(nmeaSettings().contains(NMEA_HOST)&&ExternalNmeaGps.validLocalIpv4(nmeaSettings().getString(NMEA_HOST,"")))nmeaSettings().edit().putBoolean(NMEA_ENABLED,true).commit();
+            startupPrefs().edit().putBoolean("music",true).putBoolean("openSpotify",true).putBoolean("wake",true).remove("music_boot").remove("spotify_open_boot").putBoolean("ignition1134_migrated",true).commit();
+        }
         offlineRouter=new RushOfflineRouter(this);
         recovery=new RushRecovery(this,payload->javascript("if(window.rushRecoveryState)window.rushRecoveryState("+payload.toString()+");"));
         // Migration for the owner's Android Auto host mode: no extra AutoKit launch.
@@ -977,6 +974,7 @@ public class MainActivity extends Activity implements LocationListener {
             }
         });
         registerSpotifyReceiver();
+        spotifySession=new RushSpotifySession(this,data->javascript("if(window.rushSpotifySessionState)window.rushSpotifySessionState("+data.toString()+");"));
         spotifyConnect = new SpotifyConnectClient(this, new SpotifyConnectClient.Callback() {
             @Override public void event(String expression) {
                 javascript(expression);
@@ -1072,7 +1070,7 @@ public class MainActivity extends Activity implements LocationListener {
                 if(rushUpdater!=null)rushUpdater.resume();
                 // Inicio activo: GPS y clima se controlan desde dashboard.js.
                 // El ELM327 autorizado se reconecta si está vinculado.
-                obdInForeground = true;
+                obdInForeground = startupForeground;
                 scheduleObdAuto(true);
                 sendSpotifyState();
                 sendHomeState();
@@ -1083,11 +1081,12 @@ public class MainActivity extends Activity implements LocationListener {
                 sendObdAutoState();
                 restoreLightProfiles();
                 armOdin();
-                nmeaInfoToWeb("GPS iPhone listo");
+                nmeaInfoToWeb(nmeaSettings().getBoolean(NMEA_ENABLED,false)?"GPS Metrics · conexión automática":"GPS iPhone no configurado o desactivado");
                 connectSavedNmea();
             }
             @Override
             public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
+                if(spotifySession!=null)spotifySession.cancel();
                 if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
                 pageLoaded=false;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
                 setNavigationSessionActive(false);pauseNavigationSensors();if(rushUpdater!=null)rushUpdater.pause();if(spotifyConnect!=null){spotifyConnect.cancelStartup();spotifyConnect.pause();}
@@ -1717,7 +1716,7 @@ public class MainActivity extends Activity implements LocationListener {
         mainHandler.removeCallbacks(obdAutoPoll);
         if (!obdInForeground || !obdSettings().getBoolean(OBD_AUTOMATIC, true))
             return;
-        mainHandler.postDelayed(obdAutoPoll, soon ? 900L : 15000L);
+        mainHandler.postDelayed(obdAutoPoll, soon ? 350L : 5000L);
     }
 
     /**
@@ -1780,6 +1779,7 @@ public class MainActivity extends Activity implements LocationListener {
             return;
         }
         javascript("window.rushObdStatus('Conectando ELM327 automáticamente…');");
+        if(remembered.isEmpty())obdSettings().edit().putString(OBD_MAC,selected).apply();
         obdReader.connect(selected);
     }
 
@@ -3169,6 +3169,7 @@ public class MainActivity extends Activity implements LocationListener {
         stopCabinSensor();
         obdInForeground = false;
         mainHandler.removeCallbacks(obdAutoPoll);
+        if(spotifySession!=null){if(spotifySession.pendingBeforeCommand()){startupWakeDeferred=true;startupNativeTried=false;}spotifySession.foreground(false);}
         if(spotifyLocal!=null)spotifyLocal.foreground(false);
         if (spotifyConnect != null) spotifyConnect.pause();
         super.onPause();
@@ -3178,15 +3179,12 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
-        startupForeground=true;if(voiceAssistant!=null)voiceAssistant.backgroundMode(false);if(spotifyLocal!=null)spotifyLocal.foreground(true);odinContinuityState();
+        startupForeground=true;if(spotifySession!=null)spotifySession.foreground(true);if(sessionAccessRequested){sessionAccessRequested=false;if(spotifySession!=null&&spotifySession.permission()){startupNativeTried=false;startupLocalRetryUsed=false;startupWakeDeferred=true;}}if(voiceAssistant!=null)voiceAssistant.backgroundMode(false);if(spotifyLocal!=null)spotifyLocal.foreground(true);odinContinuityState();
         if(navBackgroundDeferred&&pageLoaded)setNavigationSessionActive(true);
         if(pageLoaded){startCabinSensor();if(rushUpdater!=null)rushUpdater.resume();}
         obdInForeground = true;
-        if (pageLoaded) {
-            restoreLightProfiles();
-            scheduleObdAuto(true);
-            connectSavedNmea();
-        }
+        scheduleObdAuto(true);connectSavedNmea();
+        if (pageLoaded) restoreLightProfiles();
         if (spotifyConnect != null && webView!=null) spotifyConnect.resume();
         if (pageLoaded) {
             if (gpsTrackingEnabled()) startGps();
@@ -3222,6 +3220,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         stopNavigationSpeechInternal();
         if(navSpeech!=null){++navSpeechInitGeneration;navSpeech.shutdown();navSpeech=null;}
+        if(spotifySession!=null)spotifySession.close();
         if (spotifyArtwork != null) spotifyArtwork.shutdown();
         if(spotifyLocal!=null)spotifyLocal.close();
         if (spotifyConnect != null) spotifyConnect.destroy();
@@ -3613,10 +3612,11 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void refreshCoreHealth(){runUi(()->{connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();});}
         @JavascriptInterface public void setStartupOption(String name,boolean enabled){
             runUi(()->{if("projection".equals(name)||"music".equals(name)||"wake".equals(name)||"openSpotify".equals(name)||"spotifyTransferLocal".equals(name)){
-                startupPrefs().edit().putBoolean(name,enabled).commit();if("projection".equals(name)&&!enabled){mainHandler.removeCallbacks(startupProjection);resumeDeferredMusic();}if("music".equals(name)&&enabled&&startupForeground)scheduleVehicleStartup();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();}sendStartupSettings();
+                startupPrefs().edit().putBoolean(name,enabled).commit();if("projection".equals(name)&&!enabled){mainHandler.removeCallbacks(startupProjection);resumeDeferredMusic();}if("music".equals(name)&&enabled&&startupForeground)scheduleVehicleStartup();if("music".equals(name)&&!enabled){startupWakeDeferred=false;mainHandler.removeCallbacks(startupMusic);if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();if(spotifySession!=null)spotifySession.cancel();}sendStartupSettings();
             }});
         }
         @JavascriptInterface public void setSpotifyFallback(String value){runUi(()->{if(!startupForeground||!voiceStopped()){spotifyConnect.reportAutomaticStartup("Estaciona para configurar la playlist de respaldo.");sendStartupSettings();return;}String uri=RushSpotifyBootPolicy.fallback(value);if(value!=null&&!value.trim().isEmpty()&&uri.isEmpty()){spotifyConnect.reportAutomaticStartup("Enlace inválido. Copia el enlace Spotify de playlist, álbum o canción.");return;}startupPrefs().edit().putString("spotifyFallback",uri).apply();sendStartupSettings();spotifyConnect.reportAutomaticStartup(uri.isEmpty()?"Respaldo eliminado.":"Respaldo Spotify guardado.");});}
+        @JavascriptInterface public void requestSpotifySessionAccess(){runUi(()->{if(!startupForeground||!voiceStopped()){message("Estaciona para autorizar el acceso multimedia.");return;}try{sessionAccessRequested=true;startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(RuntimeException e){sessionAccessRequested=false;message("Ajuste de acceso multimedia no disponible");}});}
         @JavascriptInterface public void listStartupSpotify(){runUi(()->spotifyConnect.listStartupDevices());}
         @JavascriptInterface public void selectStartupSpotify(String id){runUi(()->spotifyConnect.selectStartupDevice(id));}
         @JavascriptInterface public void testStartupSpotify(){runUi(()->{cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().start(false);else spotifyConnect.playRandomTopAtStart();});}
@@ -3624,7 +3624,7 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void disableSpotifyLocal(){runUi(()->{localSpotify().disable();sendStartupSettings();});}
         @JavascriptInterface public void testSpotifyAutoOpen(){runUi(()->{
             if(!startupForeground||!voiceStopped()){startupOpenStatus="Estaciona y espera una lectura de velocidad para probar";sendStartupSettings();return;}
-            cancelPendingStartupMusic();startSpotifyAutomatically(false);
+            cancelPendingStartupMusic();startupNativeTried=false;startupLocalRetryUsed=false;startSpotifyAutomatically(false);
         });}
         @JavascriptInterface public void checkRushUpdate(){runUi(()->{if(rushUpdater!=null)rushUpdater.check(true);});}
         @JavascriptInterface public void setRushAutoUpdate(boolean enabled){runUi(()->{if(rushUpdater!=null)rushUpdater.auto(enabled);});}
@@ -3662,7 +3662,7 @@ public class MainActivity extends Activity implements LocationListener {
             runUi(() -> {if(localSpotifyEnabled())localSpotify().refreshMetadata();else spotifyConnect.refreshPlayback(true);});
         }
         @JavascriptInterface public void spotifyControl(String command) {
-            runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().command(command);else spotifyConnect.command(command);});
+            runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().command(command);else if(spotifySession==null||!spotifySession.command(command))spotifyConnect.command(command);});
         }
         @JavascriptInterface public void spotifySeek(long milliseconds) {
             runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().seek(milliseconds);else spotifyConnect.seek(milliseconds);});
@@ -3688,7 +3688,7 @@ public class MainActivity extends Activity implements LocationListener {
             runUi(() -> openRoute(action));
         }
         @JavascriptInterface public void media(String action) {
-            runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().command(action);else mediaKey(action);});
+            runUi(() -> {cancelPendingStartupMusic();if(localSpotifyEnabled())localSpotify().command(action);else if(spotifySession==null||!spotifySession.command(action))mediaKey(action);});
         }
         @JavascriptInterface public void navigate(String destination) {
             runUi(() -> openMaps(destination));
@@ -3720,7 +3720,7 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void getIphoneGpsSettings() {
             runUi(() -> nmeaInfoToWeb(nmeaSettings().getBoolean(NMEA_ENABLED,false) ?
-                "Configurado · esperando conexión" : "GPS iPhone no conectado"));
+                (externalNmea!=null&&externalNmea.isActive()?coreNmeaStatus:"Configurado · conexión automática pendiente") : "GPS iPhone no conectado"));
         }
         // Edificios reales de OpenStreetMap, sin WebGL ni CORS en file://.
         // La consulta se ejecuta en un executor independiente del navegador.

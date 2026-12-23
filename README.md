@@ -1,3 +1,11 @@
+## Rush Launcher 11.3.4 — Smart Start
+
+- Inicio sin abrir la ventana Spotify: sesión multimedia local de Android o servicio MediaBrowser expuesto por Spotify; App Remote autorizado como alternativa, Connect solo con dispositivo guardado. No envía teclas multimedia globales al arrancar. Respeta reproducción activa y verifica el progreso. Si el sistema bloquea la conexión, autorizar acceso multimedia Android o Spotify Local una vez. El acceso Android es opcional, no se leen notificaciones.
+- Carátulas reales de sesión Android, SDK oficial o oEmbed; arte visible en diseño compacto. No reutiliza arte de otra canción.
+- OBD recuerda el adaptador vinculado y reintenta cada cinco segundos si está desconectado; conexión RFCOMM limitada a 12 segundos. GPS Metrics inicia con parámetros guardados desde la actividad, el receptor TCP reintenta sin reinicios concurrentes; iPhone debe transmitir. No se habilita un host sin configurar.
+- La migración habilita una vez los automatismos solicitados y conserva futuras desactivaciones. No modifica el firmware ni inicia apps del iPhone.
+- Pruebas automatizadas y compilación CI; el acceso real de Spotify y GPS Metrics depende de Android, permisos y dispositivo físico.
+
 # Rush Launcher 3.8.0 · Toyota Rush 2021 XLI
 
 Launcher Android para **Carlinkit TBox Lite S** que se muestra en la radio original del Toyota mediante el sistema de conexión compatible. No reemplaza ni modifica el firmware C67 del vehículo.

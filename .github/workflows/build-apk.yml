@@ -219,6 +219,9 @@ jobs:
           javac -d /tmp/rush-media app/src/main/java/cl/rush/launcher/RushSpotifyBootPolicy.java scripts/RushSpotifyBootPolicyTest.java
           java -cp /tmp/rush-media cl.rush.launcher.RushSpotifyBootPolicyTest
           node scripts/rush_startup_test.js
+          javac -d /tmp/rush-media app/src/main/java/cl/rush/launcher/RushSpotifySessionPolicy.java scripts/RushSpotifySessionPolicyTest.java
+          java -cp /tmp/rush-media cl.rush.launcher.RushSpotifySessionPolicyTest
+          node scripts/browser_spotify_cover_test.cjs
           javac -d /tmp/rush-media app/src/main/java/cl/rush/launcher/RushPendingAction.java scripts/RushPendingActionTest.java
           java -cp /tmp/rush-media cl.rush.launcher.RushPendingActionTest
           javac -cp /tmp/rush-voice-tests -d /tmp/rush-voice-tests app/src/main/java/cl/rush/launcher/OdinMicHealth.java scripts/OdinReliabilityTest.java
@@ -273,7 +276,7 @@ jobs:
           assert "function syncPanelZoom()" in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "isClassicPanel()" not in Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
           assert "if (saved.drive) window.RushHomeMap.follow()" not in js
-          assert "11.3.3" in html and "id=\"navTestSpeech\"" in html
+          assert "11.3.4" in html and "id=\"navTestSpeech\"" in html
           assert "id=\"navTtsSettings\"" in html
           assert "has-active-route" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           assert "externalGpsFresh()" in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
@@ -323,7 +326,7 @@ jobs:
           assert 'id="homeAlternateRoutes"' in html
           assert 'drawAlternates(center,w,h)' in map_js
           assert 'setAlternates:setAlternates' in map_js
-          assert '11.3.3' in html
+          assert '11.3.4' in html
           assert 'id="homeMapOfflineChip"' in html
           assert 'id="rushVehicleLightArt"' in html
           assert 'id="vehicleLightsLearn"' in html
@@ -364,11 +367,11 @@ jobs:
           assert 'function followSmoothly(lat,lon)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'offlineMode' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
           assert 'if(zoom===16&&motionSpeed<72)' in Path('app/src/main/assets/home_map.js').read_text(encoding='utf-8')
-          assert '11.3.3' in html and 'home-map-marker::after' in html
+          assert '11.3.4' in html and 'home-map-marker::after' in html
           assert '#5cd8bb' in html and '#8cd8ed' in html
           assert "applicationId 'cl.rush.launcher.ota'" in Path("app/build.gradle").read_text(encoding="utf-8")
           label=Path("app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
-          assert 'Rush Launcher 11.3.3' in label
+          assert 'Rush Launcher 11.3.4' in label
           assert 'function showGuideBriefly()' in Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           nav=Path("app/src/main/assets/home_navigation.js").read_text(encoding="utf-8")
           hm=Path("app/src/main/assets/home_map.js").read_text(encoding="utf-8")
@@ -451,7 +454,7 @@ jobs:
           assert 'id="obdAutoToggle"' in html
           assert 'id="driveModeToggle"' in html
           assert 'class="screen drive-ui"' in html
-          assert 'version-pill">11.3.3' in html
+          assert 'version-pill">11.3.4' in html
           assert 'class="drive-obd-extra"' in html
           assert 'class="home-map glass"' in html
           assert "setDrivingMode(saved.drive,false)" in js
@@ -716,7 +719,7 @@ jobs:
           assert 'data-action="obdDashboard"' in html
 
           assert 'renderObdAdvanced' in js and 'obdMetricFields' in js
-          assert "versionCode 178" in gradle
+          assert "versionCode 179" in gradle
           updater=Path("app/src/main/java/cl/rush/launcher/RushUpdater.java").read_text(encoding="utf-8")
           assert "new android.os.StatFs(dir.getAbsolutePath())" in updater and "f.getUsableSpace()" not in updater
           assert "switchDirect()" in updater and "Content-Range" in updater and "job==DIRECT" in updater
@@ -763,7 +766,7 @@ jobs:
           assert 'RushNavAccessibilityService' not in native
           assert 'BIND_ACCESSIBILITY_SERVICE' not in manifest
           assert 'android.accessibilityservice.AccessibilityService' not in manifest
-          assert 'NotificationListenerService' not in manifest
+          assert 'android.service.notification.NotificationListenerService' in manifest
           assert 'ACCESSIBILITY_SERVICE' not in native
           assert not Path("app/src/main/java/cl/rush/launcher/RushNavAccessibilityService.java").exists()
           assert not Path("app/src/main/res/xml/rush_accessibility_service.xml").exists()
@@ -866,7 +869,7 @@ jobs:
           assert "album.classList.remove('spotify-cover')" in js
           assert 'BIND_NOTIFICATION_LISTENER_SERVICE' not in artwork
           assert 'MediaSessionManager' not in artwork
-          assert 'BIND_NOTIFICATION_LISTENER_SERVICE' not in manifest
+          assert 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE' in manifest and 'cl.rush.launcher.MediaAccessListener' in manifest
           for field in ['spotifyClientId','spotifySaveClientId','spotifyLogin',
                         'spotifyDisconnect','spotifyRefresh','spotifyDevelopers',
                         'spotifyRedirect','musicProgress','musicCover']:
@@ -881,11 +884,11 @@ jobs:
           assert 'BIND_NOTIFICATION_LISTENER_SERVICE' not in spotify
           assert 'NotificationListenerService' not in manifest
           assert 'PlaybackAccessService' not in manifest
-          assert 'BIND_NOTIFICATION_LISTENER_SERVICE' not in manifest
+          assert 'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE' in manifest and 'cl.rush.launcher.MediaAccessListener' in manifest
           assert 'android.permission.BIND_ACCESSIBILITY_SERVICE' not in manifest
           assert 'RushNavAccessibilityService' not in manifest
           assert 'MediaSessionManager' not in native
-          assert 'requestMediaAccess' not in native
+          assert 'requestSpotifySessionAccess' in native and 'ACTION_NOTIFICATION_LISTENER_SETTINGS' in native
           assert 'requestMediaAccess' not in js
           assert 'id="mediaPermission"' not in html
           assert 'id="musicHelp"' in html
@@ -893,7 +896,13 @@ jobs:
           assert 'dispatchMediaKeyEvent' in native
           assert not Path("app/src/main/java/cl/rush/launcher/PlaybackAccessService.java").exists()
           assert 'rush_turntable.js' not in html
-          print("OK: Rush 3.6 Spotify carátulas oEmbed sin servicios sensibles")
+          session=Path("app/src/main/java/cl/rush/launcher/RushSpotifySession.java").read_text(encoding="utf-8")
+          listener=Path("app/src/main/java/cl/rush/launcher/MediaAccessListener.java").read_text(encoding="utf-8")
+          assert 'getActiveSessions' in session and 'MediaBrowserService.SERVICE_INTERFACE' in session
+          assert 'getTransportControls().play()' in session and 'dispatchMediaKeyEvent' not in session and 'startActivity(' not in session
+          assert 'getActiveNotifications' not in listener and 'onNotificationPosted' not in listener
+          assert 'openSpotifyForStartup' not in native and 'spotifySession.start(' in native
+          print("OK: Spotify carátulas, sesión local opt-in sin leer notificaciones, arranque sin abrir Activity")
           PY
 
       - name: Comprobar Photon en vivo (diagnóstico no bloqueante)
@@ -904,7 +913,7 @@ jobs:
           for lang in ("default", "es"):
               url="https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":"Santiago Chile","limit":2,"lang":lang,"countrycode":"CL"})
               try:
-                  with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"RushLauncher/11.3.3 (manual release smoke test)","Accept":"application/json"}),timeout=9) as response:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"RushLauncher/11.3.4 (manual release smoke test)","Accept":"application/json"}),timeout=9) as response:
                       data=json.load(response)
                       print(f"Photon lang={lang}: HTTP {response.status}, features={len(data.get('features',[]))}")
               except urllib.error.HTTPError as exc:
@@ -1107,7 +1116,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > /tmp/rush-badging.txt
           grep -F "sdkVersion:'26'" /tmp/rush-badging.txt
           if [ -n "${RUSH_OTA_KEYSTORE:-}" ]; then
-            grep -F "package: name='cl.rush.launcher.ota' versionCode='178'" /tmp/rush-badging.txt
+            grep -F "package: name='cl.rush.launcher.ota' versionCode='179'" /tmp/rush-badging.txt
           fi
           unzip -p "$APK" assets/rush_vehicle_3d.glb > /tmp/rush-vehicle-3d.glb
           cmp app/src/main/assets/rush_vehicle_3d.glb /tmp/rush-vehicle-3d.glb
@@ -1205,7 +1214,7 @@ jobs:
       - name: Publicar APK descargable
         uses: actions/upload-artifact@v4
         with:
-          name: RushLauncher-11.3.3-Odin-APK
+          name: RushLauncher-11.3.4-Odin-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -1237,7 +1246,7 @@ jobs:
           Path('ota-tag.txt').write_text(tag)
           Path('ota-apk.txt').write_text(name)
           PY
-          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.3.3: mapa satelital e híbrido TomTom con clave personal habilitada, respaldo vial Chile offline, composición raster en un único lienzo, cobertura sin recorte arbitrario y 2D estable para satélite o ahorro. Mantiene GPS, rutas, Odín, Spotify y Rush 3D Live. Pruebas de navegador con imágenes simuladas; validación física Carlinkit y credenciales TomTom pendientes.' --latest
+          gh release create "$(cat ota-tag.txt)" "$(cat ota-apk.txt)" rush-ota.json --repo "$REPO" --target "$GITHUB_SHA" --title "Rush Launcher $(cat ota-tag.txt) - actualización OTA" --notes '11.3.4: arranque Spotify en segundo plano mediante sesión Android local, App Remote autorizado o Connect configurado; carátulas compactas desde sesión, SDK u oEmbed; reconexión OBD y GPS Metrics con parámetros guardados. No abre la pantalla Spotify al iniciar; autorización Android/Spotify y transmisión iPhone pueden requerir configuración única. Pruebas automatizadas; validación física Carlinkit pendiente.' --latest
 
       - name: Limpiar material de firma
         if: always()
