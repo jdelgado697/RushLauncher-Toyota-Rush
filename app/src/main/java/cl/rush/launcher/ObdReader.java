@@ -265,9 +265,9 @@ public final class ObdReader {
                 }
                 // RFCOMM connect can block indefinitely on some TBox firmware.
                 final BluetoothSocket connectingSocket=local;
-                final Runnable timeout=()->{synchronized(ObdReader.this){if(running&&epoch==connectionEpoch&&socket==connectingSocket)closeSocket(connectingSocket);}};
-                ui.postDelayed(timeout,12000L);
-                try{local.connect();}finally{ui.removeCallbacks(timeout);}
+                final Runnable connectTimeout=()->{synchronized(ObdReader.this){if(running&&epoch==connectionEpoch&&socket==connectingSocket)closeSocket(connectingSocket);}};
+                ui.postDelayed(connectTimeout,12000L);
+                try{local.connect();}finally{ui.removeCallbacks(connectTimeout);}
                 InputStream in = local.getInputStream();
                 OutputStream out = local.getOutputStream();
                 send(out,in,"ATZ",3500);
