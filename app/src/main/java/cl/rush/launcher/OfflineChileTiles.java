@@ -38,7 +38,7 @@ final class OfflineChileTiles {
     };
     private volatile boolean ready=false;
     private volatile boolean assetPresent=false;
-    private volatile long nextOpenAt=0L;private int openFailures=0;private boolean closed=false,recoveredCorruptCopy=false;
+    private volatile long nextOpenAt=0L;private int openFailures=0;private volatile boolean closed=false,startupDeferred=true;private boolean recoveredCorruptCopy=false;
     OfflineChileTiles(Context c){
         context=c.getApplicationContext();
         try(InputStream in=context.getAssets().open(ASSET)){assetPresent=true;}
@@ -46,7 +46,7 @@ final class OfflineChileTiles {
     }
     boolean available(){return assetPresent;}
     boolean ready(){return ready;}
-    void warmUp(){open();}
+    void warmUp(){try{open();}finally{startupDeferred=false;}}
     void setMemoryPressure(boolean pressure){int limit=(pressure?2:8)*1024*1024;if(cache.maxSize()!=limit)cache.resize(limit);}
     double cacheMiB(){return cache.size()/1048576.0;}
     int cacheLimitMiB(){return cache.maxSize()/1048576;}
@@ -61,14 +61,14 @@ final class OfflineChileTiles {
                     FileOutputStream output=new FileOutputStream(tmp)){
                     byte[] buf=new byte[256*1024];
                     int n;
-                    while((n=input.read(buf))!=-1)output.write(buf,0,n);
+                    while((n=input.read(buf))!=-1){if(closed){tmp.delete();return;}output.write(buf,0,n);}
                     output.getFD().sync();
                 }
                 if(!tmp.renameTo(file))throw new IllegalStateException("No se pudo activar BD offline");
             }
             db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,
                 SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS);
-            try(Cursor cur=db.rawQuery("SELECT COUNT(*) FROM roads",null)){
+            try(Cursor cur=db.rawQuery("SELECT COUNT(*) FROM (SELECT 1 FROM roads LIMIT 20000)",null)){
                 if(!cur.moveToFirst()||cur.getInt(0)<20000)
                     throw new android.database.sqlite.SQLiteDatabaseCorruptException("BD de Chile incompleta");
             }
@@ -205,6 +205,7 @@ final class OfflineChileTiles {
             int y=Integer.parseInt(dot<0?leaf:leaf.substring(0,dot));
             if(z<3||z>19||x<0||y<0||x>=(1<<z)||y>=(1<<z))
                 return self.emptyResponse();
+            if(self.startupDeferred||self.closed)return self.emptyResponse();
             byte[] result=self.render(z,x,y);
             return new WebResourceResponse("image/png",null,
                 new ByteArrayInputStream(result));
@@ -352,9 +353,12 @@ final class OfflineChileTiles {
         return android.util.Base64.decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWc8AAAAASUVORK5CYII=",0);
     }
-    synchronized void close(){
-        closed=true;cache.evictAll();
-        if(db!=null){db.close();db=null;}
-        ready=false;
+    void close(){
+        closed=true;
+        synchronized(this){
+            cache.evictAll();
+            if(db!=null){db.close();db=null;}
+            ready=false;
+        }
     }
 }

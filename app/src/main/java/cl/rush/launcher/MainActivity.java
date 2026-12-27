@@ -568,7 +568,7 @@ public class MainActivity extends Activity implements LocationListener {
         sendStartupSettings();return true;
     }
     private void scheduleVehicleStartup(){
-        if(!startupForeground||!pageLoaded||isFinishing()||isDestroyed())return;
+        if(!startupForeground||!pageLoaded||!fastBoot.released()||isFinishing()||isDestroyed())return;
         Intent incoming=getIntent();if(incoming!=null&&incoming.getData()!=null)return;
         loadStartupBoot();startupRanInProcess=true;
         // Deferred wake requests go through the same voice-priority gate as cold startup.
@@ -599,7 +599,7 @@ public class MainActivity extends Activity implements LocationListener {
             }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
                 long gap=lastScreenOff==0?0:now-lastScreenOff;lastScreenOff=0;
                 if(!pageLoaded)return;
-                if(startupForeground){connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();armOdin();}
+                if(startupForeground&&fastBoot.released()){connectSavedNmea();scheduleObdAuto(true);sendCoreHealth();armOdin();}
                 if(gap>=15000L&&startupRanInProcess&&startupPrefs().getBoolean("wake",true)
                     &&startupPrefs().getBoolean("music",true)&&spotifyConnect!=null){
                     startupLocalRetryUsed=false;startupNativeTried=false;startupWakeDeferred=true;if(startupForeground)scheduleVehicleStartup();
@@ -614,7 +614,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(spotifySession!=null)spotifySession.refresh();
             if(spotifyArtwork!=null&&spotifyCover.isEmpty()&&!SpotifyArtworkFetcher.spotifyWebAddress(spotifyTrackUri).isEmpty()&&android.os.SystemClock.elapsedRealtime()-spotifyCoverAsked>=30000L){spotifyCoverAsked=android.os.SystemClock.elapsedRealtime();spotifyArtwork.lookup(spotifyTrackUri);}
             if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
-            sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
+            sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();sendFastBootState();
             mainHandler.postDelayed(this,5000L);
         }
     };
@@ -944,8 +944,82 @@ public class MainActivity extends Activity implements LocationListener {
         javascript("window.rushSpotifyState(" + payload.toString() + ");");
     }
 
+    // Fast Boot: the first WebView frame wins over optional I/O and service startup.
+    private final RushFastBootPolicy fastBoot=new RushFastBootPolicy();
+    private boolean fastBootServices=false,fastBootWarmStarted=false,fastBootVisualRequested=false;
+    private final Runnable fastBootFallback=()->releaseFastBoot(false);
+    private final Runnable fastBootExtras=()->{
+        if(!fastBootServices||!startupForeground||activityClosing||!pageLoaded)return;
+        startCoreWatchdog();
+        if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
+        armOdin();
+        if(localSpotifyEnabled()&&mediaStartup.done("music"))localSpotify().refreshMetadata();
+        if(!fastBootWarmStarted){
+            fastBootWarmStarted=true;
+            final OfflineDestinationIndex destinations=offlineDestinations;
+            final OfflineChileTiles tiles=offlineChile;
+            new Thread(()->{
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                // Serial preparation avoids two large asset copies competing with rendering.
+                if(!activityClosing&&destinations!=null)destinations.warmUp();
+                if(!activityClosing&&tiles!=null)tiles.warmUp();
+                runUi(()->{if(startupForeground&&pageLoaded)sendFastBootState();});
+            },"rush-offline-fastboot").start();
+        }
+        sendFastBootState();
+    };
+    private void sendFastBootState(){
+        JSONObject state=new JSONObject();
+        try{
+            state.put("pageMs",fastBoot.pageMs());
+            state.put("visualMs",fastBoot.visualMs());
+            state.put("visualConfirmed",fastBoot.visualConfirmed());
+            state.put("services",fastBootServices);
+            state.put("destinations",offlineDestinations!=null&&offlineDestinations.ready());
+            state.put("map",offlineChile!=null&&offlineChile.ready());
+        }catch(Exception ignored){}
+        javascript("if(window.rushFastBootState)window.rushFastBootState("+state.toString()+");");
+    }
+    private void releaseFastBoot(boolean visual){
+        if(activityClosing||!pageLoaded||webView==null)return;
+        fastBoot.release(android.os.SystemClock.elapsedRealtime(),visual);
+        mainHandler.removeCallbacks(fastBootFallback);
+        activateFastBootServices();
+        sendFastBootState();
+    }
+    private void activateFastBootServices(){
+        if(!fastBoot.released()||fastBootServices||!startupForeground||!pageLoaded||activityClosing)return;
+        fastBootServices=true;
+        startCabinSensor();
+        if(rushUpdater!=null)rushUpdater.resume();
+        obdInForeground=true;
+        scheduleObdAuto(true);
+        connectSavedNmea();
+        if(spotifySession!=null)spotifySession.foreground(true);
+        if(spotifyConnect!=null){spotifyConnect.resume();spotifyConnect.uiReady();}
+        sendSpotifyState();sendDockIcons();sendHomeState();sendObdAutoState();sendLightCanProfiles();
+        sendStartupSettings();scheduleVehicleStartup();
+        nmeaInfoToWeb(nmeaSettings().getBoolean(NMEA_ENABLED,false)?"GPS Metrics · conexión automática":"GPS iPhone no configurado o desactivado");
+        mainHandler.removeCallbacks(fastBootExtras);
+        mainHandler.postDelayed(fastBootExtras,RushFastBootPolicy.EXTRAS_MS);
+    }
+    private void firstPageReady(WebView view){
+        fastBoot.pageReady(android.os.SystemClock.elapsedRealtime());
+        if(fastBoot.released()){activateFastBootServices();sendFastBootState();return;}
+        if(fastBootVisualRequested)return;
+        fastBootVisualRequested=true;
+        mainHandler.postDelayed(fastBootFallback,RushFastBootPolicy.VISUAL_TIMEOUT_MS);
+        try{
+            view.postVisualStateCallback(1L,new WebView.VisualStateCallback(){
+                @Override public void onComplete(long requestId){
+                    if(view==webView&&pageLoaded&&!activityClosing)releaseFastBoot(true);
+                }
+            });
+        }catch(RuntimeException ignored){/* timeout also releases services */}
+    }
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        fastBoot.begin(android.os.SystemClock.elapsedRealtime());
         super.onCreate(savedInstanceState);
         pendingSystemHome=getIntent()!=null&&getIntent().hasCategory(Intent.CATEGORY_HOME);
         smartBackup=new RushBackup(this);
@@ -1031,9 +1105,8 @@ public class MainActivity extends Activity implements LocationListener {
         restoreLightProfiles();
         // Base nacional de calles: se descomprime una sola vez en segundo plano.
         offlineChile=new OfflineChileTiles(this);
-        new Thread(offlineChile::warmUp,"rush-offline-chile").start();
         offlineDestinations=new OfflineDestinationIndex(this);
-        new Thread(offlineDestinations::warmUp,"rush-offline-destinations").start();
+        // Databases are prepared serially only after the visual startup gate.
         rushUpdater=new RushUpdater(this, payload -> javascript("if(window.rushUpdateState)window.rushUpdateState("+payload.toString()+");"));
         webView = new WebView(this);
         webView.setBackgroundColor(0xFFE9EDF4);
@@ -1067,29 +1140,16 @@ public class MainActivity extends Activity implements LocationListener {
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
                 if(recovery!=null)recovery.pageReady();
-                stopCabinSensor();startCabinSensor();
-                if(rushUpdater!=null)rushUpdater.resume();
-                // Inicio activo: GPS y clima se controlan desde dashboard.js.
-                // El ELM327 autorizado se reconecta si está vinculado.
-                obdInForeground = startupForeground;
-                scheduleObdAuto(true);
-                sendSpotifyState();
-                sendHomeState();
-                
                 dispatchExternalNavigation();
-                if (spotifyConnect != null) spotifyConnect.uiReady();
-                sendStartupSettings();scheduleVehicleStartup();if(localSpotifyEnabled()&&mediaStartup.done("music"))localSpotify().refreshMetadata();startCoreWatchdog();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
-                sendObdAutoState();
-                restoreLightProfiles();
-                armOdin();
-                nmeaInfoToWeb(nmeaSettings().getBoolean(NMEA_ENABLED,false)?"GPS Metrics · conexión automática":"GPS iPhone no configurado o desactivado");
-                connectSavedNmea();
+                // Essential GPS remains requested by the dashboard; optional services wait
+                // until WebView confirms the visual state, with a bounded fallback.
+                firstPageReady(view);
             }
             @Override
             public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
                 if(spotifySession!=null)spotifySession.cancel();
                 if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
-                pageLoaded=false;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+                pageLoaded=false;fastBootServices=false;mainHandler.removeCallbacks(fastBootExtras);mainHandler.removeCallbacks(fastBootFallback);voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
                 setNavigationSessionActive(false);pauseNavigationSensors();if(rushUpdater!=null)rushUpdater.pause();if(spotifyConnect!=null){spotifyConnect.cancelStartup();spotifyConnect.pause();}
                 // Renderer is unusable. Do not reload the active route silently.
                 if(view==webView){
@@ -3165,7 +3225,7 @@ public class MainActivity extends Activity implements LocationListener {
         if(recovery!=null)recovery.flush();nmeaRecovery.reset();obdRecovery.reset();
         if(voiceAssistant!=null){if(odinLeaseActive&&odinInteractive())voiceAssistant.backgroundMode(true);else if(odinInteractive()&&odinEnabled())voiceAssistant.suspendForeground();else voiceAssistant.cancel();}
         if(tripHistory!=null)tripHistory.checkpoint();
-        startupForeground=false;mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
+        startupForeground=false;fastBootServices=false;mainHandler.removeCallbacks(fastBootExtras);mainHandler.removeCallbacks(startupProjection);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(coreTick);
         if(rushUpdater!=null)rushUpdater.pause();
         stopCabinSensor();
         obdInForeground = false;
@@ -3180,18 +3240,18 @@ public class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
-        startupForeground=true;if(spotifySession!=null)spotifySession.foreground(true);if(sessionAccessRequested){sessionAccessRequested=false;if(spotifySession!=null&&spotifySession.permission()){startupNativeTried=false;startupLocalRetryUsed=false;startupWakeDeferred=true;}}if(voiceAssistant!=null)voiceAssistant.backgroundMode(false);if(spotifyLocal!=null)spotifyLocal.foreground(true);odinContinuityState();
-        if(navBackgroundDeferred&&pageLoaded)setNavigationSessionActive(true);
-        if(pageLoaded){startCabinSensor();if(rushUpdater!=null)rushUpdater.resume();}
-        obdInForeground = true;
-        scheduleObdAuto(true);connectSavedNmea();
-        if (pageLoaded) restoreLightProfiles();
-        if (spotifyConnect != null && webView!=null) spotifyConnect.resume();
-        if (pageLoaded) {
+        startupForeground=true;
+        if(sessionAccessRequested){sessionAccessRequested=false;if(spotifySession!=null&&spotifySession.permission()){startupNativeTried=false;startupLocalRetryUsed=false;startupWakeDeferred=true;}}
+        if(voiceAssistant!=null)voiceAssistant.backgroundMode(false);
+        if(spotifyLocal!=null)spotifyLocal.foreground(true);
+        odinContinuityState();
+        if(pageLoaded){
+            if(navBackgroundDeferred)setNavigationSessionActive(true);
             if (gpsTrackingEnabled()) startGps();
-            sendSpotifyState(); sendDockIcons(); sendHomeState(); 
+            if(fastBoot.released())restoreLightProfiles();
             dispatchExternalNavigation();
-            sendStartupSettings();scheduleVehicleStartup();if(localSpotifyEnabled()&&mediaStartup.done("music"))localSpotify().refreshMetadata();startCoreWatchdog();armOdin();
+            activateFastBootServices();
+            sendFastBootState();
         }
     }
 
@@ -3643,11 +3703,12 @@ public class MainActivity extends Activity implements LocationListener {
         }
         @JavascriptInterface public void ready() {
             runUi(() -> {
+                if(!fastBoot.released())return;
                 sendSpotifyState();
                 sendDockIcons();
                 if (spotifyConnect != null) spotifyConnect.uiReady();
                 sendObdAutoState();
-                nmeaInfoToWeb("GPS iPhone listo");
+                sendFastBootState();
             });
         }
         @JavascriptInterface public void spotifyClientId(String clientId) {

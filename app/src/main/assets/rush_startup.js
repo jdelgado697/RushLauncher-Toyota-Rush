@@ -2,6 +2,11 @@
 'use strict';
 var R=window.Rush,$=function(id){return document.getElementById(id)};
 if(!R)return;
+window.rushFastBootState=function(s){
+ var el=$('rushFastBootStatus');if(!el||!s)return;
+ var time=s.visualConfirmed?'Vista preparada: '+(s.visualMs/1000).toFixed(2)+' s':s.pageMs>=0?'Página lista: '+(s.pageMs/1000).toFixed(2)+' s (vista sin confirmar)':'Midiendo…';
+ el.textContent='Fast Boot · '+time+' · servicios '+(s.services?'activados':'pendientes')+' · destinos '+(s.destinations?'listos':'preparando')+' · mapa '+(s.map?'listo':'preparando')+'. Desde apertura de Rush, no desde encendido.';
+};
 window.rushStartupSettings=function(s){if(!s)return;if($('startupHomeStatus'))$('startupHomeStatus').textContent=s.homeSelected?'Rush es la pantalla de inicio de Android':'Rush aún no es el inicio predeterminado';if($('startupHomeConfigure'))$('startupHomeConfigure').textContent=s.homeSelected?'Rush ya configurado como inicio':'Elegir Rush como inicio predeterminado';$('startupProjection').checked=!!s.projection;$('startupMusic').checked=!!s.music;$('startupWake').checked=!!s.wake;if($('startupOpenSpotify'))$('startupOpenSpotify').checked=!!s.openSpotify;if($('spotifyTransferLocal'))$('spotifyTransferLocal').checked=!!s.spotifyTransferLocal;if($('spotifyFallback')&&document.activeElement!==$('spotifyFallback'))$('spotifyFallback').value=s.spotifyFallback||'';if($('startupOpenStatus'))$('startupOpenStatus').textContent=s.openStatus||'Pendiente';if($('spotifyLocalState'))$('spotifyLocalState').textContent=s.spotifyLocal?'Spotify Local activado':'Spotify Connect / Local no autorizado';if($('spotifyLocalFingerprint'))$('spotifyLocalFingerprint').textContent=(s.spotifyPackage||'cl.rush.launcher.ota')+' · SHA-1: '+(s.spotifySha1||'no disponible');if($('startupMediaAccessState'))$('startupMediaAccessState').textContent=s.mediaAccess?'Acceso multimedia autorizado':'Acceso multimedia opcional · autoriza para recuperar carátulas y sesiones locales';var state=$('startupMultimediaState');if(state)state.textContent='Sesión · Spotify '+(s.musicDispatched?'solicitud registrada':'pendiente')+' · AutoKit '+(s.projectionDispatched?'solicitud registrada':s.projection?'pendiente':'adicional desactivado')+'. No confirma conexión del firmware.';};
 window.rushStartupSpotifyState=function(s){
  if(!s)return;var select=$('startupSpotifyDevice');

@@ -1,3 +1,11 @@
+## 11.3.5 · Rush Fast Boot
+
+- Primera vista de WebView priorizada; si no hay confirmación visual en 900 ms tras cargar la página, los servicios se habilitan igualmente.
+- GPS del tablero conserva su solicitud inicial; OBD, Spotify, Odín y mantenimiento se activan escalonados. No cambia preferencias ni políticas de reproducción.
+- Índice de destinos y mapa offline se preparan en serie después de la vista, a prioridad de fondo. La primera copia tras instalación puede tardar; sus indicadores muestran el progreso real.
+- Ajustes → inicio muestra tiempo de página/vista desde onCreate, no desde encendido del auto. La confirmación visual significa estado listo para dibujar; no certifica que el firmware esté conectado o que Spotify esté reproduciendo.
+- Validación física recomendada: medir tres arranques fríos y tres reanudaciones, sin cambiar ajustes del firmware, comparando la duración desde apertura de Rush hasta el tablero.
+
 ## Rush Launcher 11.3.4 — Smart Start
 
 - Inicio sin abrir la ventana Spotify: sesión multimedia local de Android o servicio MediaBrowser expuesto por Spotify; App Remote autorizado como alternativa, Connect solo con dispositivo guardado. No envía teclas multimedia globales al arrancar. Respeta reproducción activa y verifica el progreso. Si el sistema bloquea la conexión, autorizar acceso multimedia Android o Spotify Local una vez. El acceso Android es opcional, no se leen notificaciones.
