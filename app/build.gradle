@@ -11,8 +11,8 @@ android {
         applicationId 'cl.rush.launcher.ota'
         minSdk 26
         targetSdk 33
-        versionCode 180
-        versionName '11.3.5-RushOTA'
+        versionCode 181
+        versionName '11.3.6-RushOTA'
     }
 
     buildFeatures { aidl true }
@@ -60,6 +60,7 @@ dependencies {
     implementation files('libs/sherpa-onnx-2.0.4.aar')
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.24'
     implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'net.java.dev.jna:jna:5.13.0@aar'
     implementation 'com.alphacephei:vosk-android:0.3.47@aar'

@@ -1,3 +1,11 @@
+## 11.3.6 · Rush Connect
+
+1. Con el vehículo estacionado y velocidad reciente, abre Ajustes → Navegación → Rush Connect. Activa el receptor y pulsa Vincular con QR.
+2. iPhone y Carlinkit deben estar en una red Wi-Fi privada con comunicación local. Escanea el QR en Cámara; el navegador abre la página local. Pega una dirección, enlace completo de Maps o coordenadas y envía. La página muestra las instrucciones para crear el atajo **Enviar a Toyota Rush** (URL actual, POST JSON con campo text y cabecera Authorization Bearer del QR). No requiere app iOS adicional; no se publica un atajo iCloud automáticamente.
+3. En Rush aparece Destino. Confirma estacionado; para coordenadas se solicita ruta y para dirección se abre búsqueda, sin elegir automáticamente una coincidencia. También puedes decir «Odín, acepta destino recibido» si tu sesión autorizada está activa. La ruta activa se conserva si el cambio no llega a confirmarse.
+4. Solo admite enlaces reconocidos y explícitos; enlaces cortos de Google Maps y Apple Maps se expanden por HTTPS cuando redirigen a un destino reconocible. Enlaces opacos sin destino visible requieren copiar coordenadas o dirección. No se usan centros de mapa de Google como destino. El historial de las últimas ocho entregas queda local; se puede borrar.
+5. Receptor solo en primer plano y pantalla activa, ligado a IPv4 privada de Wi-Fi o interfaz local, con token aleatorio y una propuesta pendiente durante 10 min. HTTP LAN **no cifra** el token ni el destino: usar red privada de confianza, no reenviar puertos ni divulgar QR. Desactivar revoca la credencial. Si cambia la IP, vuelve a escanear y modifica la URL del atajo. Si la red del Carlinkit aísla clientes, no puede funcionar por LAN hasta que ambos puedan comunicarse; no cambia GPS Metrics ni Spotify.
+
 ## 11.3.5 · Rush Fast Boot
 
 - Primera vista de WebView priorizada; si no hay confirmación visual en 900 ms tras cargar la página, los servicios se habilitan igualmente.

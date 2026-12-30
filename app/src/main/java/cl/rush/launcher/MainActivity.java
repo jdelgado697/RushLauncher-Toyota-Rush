@@ -298,6 +298,7 @@ public class MainActivity extends Activity implements LocationListener {
                 a.adjustStreamVolume(AudioManager.STREAM_MUSIC,"volumeup".equals(action)?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,0);
                 int after=a.getStreamVolume(AudioManager.STREAM_MUSIC);
                 voiceFeedback(before!=after?"Volumen multimedia ajustado.":"El nivel de volumen no cambió; comprueba el límite o el control del equipo.");return;
+            case "connectaccept":{RushConnectInbox.Item item=rushConnectInbox.peek(rushConnectNow());if(item==null)voiceFeedback("No hay destino recibido.");else acceptRushConnect(item.id,true);return;}
             case "openspotify":voiceState("Resultado: abriendo Spotify.");launchPackage("com.spotify.music","Spotify");return;
             case "openautokit":launchAutoKit();return;
             case "favorite": cancelPendingStartupMusic();if(localSpotifyEnabled()){localSpotify().voiceStart(msg->voiceFeedbackAsync(turn,msg));return;}if(spotifyConnect==null||!spotifyConnect.voiceTargetConfigured()){voiceFeedback("Vincula Spotify y selecciona tu dispositivo en Smart Start para reproducir favoritas.");return;}spotifyConnect.voiceFavorite();voiceState("Resultado: solicitando favoritas a Spotify.");return;
@@ -594,7 +595,7 @@ public class MainActivity extends Activity implements LocationListener {
         @Override public void onReceive(Context context,Intent intent){
             long now=android.os.SystemClock.elapsedRealtime();
             if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){
-                lastScreenOff=now;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
+                stopRushConnect();lastScreenOff=now;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
                 if(spotifySession!=null)spotifySession.cancel();if(spotifyConnect!=null)spotifyConnect.cancelStartup();if(spotifyLocal!=null)spotifyLocal.cancelPlayback();startupWakeDeferred=false;
             }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
                 long gap=lastScreenOff==0?0:now-lastScreenOff;lastScreenOff=0;
@@ -614,7 +615,7 @@ public class MainActivity extends Activity implements LocationListener {
             if(spotifySession!=null)spotifySession.refresh();
             if(spotifyArtwork!=null&&spotifyCover.isEmpty()&&!SpotifyArtworkFetcher.spotifyWebAddress(spotifyTrackUri).isEmpty()&&android.os.SystemClock.elapsedRealtime()-spotifyCoverAsked>=30000L){spotifyCoverAsked=android.os.SystemClock.elapsedRealtime();spotifyArtwork.lookup(spotifyTrackUri);}
             if(nmeaSettings().getBoolean(NMEA_ENABLED,false)&&externalNmea!=null&&!externalNmea.isActive())connectSavedNmea();
-            sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();sendFastBootState();
+            sendCoreHealth();if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();sendFastBootState();if(rushConnectEnabled()){ensureRushConnect();sendRushConnectState();}
             mainHandler.postDelayed(this,5000L);
         }
     };
@@ -944,6 +945,179 @@ public class MainActivity extends Activity implements LocationListener {
         javascript("window.rushSpotifyState(" + payload.toString() + ");");
     }
 
+    // Rush Connect is opt-in and foreground-only. The token never enters WebView or logs.
+    private final RushConnectInbox rushConnectInbox=new RushConnectInbox();
+    private final Object rushConnectLock=new Object();
+    private int rushConnectEpoch;
+    private RushConnectServer rushConnectServer;
+    private String rushConnectApplying="",rushConnectMessage="";
+    private android.app.Dialog rushConnectPairDialog;
+    private SharedPreferences rushConnectPrefs(){return getSharedPreferences("rush_connect_v1",MODE_PRIVATE);}
+    private boolean rushConnectEnabled(){return rushConnectPrefs().getBoolean("enabled",false);}
+    private long rushConnectNow(){return android.os.SystemClock.elapsedRealtime();}
+    private boolean rushConnectForeground(){return startupForeground&&pageLoaded&&!activityClosing&&!isFinishing()&&odinInteractive();}
+    private String rushConnectToken(){
+        String token=rushConnectPrefs().getString("token","");
+        if(token.matches("[0-9a-f]{64}"))return token;
+        byte[] key=new byte[32];new java.security.SecureRandom().nextBytes(key);
+        StringBuilder b=new StringBuilder();for(byte v:key)b.append(String.format(Locale.ROOT,"%02x",v&255));
+        token=b.toString();rushConnectPrefs().edit().putString("token",token).apply();return token;
+    }
+    private static final class RushConnectAddress{
+        final java.net.InetAddress ip;final int prefix;
+        RushConnectAddress(java.net.InetAddress a,int p){ip=a;prefix=p;}
+    }
+    private static boolean rushConnectPrivate(java.net.InetAddress address,int prefix){
+        return address!=null&&RushConnectDestination.privateIPv4(address.getAddress())&&prefix>=8&&prefix<=30;
+    }
+    private RushConnectAddress rushConnectAddress(){
+        // Prefer Android's connected Wi-Fi network; tethered interfaces may not be in getAllNetworks.
+        try{
+            ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            if(cm!=null)for(android.net.Network network:cm.getAllNetworks()){
+                NetworkCapabilities caps=cm.getNetworkCapabilities(network);
+                if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))continue;
+                android.net.LinkProperties props=cm.getLinkProperties(network);if(props==null)continue;
+                for(android.net.LinkAddress address:props.getLinkAddresses())if(rushConnectPrivate(address.getAddress(),address.getPrefixLength()))return new RushConnectAddress(address.getAddress(),address.getPrefixLength());
+            }
+        }catch(Exception ignored){}
+        try{
+            java.util.Enumeration<java.net.NetworkInterface> it=java.net.NetworkInterface.getNetworkInterfaces();
+            while(it!=null&&it.hasMoreElements()){
+                java.net.NetworkInterface ni=it.nextElement();String name=ni.getName();
+                if(!ni.isUp()||ni.isLoopback()||!name.matches("(?i)(?:wlan|wifi|ap|swlan|p2p|eth|softap).*"))continue;
+                for(java.net.InterfaceAddress address:ni.getInterfaceAddresses())if(rushConnectPrivate(address.getAddress(),address.getNetworkPrefixLength()))return new RushConnectAddress(address.getAddress(),address.getNetworkPrefixLength());
+            }
+        }catch(Exception ignored){}
+        return null;
+    }
+    private void stopRushConnect(){
+        synchronized(rushConnectLock){
+            ++rushConnectEpoch;
+            if(rushConnectServer!=null){rushConnectServer.close();rushConnectServer=null;}
+        }
+        if(rushConnectPairDialog!=null){rushConnectPairDialog.dismiss();rushConnectPairDialog=null;}
+    }
+    private void ensureRushConnect(){
+        if(!rushConnectEnabled()||!rushConnectForeground()||!fastBoot.released()){
+            if(rushConnectServer!=null)stopRushConnect();return;
+        }
+        RushConnectAddress addr=rushConnectAddress();
+        if(addr==null){if(rushConnectServer!=null)stopRushConnect();return;}
+        if(rushConnectServer!=null&&addr.ip.getHostAddress().equals(rushConnectServer.ip)&&addr.prefix==rushConnectServer.prefix)return;
+        stopRushConnect();
+        try{
+            String html;
+            try(InputStream in=getAssets().open("rush_connect_phone.html");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] b=new byte[4096];for(int n;(n=in.read(b))!=-1;)out.write(b,0,n);html=out.toString("UTF-8");
+            }
+            final int epoch;
+            synchronized(rushConnectLock){
+                epoch=++rushConnectEpoch;
+                rushConnectServer=new RushConnectServer(addr.ip,addr.prefix,rushConnectToken(),html,d->{
+                    synchronized(rushConnectLock){
+                        if(epoch!=rushConnectEpoch||activityClosing)return false;
+                        if(rushConnectInbox.offer(d,rushConnectNow())==null)return false;
+                    }
+                    runUi(()->{rushConnectMessage="Destino recibido. Confirma estacionado.";sendRushConnectState();});
+                    return true;
+                });
+                rushConnectServer.start();
+            }
+        }catch(Exception ignored){rushConnectMessage="No se pudo abrir Rush Connect. Reintenta.";}
+    }
+    private JSONArray rushConnectHistory(){
+        try{return new JSONArray(rushConnectPrefs().getString("history","[]"));}catch(Exception ignored){return new JSONArray();}
+    }
+    private JSONObject rushConnectPayload(RushConnectInbox.Item item){
+        JSONObject data=new JSONObject();try{
+            RushConnectDestination d=item.destination;data.put("id",item.id);data.put("label",d.label);data.put("source",d.source);data.put("coordinates",d.coordinates());
+            if(d.coordinates()){data.put("lat",d.lat);data.put("lon",d.lon);}
+        }catch(Exception ignored){}return data;
+    }
+    private void sendRushConnectState(){
+        if(!pageLoaded)return;
+        JSONObject state=new JSONObject();try{
+            boolean enabled=rushConnectEnabled();RushConnectServer server=rushConnectServer;
+            state.put("enabled",enabled);state.put("ready",server!=null&&server.ready());
+            state.put("address",server!=null&&server.ready()?server.base():"");
+            state.put("status",!enabled?"Desactivado.":server==null?"Sin red Wi-Fi privada disponible.":server.ready()?"Listo para recibir destinos.":server.error().isEmpty()?"Preparando receptor local…":server.error());
+            state.put("message",rushConnectMessage);state.put("history",rushConnectHistory());
+            RushConnectInbox.Item item=rushConnectInbox.peek(rushConnectNow());if(item!=null)state.put("pending",rushConnectPayload(item));else state.put("pending",JSONObject.NULL);
+        }catch(Exception ignored){}
+        javascript("if(window.rushConnectState)window.rushConnectState("+state.toString()+");");
+    }
+    private void setRushConnect(boolean enabled){
+        if(!rushConnectForeground()||!voiceStopped()){message("Estaciona con lectura de velocidad reciente.");sendRushConnectState();return;}
+        if(!enabled){
+            stopRushConnect();rushConnectInbox.clear();rushConnectApplying="";
+            rushConnectPrefs().edit().putBoolean("enabled",false).remove("token").apply();rushConnectMessage="Teléfono desvinculado.";
+        }else{rushConnectPrefs().edit().putBoolean("enabled",true).apply();rushConnectMessage="";ensureRushConnect();}
+        sendRushConnectState();
+    }
+    private void pairRushConnect(){
+        if(!rushConnectForeground()||!voiceStopped()){message("Estaciona con lectura reciente para vincular.");return;}
+        ensureRushConnect();RushConnectServer server=rushConnectServer;
+        if(server==null||!server.ready()){sendRushConnectState();message("Activa Rush Connect y conecta el iPhone a la misma red. Reintenta.");return;}
+        try{
+            String url=server.base()+"/#"+server.token;
+            com.google.zxing.common.BitMatrix bits=new com.google.zxing.qrcode.QRCodeWriter().encode(url,com.google.zxing.BarcodeFormat.QR_CODE,256,256);
+            int[] pixels=new int[256*256];for(int y=0;y<256;y++)for(int x=0;x<256;x++)pixels[y*256+x]=bits.get(x,y)?0xff000000:0xffffffff;
+            Bitmap bitmap=Bitmap.createBitmap(pixels,256,256,Bitmap.Config.ARGB_8888);
+            android.widget.LinearLayout form=new android.widget.LinearLayout(this);form.setOrientation(android.widget.LinearLayout.VERTICAL);form.setPadding(18,6,18,10);form.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            android.widget.TextView hint=new android.widget.TextView(this);hint.setText("Escanea con la cámara del iPhone en la misma red privada. La página incluye los pasos de Atajos. No compartas el QR.");form.addView(hint);
+            android.widget.ImageView image=new android.widget.ImageView(this);image.setImageBitmap(bitmap);
+            int size=(int)(174*getResources().getDisplayMetrics().density);form.addView(image,new android.widget.LinearLayout.LayoutParams(size,size));
+            android.widget.TextView manual=new android.widget.TextView(this);manual.setText(server.base()+" · HTTP local sin cifrado");form.addView(manual);
+            android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(form);
+            if(rushConnectPairDialog!=null)rushConnectPairDialog.dismiss();
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Rush Connect · vincular iPhone").setView(scroll)
+                .setNegativeButton("Cerrar",null).setPositiveButton("Desvincular",(d,w)->setRushConnect(false)).create();
+            rushConnectPairDialog=dialog;dialog.show();
+            if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }catch(Exception e){message("No se pudo generar el QR. Reintenta.");}
+    }
+    private void showRushConnectInbox(){
+        if(!rushConnectForeground()||!voiceStopped()){message("Destino pendiente. Estaciona para confirmar.");return;}
+        RushConnectInbox.Item item=rushConnectInbox.peek(rushConnectNow());
+        if(item==null){message("No hay destino pendiente.");sendRushConnectState();return;}
+        RushConnectDestination dest=item.destination;
+        String detail=dest.label+"\n"+dest.source+(dest.coordinates()?String.format(Locale.ROOT,"\n%.6f, %.6f",dest.lat,dest.lon):"\nSe abrirá la búsqueda para elegir el lugar.");
+        new android.app.AlertDialog.Builder(this).setTitle("Destino recibido del teléfono").setMessage(detail)
+            .setNeutralButton("Más tarde",null)
+            .setNegativeButton("Descartar",(d,w)->{if(rushConnectForeground()&&voiceStopped()){rushConnectInbox.take(item.id,rushConnectNow());rushConnectMessage="Destino descartado.";sendRushConnectState();}})
+            .setPositiveButton(dest.coordinates()?"Preparar ruta":"Buscar",(d,w)->acceptRushConnect(item.id,false)).show();
+    }
+    private void acceptRushConnect(String id,boolean voice){
+        if(!rushConnectForeground()||!voiceStopped()){if(voice)voiceFeedback("Estaciona para confirmar el destino.");else message("Estaciona para confirmar el destino.");return;}
+        RushConnectInbox.Item item=rushConnectInbox.peek(rushConnectNow());
+        if(item==null||!item.id.equals(id)||!rushConnectApplying.isEmpty()){if(voice)voiceFeedback("No hay un destino pendiente disponible.");sendRushConnectState();return;}
+        rushConnectApplying=id;
+        final WebView view=webView;
+        if(view==null){rushConnectApplying="";return;}
+        try{
+            view.evaluateJavascript("(function(){return !!(window.RushHomeNavigation&&window.RushHomeNavigation.acceptShared&&window.RushHomeNavigation.acceptShared("+rushConnectPayload(item).toString()+"));})()",result->{
+                if(!id.equals(rushConnectApplying))return;
+                rushConnectApplying="";
+                if("true".equals(result)&&rushConnectInbox.take(id,rushConnectNow())!=null){
+                    try{
+                        JSONArray old=rushConnectHistory(),next=new JSONArray();
+                        JSONObject record=new JSONObject();record.put("label",item.destination.label);record.put("source",item.destination.source);record.put("at",System.currentTimeMillis());next.put(record);
+                        for(int i=0;i<Math.min(7,old.length());i++)next.put(old.get(i));
+                        rushConnectPrefs().edit().putString("history",next.toString()).apply();
+                    }catch(Exception ignored){}
+                    rushConnectMessage=item.destination.coordinates()?"Destino entregado al navegador; espera confirmación de ruta.":"Búsqueda enviada. Selecciona la coincidencia correcta.";
+                    if(voice)voiceFeedback(item.destination.coordinates()?"Destino recibido. Espera el cálculo de ruta.":"Selecciona el resultado de búsqueda.");
+                }else{
+                    rushConnectMessage="No se pudo entregar. Se mantiene el destino pendiente y la ruta anterior.";
+                    if(voice)voiceFeedback("No se pudo entregar el destino. Reintenta estacionado con GPS reciente.");
+                }
+                sendRushConnectState();
+            });
+            mainHandler.postDelayed(()->{if(id.equals(rushConnectApplying)){rushConnectApplying="";rushConnectMessage="Entrega sin confirmación. Reintenta.";sendRushConnectState();}},5000L);
+        }catch(RuntimeException ex){rushConnectApplying="";sendRushConnectState();}
+    }
+
     // Fast Boot: the first WebView frame wins over optional I/O and service startup.
     private final RushFastBootPolicy fastBoot=new RushFastBootPolicy();
     private boolean fastBootServices=false,fastBootWarmStarted=false,fastBootVisualRequested=false;
@@ -951,6 +1125,7 @@ public class MainActivity extends Activity implements LocationListener {
     private final Runnable fastBootExtras=()->{
         if(!fastBootServices||!startupForeground||activityClosing||!pageLoaded)return;
         startCoreWatchdog();
+        if(rushConnectEnabled())ensureRushConnect();sendRushConnectState();
         if(guardian!=null)guardian.tick();if(tripHistory!=null)tripHistory.tick();
         armOdin();
         if(localSpotifyEnabled()&&mediaStartup.done("music"))localSpotify().refreshMetadata();
@@ -1147,6 +1322,7 @@ public class MainActivity extends Activity implements LocationListener {
             }
             @Override
             public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail){
+                stopRushConnect();
                 if(spotifySession!=null)spotifySession.cancel();
                 if(recovery!=null)recovery.event("renderer_gone",detail.didCrash()?1:0);
                 pageLoaded=false;fastBootServices=false;mainHandler.removeCallbacks(fastBootExtras);mainHandler.removeCallbacks(fastBootFallback);voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();if(voiceAssistant!=null)voiceAssistant.cancel();mainHandler.removeCallbacks(coreTick);mainHandler.removeCallbacks(startupMusic);mainHandler.removeCallbacks(startupProjection);
@@ -3220,7 +3396,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onPause() {
-        closeRushModernModel();
+        stopRushConnect();closeRushModernModel();
         voiceConfirmationEpoch++;cancelOdinSpotify();
         if(recovery!=null)recovery.flush();nmeaRecovery.reset();obdRecovery.reset();
         if(voiceAssistant!=null){if(odinLeaseActive&&odinInteractive())voiceAssistant.backgroundMode(true);else if(odinInteractive()&&odinEnabled())voiceAssistant.suspendForeground();else voiceAssistant.cancel();}
@@ -3257,7 +3433,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override
     protected void onDestroy() {
-        closeRushModernModel();
+        stopRushConnect();rushConnectInbox.clear();closeRushModernModel();
         activityClosing=true;navBackgroundDeferred=false;pageLoaded=false;voiceConfirmationEpoch++;cancelOdinSpotify();stopOdinLease();
         mainHandler.removeCallbacksAndMessages(null);
         navBackgroundRequested=false;RushNavigationService.stop(this);
@@ -3554,6 +3730,11 @@ public class MainActivity extends Activity implements LocationListener {
         }catch(Exception ex){recoveryExportPending=null;message("Selector de archivos no disponible.");}
     }
     private final class RushBridge {
+        @JavascriptInterface public void setRushConnectEnabled(boolean enabled){runUi(()->setRushConnect(enabled));}
+        @JavascriptInterface public void rushConnectPair(){runUi(()->pairRushConnect());}
+        @JavascriptInterface public void rushConnectOpenInbox(){runUi(()->showRushConnectInbox());}
+        @JavascriptInterface public void rushConnectRefresh(){runUi(()->{if(rushConnectForeground()&&voiceStopped()){if(rushConnectServer!=null&&!rushConnectServer.ready())stopRushConnect();ensureRushConnect();}sendRushConnectState();});}
+        @JavascriptInterface public void rushConnectClearHistory(){runUi(()->{if(rushConnectForeground()&&voiceStopped()){rushConnectPrefs().edit().remove("history").apply();sendRushConnectState();}});}
         @JavascriptInterface public void backupExport(String ui,boolean locations){runUi(()->smartExport(ui,locations));}
         @JavascriptInterface public void backupImport(){runUi(()->smartImport());}
         @JavascriptInterface public void backupApply(){runUi(()->confirmSmartRestore());}

@@ -65,6 +65,7 @@ final class VoiceCommand {
             case "llevame al trabajo":case "ir al trabajo":return "work";
             case "busca una bencinera":case "busca bencinera":case "busca una estacion de servicio":return "fuelstop";
             case "cancela ruta":case "finaliza ruta":return "cancelroute";
+            case "acepta destino recibido":case "aceptar destino recibido":case "confirma destino recibido":return "connectaccept";
             case "estado del vehiculo":case "estado del motor":return "health";
             case "cuanto falta":case "cuanto falta para llegar":case "hora de llegada":return "eta";
             case "cuanto combustible queda":case "autonomia":return "range";
@@ -87,6 +88,6 @@ final class VoiceCommand {
         }
     }
     static boolean requiresStop(String action){
-        return action!=null&&action.startsWith("destination:")||"home".equals(action)||"work".equals(action)||"fuelstop".equals(action)||"cancelroute".equals(action);
+        return action!=null&&action.startsWith("destination:")||"home".equals(action)||"work".equals(action)||"fuelstop".equals(action)||"cancelroute".equals(action)||"connectaccept".equals(action);
     }
 }

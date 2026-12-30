@@ -1009,6 +1009,18 @@ window.RushHomeNavigation={
  showGuide:showGuideBriefly,
  pickCoordinate:pickCoordinate,clearRoute:cancelRoute,
  choose:selectDestination,getDestination:function(){return destination},
+ acceptShared:function(d){
+  if(!stopped()||!d||typeof d.label!=='string'||d.label.length<3||d.label.length>100)return false;
+  if(d.coordinates===true){
+   if(!valid(d.lat,d.lon)||(d.lat===0&&d.lon===0))return false;
+   if(route&&destination&&(!freshGps()||(!internet()&&!offlineAvailable())||!nativeApp))return false;
+   if(window.rushExternalNav)window.rushExternalNav('home');
+   dismissSearch();selectDestination(d.lat,d.lon,d.label,false);return true;
+  }
+  if(d.coordinates!==false)return false;
+  if(window.rushExternalNav)window.rushExternalNav('home');
+  dismissSearch();queueMode=false;searchOpen=true;query.value=d.label;syncSearchOverlay();explicitSearch();return true;
+ },
  visualPosition:function(lat,lon,acc){
   if(!route||!fix||snapFix!==fix||fix.lat!==lat||fix.lon!==lon||!freshGps()||!Number.isFinite(speed)||speed<8||Date.now()-speedAt>6000||Date.now()-lastBearingAt>5000)return null;
   var p=progressOnRoute(fix);if(!p||!p.matched||p.index<1||p.offset>12||p.turn>30)return null;

@@ -1,0 +1,14 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const els=new Map(),cls=new Set(),calls=[];
+const document={getElementById(id){if(!els.has(id))els.set(id,{classList:{toggle(k,v){v?cls.add(k):cls.delete(k)}}});return els.get(id)}};
+const R={setRushConnectEnabled:v=>calls.push(['enabled',v]),rushConnectPair:()=>calls.push(['pair']),rushConnectRefresh:()=>calls.push(['refresh']),rushConnectOpenInbox:()=>calls.push(['open']),rushConnectClearHistory:()=>calls.push(['clear'])};
+const window={Rush:R,confirm:()=>true};
+vm.runInNewContext(fs.readFileSync('app/src/main/assets/rush_connect.js','utf8'),{window,document,Array,String});
+const $=id=>document.getElementById(id);
+window.rushConnectState({enabled:true,ready:true,address:'http://192.168.1.2:8765',status:'Listo',pending:{id:'one',label:'Villarrica',source:'Google Maps'},history:[]});
+assert.equal($('rushConnectBadge').hidden,false);assert(cls.has('rush-connect-pending'));assert($('rushConnectMessage').textContent.includes('Villarrica'));
+$('rushConnectBadge').onclick();$('rushConnectPair').onclick();assert.deepEqual(calls,[['open'],['pair']]);
+window.rushConnectState({enabled:false,ready:false,pending:null,history:[{label:'Temuco'}]});assert.equal($('rushConnectBadge').hidden,true);assert.equal($('rushConnectPair').disabled,true);assert(!cls.has('rush-connect-pending'));assert($('rushConnectHistory').textContent.includes('Temuco'));
+const phone=fs.readFileSync('app/src/main/assets/rush_connect_phone.html','utf8');const js=phone.match(/<script>([\s\S]+)<\/script>/)[1];new vm.Script(js);assert(phone.includes('/api/destination')&&phone.includes('Authorization'));
+const nav=fs.readFileSync('app/src/main/assets/home_navigation.js','utf8');assert(nav.includes('acceptShared:function(d)')&&nav.includes('if(!stopped()||!d'));new vm.Script(nav);
+console.log('Rush Connect phone and dashboard UI validated');
